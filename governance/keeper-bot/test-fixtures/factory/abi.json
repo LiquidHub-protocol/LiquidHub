@@ -1,0 +1,4341 @@
+{
+  "CanonicalSuiteDeployer": [
+    {
+      "type": "constructor",
+      "inputs": [
+        {
+          "name": "registry_",
+          "type": "address",
+          "internalType": "contract ICanonicalAdmissionRegistry"
+        },
+        {
+          "name": "factoryHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "validatorHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "vaultRegistry",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "deploy",
+      "inputs": [
+        {
+          "name": "creationCode",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "arguments",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "salt",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "validator",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "deployed",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "deployForProtocol",
+      "inputs": [
+        {
+          "name": "creationCode",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "arguments",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "salt",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "validator",
+          "type": "bool",
+          "internalType": "bool"
+        },
+        {
+          "name": "protocol",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "deployed",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "deployments",
+      "inputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "factoryCreationHash",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "marketRisk",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract UniswapV3MarketRisk"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "registry",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract ICanonicalAdmissionRegistry"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validatorCreationHash",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "event",
+      "name": "CanonicalDeployment",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "deployed",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "validator",
+          "type": "bool",
+          "indexed": false,
+          "internalType": "bool"
+        },
+        {
+          "name": "argumentsHash",
+          "type": "bytes32",
+          "indexed": false,
+          "internalType": "bytes32"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "error",
+      "name": "InvalidCode",
+      "inputs": []
+    }
+  ],
+  "ApprovedPoolFactory": [
+    {
+      "type": "constructor",
+      "inputs": [
+        {
+          "name": "governance_",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "founder_",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "catalogue_",
+          "type": "address",
+          "internalType": "contract IPoolCatalogue"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "advance",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "creationCode",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "proof",
+          "type": "bytes32[]",
+          "internalType": "bytes32[]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "component",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "attestKeeper",
+      "inputs": [
+        {
+          "name": "configuration",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "catalogue",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract IPoolCatalogue"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configurationHashes",
+      "inputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configureProtocol",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "decodeSource",
+      "inputs": [
+        {
+          "name": "c",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.PoolConfig",
+          "components": [
+            {
+              "name": "instanceId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "modelId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "token0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "token1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "dexPool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "maxAge0",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "maxAge1",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "fee",
+              "type": "uint24",
+              "internalType": "uint24"
+            },
+            {
+              "name": "decimals0",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "decimals1",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "depositCooldown",
+              "type": "uint64",
+              "internalType": "uint64"
+            },
+            {
+              "name": "depositMaxCacheAge",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "refundDelay",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "dailyBotLimit",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "minDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "maxDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "initMultiSwapTvl",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "commissionBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "botOperator",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "strategyConfig",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "stableVotingBounds",
+              "type": "uint32[12]",
+              "internalType": "uint32[12]"
+            },
+            {
+              "name": "aavePool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "aTokenCollateral",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "variableDebtVolatile",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "hedgeParameters",
+              "type": "uint16[4]",
+              "internalType": "uint16[4]"
+            },
+            {
+              "name": "hedgeCriticalBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "hedgeAdjustCooldown",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "token0Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "token1Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "conversionMaxInput",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionMinUsdc",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionCooldown",
+              "type": "uint64[2]",
+              "internalType": "uint64[2]"
+            },
+            {
+              "name": "conversionSlippageBps",
+              "type": "uint16[2]",
+              "internalType": "uint16[2]"
+            },
+            {
+              "name": "feed0Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "feed1Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "stablePairProof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "calibrationDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "operationalEvidenceDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "liquidityRoutes",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "maxPoolTvlUsd",
+              "type": "uint64",
+              "internalType": "uint64"
+            }
+          ]
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "pure"
+    },
+    {
+      "type": "function",
+      "name": "familyVersion",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "pure"
+    },
+    {
+      "type": "function",
+      "name": "finish",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "founder",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "governance",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "installationDigest",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "installers",
+      "inputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "isPreparingSource",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "keeperObservation",
+      "inputs": [
+        {
+          "name": "configurationHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "keeper",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "observed",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "predictedInstaller",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "validator",
+          "type": "address",
+          "internalType": "contract IPoolSuiteValidator"
+        },
+        {
+          "name": "root",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "configuration",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "predictedVault",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "suiteId",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "previewInstallationHash",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "validator",
+          "type": "address",
+          "internalType": "contract IPoolSuiteValidator"
+        },
+        {
+          "name": "root",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "protocolFrozen",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "protocolId",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "publisher",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "sourceActors",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "rangeManager",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "engine",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "module",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "hedge",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "sourceAsset",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "index",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "",
+          "type": "uint32",
+          "internalType": "uint32"
+        },
+        {
+          "name": "",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "sourceAssetLimits",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "index",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "",
+          "type": "uint16",
+          "internalType": "uint16"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "sourceInstallationAssets",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "sourceRebate",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "start",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "configuration",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "firstCreationCode",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "proof",
+          "type": "bytes32[]",
+          "internalType": "bytes32[]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "installer",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "verifyFirstComponent",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "suiteId",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "first",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "verifyInstallation",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "installationHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "event",
+      "name": "AuthorKeeperReady",
+      "inputs": [
+        {
+          "name": "configurationHash",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "keeper",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "observedAt",
+          "type": "uint64",
+          "indexed": false,
+          "internalType": "uint64"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "InstallationAdvanced",
+      "inputs": [
+        {
+          "name": "instanceId",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "nextComponent",
+          "type": "uint8",
+          "indexed": false,
+          "internalType": "uint8"
+        },
+        {
+          "name": "component",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "InstallationCompleted",
+      "inputs": [
+        {
+          "name": "instanceId",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "engine",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "hedge",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "InstallationStarted",
+      "inputs": [
+        {
+          "name": "instanceId",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "installer",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "firstComponent",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "error",
+      "name": "InvalidAuthorTerms",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "InvalidAuthorization",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "KeeperNotReady",
+      "inputs": []
+    }
+  ],
+  "PoolSuiteInstaller": [
+    {
+      "type": "constructor",
+      "inputs": [
+        {
+          "name": "validator_",
+          "type": "address",
+          "internalType": "contract IPoolSuiteValidator"
+        },
+        {
+          "name": "templateRoot_",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "profile_",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "configuration_",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "componentCount",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "components",
+      "inputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configuration",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configure",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "configured",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "deployNext",
+      "inputs": [
+        {
+          "name": "creationCode",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "proof",
+          "type": "bytes32[]",
+          "internalType": "bytes32[]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "component",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "factory",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "nextComponent",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "predictComponent",
+      "inputs": [
+        {
+          "name": "index",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "profile",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "suite",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "s",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.Suite",
+          "components": [
+            {
+              "name": "pause",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "vault",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "rangeManager",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "hedge",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "engine",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "module",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "rebate",
+              "type": "address",
+              "internalType": "address"
+            }
+          ]
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "templateRoot",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validator",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract IPoolSuiteValidator"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "event",
+      "name": "ComponentCreated",
+      "inputs": [
+        {
+          "name": "index",
+          "type": "uint8",
+          "indexed": true,
+          "internalType": "uint8"
+        },
+        {
+          "name": "component",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "creationCodeHash",
+          "type": "bytes32",
+          "indexed": false,
+          "internalType": "bytes32"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "SuiteConfigured",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "error",
+      "name": "InvalidComponent",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "Unauthorized",
+      "inputs": []
+    }
+  ],
+  "UniswapV3SuiteValidator": [
+    {
+      "type": "constructor",
+      "inputs": [
+        {
+          "name": "b",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.ChainBindings",
+          "components": [
+            {
+              "name": "founder",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "governance",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "registry",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "voting",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "exposure",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "treasury",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "uniswapFactory",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "positionManager",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "swapRouter",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "settlementUsdc",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "nativeUsdFeed",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "localCompanySafe",
+              "type": "address",
+              "internalType": "address"
+            }
+          ]
+        },
+        {
+          "name": "feedRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "stableRoot",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "sequencer",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "risk",
+          "type": "address",
+          "internalType": "contract UniswapV3MarketRisk"
+        },
+        {
+          "name": "aaveProvider",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "aavePool",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "venueLeaves",
+          "type": "bytes32[]",
+          "internalType": "bytes32[]"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "acceptCompanyRunner",
+      "inputs": [],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "approvedAavePool",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "approvedAaveProvider",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "approvedVenues",
+      "inputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "approvedVenuesHash",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "argumentSchema",
+      "inputs": [
+        {
+          "name": "p",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "index",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "pure"
+    },
+    {
+      "type": "function",
+      "name": "chainBindings",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.ChainBindings",
+          "components": [
+            {
+              "name": "founder",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "governance",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "registry",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "voting",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "exposure",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "treasury",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "uniswapFactory",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "positionManager",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "swapRouter",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "settlementUsdc",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "nativeUsdFeed",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "localCompanySafe",
+              "type": "address",
+              "internalType": "address"
+            }
+          ]
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "companyRunner",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configurationDomain",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configurationSummary",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "",
+          "type": "uint24",
+          "internalType": "uint24"
+        },
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configureDependencyRegistry",
+      "inputs": [
+        {
+          "name": "registry_",
+          "type": "address",
+          "internalType": "contract IAssetAdmissionRegistry"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "configureProtocol",
+      "inputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "dependencyDescriptor",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "dependencyDescriptor",
+      "inputs": [
+        {
+          "name": "c",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.PoolConfig",
+          "components": [
+            {
+              "name": "instanceId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "modelId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "token0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "token1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "dexPool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "maxAge0",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "maxAge1",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "fee",
+              "type": "uint24",
+              "internalType": "uint24"
+            },
+            {
+              "name": "decimals0",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "decimals1",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "depositCooldown",
+              "type": "uint64",
+              "internalType": "uint64"
+            },
+            {
+              "name": "depositMaxCacheAge",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "refundDelay",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "dailyBotLimit",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "minDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "maxDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "initMultiSwapTvl",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "commissionBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "botOperator",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "strategyConfig",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "stableVotingBounds",
+              "type": "uint32[12]",
+              "internalType": "uint32[12]"
+            },
+            {
+              "name": "aavePool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "aTokenCollateral",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "variableDebtVolatile",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "hedgeParameters",
+              "type": "uint16[4]",
+              "internalType": "uint16[4]"
+            },
+            {
+              "name": "hedgeCriticalBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "hedgeAdjustCooldown",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "token0Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "token1Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "conversionMaxInput",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionMinUsdc",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionCooldown",
+              "type": "uint64[2]",
+              "internalType": "uint64[2]"
+            },
+            {
+              "name": "conversionSlippageBps",
+              "type": "uint16[2]",
+              "internalType": "uint16[2]"
+            },
+            {
+              "name": "feed0Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "feed1Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "stablePairProof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "calibrationDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "operationalEvidenceDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "liquidityRoutes",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "maxPoolTvlUsd",
+              "type": "uint64",
+              "internalType": "uint64"
+            }
+          ]
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "dependencyRegistry",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract IAssetAdmissionRegistry"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "dossierConfigurationValid",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "economicHash",
+      "inputs": [
+        {
+          "name": "c",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.PoolConfig",
+          "components": [
+            {
+              "name": "instanceId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "modelId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "token0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "token1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "dexPool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "maxAge0",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "maxAge1",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "fee",
+              "type": "uint24",
+              "internalType": "uint24"
+            },
+            {
+              "name": "decimals0",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "decimals1",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "depositCooldown",
+              "type": "uint64",
+              "internalType": "uint64"
+            },
+            {
+              "name": "depositMaxCacheAge",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "refundDelay",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "dailyBotLimit",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "minDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "maxDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "initMultiSwapTvl",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "commissionBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "botOperator",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "strategyConfig",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "stableVotingBounds",
+              "type": "uint32[12]",
+              "internalType": "uint32[12]"
+            },
+            {
+              "name": "aavePool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "aTokenCollateral",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "variableDebtVolatile",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "hedgeParameters",
+              "type": "uint16[4]",
+              "internalType": "uint16[4]"
+            },
+            {
+              "name": "hedgeCriticalBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "hedgeAdjustCooldown",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "token0Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "token1Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "conversionMaxInput",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionMinUsdc",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionCooldown",
+              "type": "uint64[2]",
+              "internalType": "uint64[2]"
+            },
+            {
+              "name": "conversionSlippageBps",
+              "type": "uint16[2]",
+              "internalType": "uint16[2]"
+            },
+            {
+              "name": "feed0Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "feed1Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "stablePairProof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "calibrationDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "operationalEvidenceDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "liquidityRoutes",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "maxPoolTvlUsd",
+              "type": "uint64",
+              "internalType": "uint64"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "expectedArguments",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "suite",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "index",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "externalRouteEnvelopes",
+      "inputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "maxMarketCapitalUsd",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "maxSwapUsd",
+          "type": "uint32",
+          "internalType": "uint32"
+        },
+        {
+          "name": "maxExternalTvlBps",
+          "type": "uint16",
+          "internalType": "uint16"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "marketRisk",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract UniswapV3MarketRisk"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "nominateCompanyRunner",
+      "inputs": [
+        {
+          "name": "nominee",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "pendingCompanyRunner",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "protocolId",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "recordDossier",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "recordProtectionMarket",
+      "inputs": [
+        {
+          "name": "configurationHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "routeCapacityKey",
+      "inputs": [
+        {
+          "name": "token0",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "token1",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "primaryFee",
+          "type": "uint24",
+          "internalType": "uint24"
+        },
+        {
+          "name": "encoded",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "sequencerFeed",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "setExternalRouteEnvelope",
+      "inputs": [
+        {
+          "name": "token0",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "token1",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "primaryFee",
+          "type": "uint24",
+          "internalType": "uint24"
+        },
+        {
+          "name": "encodedRoutes",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "maxMarketCapitalUsd",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "maxSwapUsd",
+          "type": "uint32",
+          "internalType": "uint32"
+        },
+        {
+          "name": "maxExternalTvlBps",
+          "type": "uint16",
+          "internalType": "uint16"
+        },
+        {
+          "name": "evidenceDigest",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "stablePairsRoot",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "usdFeedsRoot",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateAdditionalCapital",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "incomingUsdE8",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateConfiguration",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateInstallation",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "s",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.Suite",
+          "components": [
+            {
+              "name": "pause",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "vault",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "rangeManager",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "hedge",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "engine",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "module",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "rebate",
+              "type": "address",
+              "internalType": "address"
+            }
+          ]
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "finalSeal",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateProposalConfiguration",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "venueLeaf",
+      "inputs": [
+        {
+          "name": "token0",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "token1",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "encoded",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "event",
+      "name": "CompanyRunnerAccepted",
+      "inputs": [
+        {
+          "name": "runner",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "CompanyRunnerNominated",
+      "inputs": [
+        {
+          "name": "nominee",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "ExternalRouteEnvelopeSet",
+      "inputs": [
+        {
+          "name": "venue",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "primaryFee",
+          "type": "uint24",
+          "indexed": true,
+          "internalType": "uint24"
+        },
+        {
+          "name": "maxMarketCapitalUsd",
+          "type": "uint64",
+          "indexed": false,
+          "internalType": "uint64"
+        },
+        {
+          "name": "maxSwapUsd",
+          "type": "uint32",
+          "indexed": false,
+          "internalType": "uint32"
+        },
+        {
+          "name": "maxExternalTvlBps",
+          "type": "uint16",
+          "indexed": false,
+          "internalType": "uint16"
+        },
+        {
+          "name": "evidenceDigest",
+          "type": "bytes32",
+          "indexed": false,
+          "internalType": "bytes32"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "ProtectionMarketObserved",
+      "inputs": [
+        {
+          "name": "configurationHash",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "indexed": false,
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "observedAt",
+          "type": "uint64",
+          "indexed": false,
+          "internalType": "uint64"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "error",
+      "name": "InvalidAuthorTerms",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "InvalidConfiguration",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "InvalidInstallation",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "UnsupportedDNCollateral",
+      "inputs": []
+    }
+  ],
+  "UniswapV3MarketRisk": [
+    {
+      "type": "constructor",
+      "inputs": [
+        {
+          "name": "registry_",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "MAX_ADDITIONAL_PRICE_IMPACT_BPS",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "MIN_TVL_USD_E8",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "capacity",
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "token0",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "token1",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "decimals0",
+          "type": "uint8",
+          "internalType": "uint8"
+        },
+        {
+          "name": "decimals1",
+          "type": "uint8",
+          "internalType": "uint8"
+        },
+        {
+          "name": "price0",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "price1",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tvlUsdE8",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "exitCapacityUsdE8",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "existingCapitalUsdE8",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "dossierConfigurationValid",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "stable",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "factory",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "treasuryAddress",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "aaveProvider",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "approvedAavePool",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "marketBinding",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "minimumHedgeReserves",
+      "inputs": [
+        {
+          "name": "gate",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "pool",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "stable",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "volatileToken",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "expectedCollateralToken",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "expectedDebtToken",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "threshold",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "ltv",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "collateral",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "debt",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "borrowAToken",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "minimumSupplyFits",
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "stable",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "aToken",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "supplyCeiling",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "required",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "qualifyRouter",
+      "inputs": [
+        {
+          "name": "router",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "path",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "market",
+          "type": "tuple",
+          "internalType": "struct UniswapV3MarketRisk.ConversionMarket",
+          "components": [
+            {
+              "name": "token",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "stable",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "tokenUnit",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "unit",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "usd",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "stableUsd",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "maxInput",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "slippage",
+              "type": "uint16",
+              "internalType": "uint16"
+            }
+          ]
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "registry",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "startupValidation",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract NativeV3StartupValidation"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateAave",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "approvedAaveProvider",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "approvedAavePool",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "price0",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "price1",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateConversionRoutes",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "factory",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "treasury",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "stable",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateNativeConversion",
+      "inputs": [
+        {
+          "name": "treasury",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "token",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "stable",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "nativeFeed",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "stableFeed",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "fee",
+          "type": "uint24",
+          "internalType": "uint24"
+        },
+        {
+          "name": "maxInput",
+          "type": "uint128",
+          "internalType": "uint128"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "error",
+      "name": "InvalidConfiguration",
+      "inputs": []
+    }
+  ],
+  "NativeV3StartupValidation": [
+    {
+      "type": "function",
+      "name": "dossierReady",
+      "inputs": [
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "settlement",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "factory",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "treasury",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "observeProtectionMarket",
+      "inputs": [
+        {
+          "name": "validator",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "raw",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "review",
+          "type": "tuple",
+          "internalType": "struct RemoteNetworkTypes.DependencyReview",
+          "components": [
+            {
+              "name": "registry",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "registryCodeHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "suspensionSlot",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "keys",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            }
+          ]
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "error",
+      "name": "InvalidAuthorTerms",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "InvalidTicks",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "PriceOutsideRange",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "SqrtRatioAIsZero",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "StartupMarketUnavailable",
+      "inputs": []
+    }
+  ],
+  "IRemoteValidator": [
+    {
+      "type": "function",
+      "name": "argumentSchema",
+      "inputs": [
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "index",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "pure"
+    },
+    {
+      "type": "function",
+      "name": "chainBindings",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.ChainBindings",
+          "components": [
+            {
+              "name": "founder",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "governance",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "registry",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "voting",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "exposure",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "treasury",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "uniswapFactory",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "positionManager",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "swapRouter",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "settlementUsdc",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "nativeUsdFeed",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "localCompanySafe",
+              "type": "address",
+              "internalType": "address"
+            }
+          ]
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configurationDomain",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "configurationSummary",
+      "inputs": [
+        {
+          "name": "config",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "",
+          "type": "uint24",
+          "internalType": "uint24"
+        },
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "dependencyDescriptor",
+      "inputs": [
+        {
+          "name": "",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.PoolConfig",
+          "components": [
+            {
+              "name": "instanceId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "modelId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "token0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "token1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "dexPool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "maxAge0",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "maxAge1",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "fee",
+              "type": "uint24",
+              "internalType": "uint24"
+            },
+            {
+              "name": "decimals0",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "decimals1",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "depositCooldown",
+              "type": "uint64",
+              "internalType": "uint64"
+            },
+            {
+              "name": "depositMaxCacheAge",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "refundDelay",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "dailyBotLimit",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "minDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "maxDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "initMultiSwapTvl",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "commissionBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "botOperator",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "strategyConfig",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "stableVotingBounds",
+              "type": "uint32[12]",
+              "internalType": "uint32[12]"
+            },
+            {
+              "name": "aavePool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "aTokenCollateral",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "variableDebtVolatile",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "hedgeParameters",
+              "type": "uint16[4]",
+              "internalType": "uint16[4]"
+            },
+            {
+              "name": "hedgeCriticalBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "hedgeAdjustCooldown",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "token0Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "token1Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "conversionMaxInput",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionMinUsdc",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionCooldown",
+              "type": "uint64[2]",
+              "internalType": "uint64[2]"
+            },
+            {
+              "name": "conversionSlippageBps",
+              "type": "uint16[2]",
+              "internalType": "uint16[2]"
+            },
+            {
+              "name": "feed0Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "feed1Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "stablePairProof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "calibrationDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "operationalEvidenceDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "liquidityRoutes",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "maxPoolTvlUsd",
+              "type": "uint64",
+              "internalType": "uint64"
+            }
+          ]
+        },
+        {
+          "name": "",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "dependencyRegistry",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "dossierConfigurationValid",
+      "inputs": [
+        {
+          "name": "config",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "economicHash",
+      "inputs": [
+        {
+          "name": "config",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.PoolConfig",
+          "components": [
+            {
+              "name": "instanceId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "modelId",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "token0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "token1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "dexPool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed0",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "feed1",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "maxAge0",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "maxAge1",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "fee",
+              "type": "uint24",
+              "internalType": "uint24"
+            },
+            {
+              "name": "decimals0",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "decimals1",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "depositCooldown",
+              "type": "uint64",
+              "internalType": "uint64"
+            },
+            {
+              "name": "depositMaxCacheAge",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "refundDelay",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "dailyBotLimit",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "minDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "maxDepositUsdE8",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "initMultiSwapTvl",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "commissionBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "botOperator",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "strategyConfig",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "stableVotingBounds",
+              "type": "uint32[12]",
+              "internalType": "uint32[12]"
+            },
+            {
+              "name": "aavePool",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "aTokenCollateral",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "variableDebtVolatile",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "hedgeParameters",
+              "type": "uint16[4]",
+              "internalType": "uint16[4]"
+            },
+            {
+              "name": "hedgeCriticalBps",
+              "type": "uint16",
+              "internalType": "uint16"
+            },
+            {
+              "name": "hedgeAdjustCooldown",
+              "type": "uint32",
+              "internalType": "uint32"
+            },
+            {
+              "name": "token0Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "token1Route",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "conversionMaxInput",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionMinUsdc",
+              "type": "uint256[2]",
+              "internalType": "uint256[2]"
+            },
+            {
+              "name": "conversionCooldown",
+              "type": "uint64[2]",
+              "internalType": "uint64[2]"
+            },
+            {
+              "name": "conversionSlippageBps",
+              "type": "uint16[2]",
+              "internalType": "uint16[2]"
+            },
+            {
+              "name": "feed0Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "feed1Proof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "stablePairProof",
+              "type": "bytes32[]",
+              "internalType": "bytes32[]"
+            },
+            {
+              "name": "calibrationDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "operationalEvidenceDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "liquidityRoutes",
+              "type": "bytes",
+              "internalType": "bytes"
+            },
+            {
+              "name": "maxPoolTvlUsd",
+              "type": "uint64",
+              "internalType": "uint64"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "expectedArguments",
+      "inputs": [
+        {
+          "name": "configuration",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "suite",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "index",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes",
+          "internalType": "bytes"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "marketRisk",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "protocolId",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateConfiguration",
+      "inputs": [
+        {
+          "name": "configuration",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "validateInstallation",
+      "inputs": [
+        {
+          "name": "configuration",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "suite",
+          "type": "tuple",
+          "internalType": "struct FactoryTypes.Suite",
+          "components": [
+            {
+              "name": "pause",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "vault",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "rangeManager",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "hedge",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "engine",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "module",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "rebate",
+              "type": "address",
+              "internalType": "address"
+            }
+          ]
+        },
+        {
+          "name": "profile",
+          "type": "uint8",
+          "internalType": "enum GovernanceTypes.Profile"
+        },
+        {
+          "name": "finalSeal",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    }
+  ]
+}

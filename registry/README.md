@@ -1,131 +1,108 @@
-# Liquid Hub Vault Registry
+# Liquid Hub Vault Registry — Arbitrum
 
-`LiquidHubVaultRegistry` is the chain-local discovery directory for Liquid Hub vaults. One registry is deployed per
-supported EVM blockchain and shared by every Liquid Hub pool on that chain.
+One chain-local Registry v2 records authentic pool suites, their voting bindings and lifecycle. It holds no assets.
+Its owner is TechnicalGovernance from construction. The Registry preserves indexes and historical records; retirement
+closes deposits through the pool lifecycle and preserves withdrawals and maintenance. A mere discovery label is not
+an authorization to move funds or a substitute for closing deposits.
 
-The registry exists so wallets and portfolio indexers can discover Liquid Hub vaults without maintaining a hardcoded
-list of individual pool addresses. It does not hold funds, account for user positions or receive permissions on a
-registered vault.
+The public source project is `registry/contracts`. Its source, script, test and dependency paths are relative to
+that directory and work on case-sensitive Linux filesystems.
 
-## Where to find registry addresses
+## Components
 
-The official human-readable registry addresses, grouped by blockchain, are published at
-[https://liquidhub.app/docs#contracts-addresses](https://liquidhub.app/docs#contracts-addresses) under
-**Network Vault Registries**. Each
-network entry shows its chain ID, deployment status, registry address and block-explorer link. Use this production URL,
-not a local development address, before interacting with a registry.
+- `contracts/src/LiquidHubVaultRegistry.sol`: registry, catalogue/factory authentication and lifecycle.
+- `contracts/script/DeployRegistry.s.sol`: one initial registry with owner `TECHNICAL_GOVERNANCE_ADDRESS`.
+- `contracts/script/RegisterVault.s.sol`: typed Governor bootstrap registration; never a direct owner bypass.
+- `adapters/core/reference-adapter.js`: provider-neutral public position reader.
 
-Machine-readable deployment metadata is published in [deployments.json](deployments.json) for wallet and portfolio
-integrations. A `pending` entry with a `null` address is intentionally not a deployment and must never be queried as
-one. Integrators should require the address, chain ID and deployed status to agree with the Contracts page and verify
-the contract on the linked block explorer.
+## Dependencies
 
-Planned networks may be declared in the manifest before deployment so providers can review the multichain scope with
-the shared adapter. Activation is deliberately fail-closed: an integration must ignore every entry unless `status` is
-`deployed`, `registryAddress` is a valid non-zero address and the on-chain registry reports the same chain ID. Adding a
-verified address may still require a provider-specific configuration review; the manifest does not bypass a wallet's
-own release or security process.
+Install the pinned Foundry dependencies locally:
 
-| Network | Chain ID | Registry | Status |
-|---|---:|---|---|
-| Arbitrum | 42161 | Pending deployment | Pending |
-| Base | 8453 | Pending deployment | Pending |
-| Optimism | 10 | Pending deployment | Pending |
-| Polygon | 137 | Pending deployment | Pending |
-| BNB Smart Chain | 56 | Pending deployment | Pending |
-| Unichain | 130 | Pending deployment | Pending |
-
-## Source
-
-- Contract: [contracts/src/LiquidHubVaultRegistry.sol](contracts/src/LiquidHubVaultRegistry.sol)
-- Generic wallet reader: [adapters/core/reference-adapter.js](adapters/core/reference-adapter.js)
-- Wallet integration guide: [adapters/README.md](adapters/README.md)
-
-The production deployment project and administrative scripts remain environment-specific. This public directory
-contains the exact registry contract source and the provider-neutral read path required for independent review and
-wallet integration.
-
-## Build profile
-
-The registry deployment build is pinned to Solidity `0.8.36`, with the optimizer enabled for 200 runs, the Paris EVM
-target, `via_ir = false`, `bytecode_hash = "none"` and `cbor_metadata = false`. These settings describe the published
-source release. For a deployed registry address, integrators must verify the compiler and build settings on the block
-explorer linked from the Liquid Hub Contracts page.
-
-## Registry record
-
-Each `VaultRecord` contains:
-
-- the Liquid Hub vault and its bound `RangeManager`;
-- the underlying DEX pool and token pair;
-- public protocol and strategy identifiers;
-- the supported vault interface version;
-- registration and update block numbers;
-- the active or inactive status.
-
-The registry stores no wallet address, user shares, balances, NAV snapshot or fee history. Those values remain in each
-vault and are read live by an adapter or indexer.
-
-## Registration validation
-
-Only the registry owner can register a vault. Production ownership is assigned to the Liquid Hub Safe or governance
-contract. Before accepting a record, `registerVault` reads the candidate contracts and verifies that:
-
-1. the vault, RangeManager, DEX pool and both tokens contain bytecode;
-2. the vault exposes `rangeManager()`, `token0()`, `token1()` and `totalShares()`;
-3. the RangeManager points back to the same vault;
-4. the RangeManager and DEX pool expose the same ordered token pair;
-5. protocol, strategy and interface-version metadata are non-empty.
-
-Registration emits `VaultRegistered`. Metadata changes emit `VaultMetadataUpdated`, and retirement or reactivation
-emits `VaultStatusChanged`.
-
-## Administrative surface
-
-The owner can perform only registry metadata operations:
-
-- `registerVault(vault, protocolId, strategyId, interfaceVersion)`;
-- `updateVaultMetadata(vault, protocolId, strategyId, interfaceVersion)`;
-- `setVaultActive(vault, active)`;
-- two-step ownership transfer inherited from `Ownable2Step`.
-
-Ownership renunciation is disabled. The registry cannot transfer vault assets, mint or burn shares, rebalance a pool,
-change pool risk settings or block user deposits and withdrawals.
-
-## Read interface
-
-Adapters can use:
-
-- `REGISTRY_VERSION()` and `deploymentChainId()` to authenticate compatibility and chain;
-- `vaultCount()` and `getVaults(offset, limit)` for bounded discovery;
-- `getVault(vault)` and `isRegistered(vault)` for direct lookup;
-- `activeVaultCount()` and each record's `active` flag for lifecycle state.
-
-Pages are limited to 100 records. Inactive entries remain addressable so indexes are stable and historical records do
-not silently change position.
-
-## Position valuation
-
-The registry is only the first discovery step. For each active vault, an adapter reads the user's shares and the live
-vault accounting values:
-
-```text
-user value = getCurrentPortfolioValue() * userInfo(user).shares / totalShares()
+```bash
+cd registry/contracts
+mkdir -p lib
+git clone --depth 1 --branch v1.16.1 \
+  https://github.com/foundry-rs/forge-std.git lib/forge-std
+git clone --depth 1 --branch v4.8.3 \
+  https://github.com/OpenZeppelin/openzeppelin-contracts.git lib/openzeppelin-contracts
+test "$(git -C lib/forge-std rev-parse HEAD)" = \
+  620536fa5277db4e3fd46772d5cbc1ea0696fb43
+test "$(git -C lib/openzeppelin-contracts rev-parse HEAD)" = \
+  0a25c1940ca220686588c4af3ec526f725fe2582
+node ci-overrides/patch-solidity-compatibility.cjs lib/forge-std/src forge-std
+node ci-overrides/patch-solidity-compatibility.cjs lib/openzeppelin-contracts/contracts openzeppelin
+sha256sum -c foundry-dependencies.sha256
+# macOS alternative: shasum -a 256 -c foundry-dependencies.sha256
 ```
 
-This avoids duplicated accounting. A user's value can change because of market prices, generated fees, range actions
-or hedge adjustments even when that user makes no transaction, so storing position values in the registry would be
-stale and unsafe.
+The registry is compiled with Solidity `0.8.38` and `evm_version = "paris"`. It communicates with existing vaults
+through their public ABI, so pool contracts do not need to use the same compiler version.
 
-## Versioning
+## Deployment and registration
 
-Registry version 1 supports vault interface version 1. A materially incompatible future vault ABI must use a new
-`interfaceVersion` and receive matching adapter support before activation. Integrators must fail closed on unknown
-versions instead of decoding them as version 1.
+Follow [the governance installation guide](../pools/governance/ARB/README.md). Deploy Governance first, then this
+Registry, chain DepositorVoting, shared Treasury and Gateway. Set `REGISTRY_OWNER` equal to
+`TECHNICAL_GOVERNANCE_ADDRESS` if it is supplied; the deployment script rejects any different owner. The Governor must
+exist, but no Safe signer-count or signature-threshold check blocks construction.
 
-## License
+```bash
+cd registry/contracts
+set -a
+source .env
+set +a
+forge build
+forge script script/DeployRegistry.s.sol:DeployRegistry --rpc-url "$RPC_URL" --chain "$CHAINID"
+# Add --broadcast and verifier options only during an explicitly authorized deployment.
+```
 
-The registry and its adapters are distributed under the repository [MIT License](../LICENSE-MIT). They may be used,
-modified, redistributed and deployed in production without permission from Liquid Hub. This permissive license is
-intentional: wallets and indexers must be able to integrate every official network registry without a licensing
-dependency on the protected strategy contracts.
+Share the resulting `REGISTRY_ADDRESS` across all Arbitrum pools. Configure Governor's Registry and voting address,
+then configure its chain Gateway. The post-installation verifier pins the current registry runtime, version **2**,
+chain, owner and completed ownership state.
+
+Both initial sources, including their fee-rebate escrows, must be installed before the shared Treasury is sealed.
+Each pool's `GenerateSafeBatch.js` subsequently configures and seals its own contracts, and prepares
+`TechnicalGovernance.registerBootstrapVault` as the final operation. If Governor's bootstrap operator is a different
+address from the pool Safe, this call is emitted separately in `governance-bootstrap-registration.json` and must be
+executed after the Safe batch. Its receipt is verified using `--governance-tx-hash`. Registration installs the Registry,
+Journal and DepositorVoting before any user shares exist.
+
+Use the public typed bootstrap script from the repository root once the pool's Safe configuration is verified:
+
+```bash
+forge script --root pools/governance/ARB script/RegisterBootstrapPool.s.sol:RegisterBootstrapPool --rpc-url "$RPC_URL" --chain "$CHAINID"
+# Add --broadcast only for an explicitly authorized network installation.
+```
+
+The public registry can also be inspected without a signer:
+
+```bash
+cast call "$REGISTRY_ADDRESS" 'REGISTRY_VERSION()(uint256)' --rpc-url "$RPC_URL"
+cast call "$REGISTRY_ADDRESS" 'owner()(address)' --rpc-url "$RPC_URL"
+cast call "$REGISTRY_ADDRESS" 'vaultCount()(uint256)' --rpc-url "$RPC_URL"
+cast call "$REGISTRY_ADDRESS" 'isRegistered(address)(bool)' "$VAULT_ADDRESS" --rpc-url "$RPC_URL"
+```
+
+Later pools require a voted catalogue authorization and an admitted factory. Use the [native factory guide](../pools/factory/ARB/README.md). Direct Safe registration or activation is not an installation bypass. For a governance retirement, the registry rechecks five distinct other pools on its own chain at execution. Each must have started, accept deposits and have no reserved closure. A pool with a configured minimum above $100 cannot count. The quoted entry must cost less than $100.01 after token rounding. Delta-neutral entries must also fit the available Aave collateral and borrowing capacity. If several use the same market, the available depth must cover one minimum deposit per pool together. This check also applies when a vote lowers a deposit ceiling. When automatic discovery finds too few, anyone may supply five peers with `provideClosureFloorPeers(address,address[5])`. The registry reads their live status again before any closure. The Safe may immediately block deposits or close a dangerous pool even below this floor.
+
+The contract retains historical entries even after retirement. A future incompatible vault interface needs an admitted
+model and explicit interface-version support.
+
+## Wallet adapter behavior
+
+`adapters/core/reference-adapter.js` performs only public RPC reads and has no signer. For every active record it
+calculates:
+
+```text
+user value = vault NAV * user shares / total shares
+```
+
+The adapter reads `userInfo(user)` first and requests the more expensive NAV only for vaults where the address owns
+shares. This keeps discovery practical as the registry grows to dozens of pools.
+
+The NAV is the same on-chain accounting value used by the vault, including the net Aave position for Delta Neutral
+vaults. A provider-specific adapter must convert the reference result into its own portfolio schema. Display and USD
+inclusion begin only after that provider accepts and deploys the adapter.
+
+These reads are non-critical and follow the normal public-first RPC policy, with premium RPC fallback only when the
+public providers are unavailable. Registry deployment and governance installation remain explicit on-chain operations using an operator-selected RPC.

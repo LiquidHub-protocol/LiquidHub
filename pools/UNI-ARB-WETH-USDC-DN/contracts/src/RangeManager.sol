@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
+
+
+import "./VaultAccountingLib.sol";
+import "./StrategyStateLib.sol";
+import "./interfaces/ILiquidityRoutes.sol";
 import {AutonomousRevenueLib} from "./AutonomousRevenueLib.sol";
 import "./ProtocolAccountingLib.sol";
 import "./AutonomousErrors.sol";
@@ -9,7 +14,7 @@ import "./AutonomousPoolLib.sol";
 import "openzeppelin-contracts/contracts/access/Ownable.sol";
 import "openzeppelin-contracts/contracts/security/ReentrancyGuard.sol";
 import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import "v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol";
 import "v3-core/contracts/interfaces/IUniswapV3Factory.sol";
 import "v3-core/contracts/interfaces/IUniswapV3Pool.sol";
@@ -54,6 +59,30 @@ interface IMultiUserVault {
  */
 
 contract RangeManager is Ownable, ReentrancyGuard {
+    function liquidityRoutes() external view returns (LiquidityRoutes memory) {
+        // All sixteen fields are static ABI words, already sanitized by the storage-to-memory copy.
+        // Returning the tuple directly avoids duplicating its encoder in this size-bounded contract.
+        LiquidityRoutes memory result=_liquidityRoutes;
+        assembly ("memory-safe") { return(result,512) }
+    }
+    function configureLiquidityRoutes(bytes calldata routes) external onlyVaultOwner {
+        AutonomousPoolLib.requireInstallation(vault);
+        VaultAccountingLib.configureLiquidityRoutes(_liquidityRoutes,routes);
+    }
+    function executeDirectLiquiditySwap(bool z,uint256 amount,uint256 minimum,uint8 route,bytes calldata data)
+        external returns (uint256)
+    {
+        if (msg.sender != address(this)) revert E01();
+        if (route == 0) return ProtocolAccountingLib.executeValidatedSwap(z,amount,minimum);
+        return StrategyStateLib.executeLiquidityRoute(z,amount,minimum,route,data);
+    }
+    function executeRoutedSwap(bool z,uint256 amount,uint256 minimum,uint8 route,bytes calldata data)
+        external onlyAuthorized nonReentrant returns (uint256)
+    {
+        _refreshAndRequireValid();
+        return StrategyStateLib.executeValidatedRoutedSwap(z,amount,minimum,route,data);
+    }
+
     function getOwnerPositions() public view returns (uint256[] memory positions) {
         positions = new uint256[](positionCount);
         for (uint256 i = 0; i < positionCount; i++) {
@@ -64,7 +93,7 @@ contract RangeManager is Ownable, ReentrancyGuard {
 
 
     function _payBounty(address keeper) private {
-        ProtocolSafetyLib.payRangeBounty(treasuryAddress, keeper);
+        ProtocolSafetyLib.payRangeBounty(vault, treasuryAddress, keeper);
     }
 
     function sendTokenForHedge(address token, uint256 amount, address to) external {
@@ -83,6 +112,11 @@ contract RangeManager is Ownable, ReentrancyGuard {
 
     function _optimalSwapParams(int24 a, int24 b) private view returns (RangeOperations.OptimalSwapParams memory) {
         return ProtocolAccountingLib.optimalSwapParams(a, b);
+    }
+
+    /// @notice Linked source of the oracle/TWAP valuation shared by deposits and governance floor checks.
+    function depositPriceLibrary() external pure returns (address) {
+        return address(ProtocolAccountingLib);
     }
 
     function _updatePriceCacheInternal() external {
@@ -192,12 +226,6 @@ contract RangeManager is Ownable, ReentrancyGuard {
         return _protectionOverride.nextAt;
     }
 
-    function _effectiveTwap() private view returns (bool) {
-        return block.timestamp < _protectionOverride.until
-            ? _protectionOverride.twap
-            : protectionConfig.sandwichDetectionEnabled;
-    }
-
     function _effectiveMev() private view returns (bool) {
         return
             block.timestamp < _protectionOverride.until
@@ -205,18 +233,16 @@ contract RangeManager is Ownable, ReentrancyGuard {
                 : protectionConfig.mevProtectionEnabled;
     }
 
-    function _effectiveTicks() private view returns (uint16) {
-        return block.timestamp < _protectionOverride.until
-            ? _protectionOverride.ticks
-            : protectionConfig.maxTwapDeviationTicks;
-    }
-
     function effectiveProtections() external view returns (bool twap, bool mev, uint16 ticks) {
-        return (_effectiveTwap(), _effectiveMev(), _effectiveTicks());
+        if (block.timestamp < _protectionOverride.until) {
+            return (_protectionOverride.twap, _protectionOverride.mev, _protectionOverride.ticks);
+        }
+        return (protectionConfig.sandwichDetectionEnabled, protectionConfig.mevProtectionEnabled,
+            protectionConfig.maxTwapDeviationTicks);
     }
 
     function transferOwnership(address) public pure override {
-        revert("Immutable Vault owner");
+        revert E01(); // Ownership is permanently bound to the installed Vault.
     }
     // ===== EVENTS =====
 
@@ -332,8 +358,8 @@ contract RangeManager is Ownable, ReentrancyGuard {
             mevProtectionEnabled: true,
             maxTwapDeviationTicks: 50,
             maxOracleDeviationBps: 100,
-            maxAge0: 90000, // heartbeat par défaut (25h, marge pour stablecoins/ETH feeds Chainlink)
-            maxAge1: 90000
+            maxAge0: 3600, // âge maximal par défaut : 1h pour ETH, USDC et USDT0
+            maxAge1: 3600
         });
 
         // Swap & Treasury config
@@ -385,14 +411,14 @@ contract RangeManager is Ownable, ReentrancyGuard {
     function isProtocolBotCaller(address caller) public view returns (bool) {
         return caller != address(0)
             && (caller == protocolBotAddress
-                || caller == protocolBotOperator
                 || caller == safeAddress
-                || authorizedExecutors[caller]);
+                || authorizedExecutors[caller]
+                || (protocolBotAddress != address(0) && caller == IProtocolBotIdentity(protocolBotAddress).botAddress()));
     }
 
     // ===== FONCTIONS DE CONFIGURATION (gouvernance via Vault owner) =====
 
-    /// @notice Binds the immutable DN engine; the protocol module and operator are sealed at installation.
+    /// @notice Binds the immutable DN engine; the installed module supplies the current operational signer.
     function setStrategyEngine(address engine, address protocolBot) external onlyVaultOwner {
         AutonomousPoolLib.requireInstallation(vault);
         if (address(strategyEngine) != address(0) && engine != address(strategyEngine)) revert E40();
@@ -421,6 +447,11 @@ contract RangeManager is Ownable, ReentrancyGuard {
      */
     // SÉCURITÉ (audit V1) : repointage des oracles = gouvernance uniquement, RETIRÉ du module bot.
     // Le rafraîchissement courant du cache se fait via refreshPriceCache() (ne change aucune adresse).
+    /// @notice Fixed USD oracle bindings for independent installation verification.
+    function oracleFeeds() external view returns (address feed0, address feed1) {
+        return (address(token0PriceFeed), address(token1PriceFeed));
+    }
+
     function configurePriceFeeds(
         address _token0PriceFeed,
         address _token1PriceFeed,
@@ -703,12 +734,8 @@ contract RangeManager is Ownable, ReentrancyGuard {
         return RangeOperations.getPositionDetails(positionManager, priceCache, tokenId);
     }
 
-    function getCurrentBalances() external view returns (uint256 balance0, uint256 balance1) {
-        // Récupérer les balances dans RangeManager + positions NFT
-        // Cela inclut : tokens libres + liquidité active + tokensOwed (pending fees)
-        (balance0, balance1) = RangeOperations.getCurrentBalances(
-            token0, token1, address(this), getOwnerPositions(), positionManager, pool
-        );
+    function getCurrentBalances() external view returns (uint256 balance0,uint256 balance1) {
+        return VaultAccountingLib.currentRangeBalances();
     }
 
     function isSystemOperational() external view returns (bool) {
@@ -760,18 +787,7 @@ contract RangeManager is Ownable, ReentrancyGuard {
         }
     }
 
-    /**
-     * @notice Internal price cache update function - callable only via try/catch from this contract
-     * @dev SECURITY NOTE: This function uses `external` visibility with `msg.sender == address(this)`
-     *      check intentionally. This is a standard Solidity pattern for try/catch error handling.
-     *      In Solidity, try/catch only works with external calls, so to catch errors from internal
-     *      logic, we must:
-     *      1. Make the function external
-     *      2. Call it via `this._updatePriceCacheInternal()` (external call to self)
-     *      3. Protect with `require(msg.sender == address(this))` to prevent external exploitation
-     *      This is NOT a security vulnerability - it's a design pattern. The only entry point is
-     *      _updatePriceCache() which is called internally by other protected functions.
-     */
+
 
     function _getCurrentPortfolioValue() private view returns (uint256) {
         return IMultiUserVault(vault).getCurrentPortfolioValue();
@@ -925,7 +941,7 @@ contract RangeManager is Ownable, ReentrancyGuard {
         address tokenOut
     ) external nonReentrant {
         AutonomousPoolLib.requireOperating(pauseController);
-        require(swapAmountsIn.length == minAmountsOut.length, "len");
+        require(swapAmountsIn.length == minAmountsOut.length, "E90");
         // SÉCURITÉ (audit V1 — High 2) : rafraîchir le cache de prix AVANT de valider les minOuts.
         // rebalance() est permissionless ; sans ce refresh, le plancher oracle (validateMinOutsAgainstOracle)
         // pouvait reposer sur un priceCache ancien et devenir trop permissif si le marché avait bougé,
@@ -942,36 +958,8 @@ contract RangeManager is Ownable, ReentrancyGuard {
 
         // Crystallise fees before fixing the post-burn LP composition. Any later failure rolls this back too.
         _collectPositionFees(tokenId);
-        RangeOperations.OptimalSwapParams memory expectedPlan =
-            _optimalSwapParams(decision.targetTickLower, decision.targetTickUpper);
-
-        uint256 n = swapAmountsIn.length;
-        require(n <= 1, "E91");
-        uint256 totalSwapIn;
-        bool tokenInIsToken0 = tokenIn == token0;
-        if (n > 0) {
-            require((tokenIn == token0 && tokenOut == token1) || (tokenIn == token1 && tokenOut == token0), "E43");
-            // Validation (chunk cap + plancher oracle anti-sandwich V4) deportee en library
-            // pour rester sous EIP-170. La library reverte sur SwapChunkAboveCap ou MinOutBelowOracleFloor.
-            RangeOperations.validateMinOutsAgainstOracle(
-                tokenIn == token0,
-                swapAmountsIn,
-                minAmountsOut,
-                priceCache,
-                config,
-                initMultiSwapTvl,
-                _getCurrentPortfolioValue()
-            );
-            for (uint256 i; i < n; ++i) {
-                totalSwapIn += swapAmountsIn[i];
-            }
-        }
-        ProtocolSafetyLib.requireSubmittedSwapPlan(
-            expectedPlan.swapNeeded ? expectedPlan.amountIn : 0,
-            expectedPlan.zeroForOne,
-            tokenInIsToken0,
-            totalSwapIn,
-            config.toleranceBps
+        bool tokenInIsToken0 = ProtocolAccountingLib.validateAtomicSwap(
+            decision.targetTickLower,decision.targetTickUpper,swapAmountsIn,minAmountsOut,tokenIn,tokenOut
         );
         strategyEngine.recordExecution(decision.decisionHash, decision.action, msg.sender);
 
@@ -983,14 +971,8 @@ contract RangeManager is Ownable, ReentrancyGuard {
             _burnTrackedPosition(tokenId);
         }
 
-        uint160 sqrtPriceLimitX96 = n > 0 ? _swapSqrtPriceLimit(tokenInIsToken0) : 0;
-        for (uint256 i; i < n; ++i) {
-            uint256 amt = swapAmountsIn[i];
-            if (amt == 0) continue;
-            RangeOperations.executeSwapCore(
-                tokenIn, tokenOut, amt, minAmountsOut[i], config.fee, address(this), swapRouter, sqrtPriceLimitX96
-            );
-        }
+        if (swapAmountsIn.length > 0 && swapAmountsIn[0] > 0)
+            _executeValidatedSwap(tokenInIsToken0,swapAmountsIn[0],minAmountsOut[0]);
 
         // 4. Mint new position
         this._mintInternal(decision.targetTickLower, decision.targetTickUpper);
@@ -1005,17 +987,7 @@ contract RangeManager is Ownable, ReentrancyGuard {
     }
 
     function _syncHedgeAfterRangeChange(address keeper) private {
-        address hm = IMultiUserVault(vault).hedgeManager();
-        if (hm == address(0)) revert E40();
-        IHedgeRangeSync(hm).syncAfterRangeChange(keeper);
-        DnDepositLib.postCheckRebalanceHedge(
-            address(this),
-            token0,
-            priceCache.price0,
-            config.token0Decimals,
-            DN_REBAL_MAX_DRIFT_BPS,
-            DN_REBAL_DUST_FLOOR_USD
-        );
+        VaultAccountingLib.syncHedgeAfterRangeChange(keeper,DN_REBAL_MAX_DRIFT_BPS,DN_REBAL_DUST_FLOOR_USD);
     }
 
     function _validatedRebalanceDecision(bytes32 expectedDecisionHash, address keeper)
@@ -1058,4 +1030,6 @@ contract RangeManager is Ownable, ReentrancyGuard {
     // ===== EVENTS =====
 
     event SwapExecuted(address indexed tokenIn, address indexed tokenOut, uint256 amountIn, uint256 amountOut);
+    // Appended configuration: preserve all pre-existing storage positions.
+    LiquidityRoutes private _liquidityRoutes;
 }

@@ -1,0 +1,36 @@
+[profile.default]
+# Preserve native test bytecode; nightly dynamic linking rejects vendor import aliases.
+dynamic_test_linking = false
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+solc = "0.8.38"
+optimizer = true
+optimizer_runs = 200
+evm_version = "paris"
+bytecode_hash = "none"
+cbor_metadata = false
+deny = "warnings"
+# Compiler warnings, including dependencies, are errors. Only oversized test/script
+# harnesses use the size exceptions; production size limits are checked separately
+# by scripts/solidity-validation.cjs. No source path is exempt from warning checks.
+ignored_error_codes = ["code-size", "init-code-size"]
+
+remappings = [
+    "forge-std/=lib/forge-std/src/",
+    "openzeppelin-contracts/=lib/openzeppelin-contracts/"
+]
+
+
+# Keep replay evidence outside disposable compiler caches.
+[profile.default.invariant]
+runs = 256
+depth = 500
+failure_persist_dir = "test-counterexamples/current"
+
+# Lint is reviewed separately; keep compiler, size and test gates mandatory.
+# Foundry 07915e3 missing-events-arithmetic shows excessive memory growth here.
+[profile.default.lint]
+lint_on_build = false

@@ -6,6 +6,6 @@ Installed ERC20/native fees convert publicly through sealed V3 routes with live 
 
 Five percent of cumulative actual USDC receipts, with carried rounding, funds protected bounty reserves. The company can withdraw earned USDC at any time with no ceiling outside those reserves. Receipts, conversions, reserve funding, bounty payments, settlement and withdrawals are on-chain events indexed in public histories.
 
-The company installer can add fresh fee assets for future activity; a sealed route cannot change. The rescue Safe has only bounded incident controls and fixed foreign-token recovery under the incident predicate. It cannot extract native fees, USDC or installed/accounted assets through rescue. Oracle wrapper, linked libraries and installed Stargate destination are verified with the Treasury implementation.
+The company installer can add fresh fee assets for future activity; a sealed route cannot change. The rescue Safe has only bounded incident controls and fixed foreign-token recovery under the incident predicate. It cannot extract native fees, USDC or installed/accounted assets through rescue. Oracle wrapper, linked libraries and sealed asset policies are verified against the Treasury implementation. USDC receipts stay in the Treasury on their own blockchain; no commission bridge is installed.
 
 See [operating specification](../../docs/AUTONOMOUS-PROTOCOL.md), [Treasury](../../docs/TREASURY.md) and [security](../../docs/SECURITY.md).

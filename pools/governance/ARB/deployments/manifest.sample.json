@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "chainId": 42161,
+  "status": "configuration-required-no-network-deployment",
+  "deploymentBlock": 0,
+  "contracts": {
+    "governance": {
+      "name": "TechnicalGovernance",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "membership": {
+      "name": "GovernanceMembership",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "exposure": {
+      "name": "GovernanceExposureJournal",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "capitalSnapshotBuilder": {
+      "name": "GovernanceCapitalSnapshotBuilder",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "catalogue": {
+      "name": "PoolCatalogue",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "snapshots": {
+      "name": "ElectorateSnapshots",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "gateway": {
+      "name": "GovernanceChainGateway",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "depositorVoting": {
+      "name": "DepositorVoting",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "safety": {
+      "name": "ObjectivePoolSafety",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "principalWitness": {
+      "name": "LPPrincipalWitness",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "capitalSnapshots": {
+      "name": "GovernanceCapitalSnapshots",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "admissions": {
+      "name": "GovernanceAdmissionRegistry",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "canonicalDeployer": {
+      "name": "CanonicalSuiteDeployer",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "timeHistory": {
+      "name": "GovernanceTimeHistory",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "exposureHub": {
+      "name": "MultichainExposureHub",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "checkpointJournal": {
+      "name": "GovernanceCheckpointJournal",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "finalityStore": {
+      "name": "CanonicalFinalityStore",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "multichainFactory": {
+      "name": "GovernanceMultichainFactory",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "stateVerifier": {
+      "name": "FinalizedStateProofVerifier",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "treasuryGuard": {
+      "name": "GovernanceTreasuryInstallationGuard",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "extensions": {
+      "name": "GovernanceExtensionRegistry",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "codeIdentity": {
+      "name": "ReceivedCodeIdentity",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "networkAdmissions": {
+      "name": "GovernanceNetworkAdmissions",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "componentDeployer": {
+      "name": "CanonicalComponentDeployer",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "componentProof": {
+      "name": "CanonicalComponentProof",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "mirrorDeployer": {
+      "name": "RemoteMirrorDeployer",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "companyFamilyPolicy": {
+      "name": "CompanyRemoteFamilyPolicy",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "commandJournal": {
+      "name": "GovernanceCommandJournal",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "networkPolicies": {
+      "name": "GovernanceNetworkPolicyBook",
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    }
+  },
+  "libraries": {
+    "GovernanceExecutionLib": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "GovernanceCatalogueSafetyLib": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    },
+    "GovernanceBallotLib": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "codeHash": null
+    }
+  },
+  "bootstrapNominees": [],
+  "confirmations": 12,
+  "explorerUrl": "https://arbiscan.io",
+  "publicRpcUrls": [
+    "https://arb1.arbitrum.io/rpc"
+  ],
+  "pools": [],
+  "factories": [],
+  "receivers": [],
+  "components": []
+}

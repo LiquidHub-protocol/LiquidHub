@@ -1,0 +1,1 @@
+{"name":"liquidhub-approved-pool-factory","version":"1.0.0","private":true,"scripts":{"test":"node --test contract_commands.test.js scripts/*.test.js scripts/*.test.cjs","export:abi":"node export-abi.js"},"dependencies":{"ethers":"6.16.0"}}

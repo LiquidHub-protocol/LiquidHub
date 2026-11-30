@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
+import "./VaultAccountingLib.sol";
 import "./ProtocolAccountingLib.sol";
 import "./AutonomousErrors.sol";
+import "./interfaces/ILiquidityRoutes.sol";
 import "./AutonomousPoolLib.sol";
 import "./ProtocolSafetyLib.sol";
 
@@ -26,7 +28,7 @@ interface IRangeManagerPostCheck {
     function protocolBotAddress() external view returns (address);
     function token0() external view returns (address);
     function token1() external view returns (address);
-    function priceCache() external view returns (uint128, uint128, uint160, int24, uint64, bool);
+    function priceCache() external view returns (RangeOperations.PriceCache memory);
     function config() external view returns (RangeOperations.RangeConfig memory);
     function getOwnerPositions() external view returns (uint256[] memory);
     function getCurrentBalances() external view returns (uint256 balance0, uint256 balance1);
@@ -56,7 +58,11 @@ interface IProgressiveRangeManager {
 interface IProgressiveVault {
     function syncFeesForDeposits() external;
     function endRebalance() external;
+    function startRebalance() external;
     function isRebalancing() external view returns (bool);
+    function getRebalanceLockStatus() external view returns (bool locked, uint64 startedAt);
+    function initialPositionEstablished() external view returns (bool);
+    function minDepositUSD() external view returns (uint256);
 }
 
 interface IProgressiveStrategy {
@@ -103,14 +109,18 @@ contract SecureBotModule {
     error CompoundHedgeChanged();
 
     address public immutable safe;
-    address public immutable botAddress;
+    /// @notice Operational signer committed at installation, retained for deployment verification.
+    address public immutable initialBotAddress;
     address public immutable rangeManager;
     address public immutable strategyEngine;
     address public immutable vault;
     address public immutable pauseController;
     address public immutable hedgeManager;
     address public immutable treasury;
-    address public immutable owner;
+
+    function owner() external view returns (address) {
+        return safe;
+    }
 
     function pendingOwner() external pure returns (address) {
         return address(0);
@@ -134,6 +144,14 @@ contract SecureBotModule {
     uint256 public progressiveSwapBudgetUsdE8;
     uint256 public progressiveReverseBudgetUsdE8;
     bool public progressiveInitialZeroForOne;
+    uint256 private constant PROGRESSIVE_IDLE_RECOVERY_DELAY = 3600;
+    uint64 public progressiveLastProgressAt;
+    address public botAddress;
+    address public pendingBotAddress;
+
+    event BotSignerNominated(address indexed previousSigner, address indexed candidate);
+    event BotSignerAccepted(address indexed signer);
+    error InvalidBotSigner();
 
     // endRebalance() est exempte de la limite quotidienne: ce deverrouillage ne deplace aucun fonds.
     // Mints, depots, rebalances et ajustements hedge utilisent leurs entrees atomiques; l'ancien automate
@@ -159,6 +177,7 @@ contract SecureBotModule {
     event ProgressiveRebalanceRefreshed(bytes32 indexed decisionHash, int24 tickLower, int24 tickUpper, address keeper);
     event ProgressiveRebalanceChunk(uint256 amountIn, uint256 amountOut, address keeper);
     event ProgressiveRebalanceFinalized(bytes32 indexed decisionHash, address keeper);
+    event ProgressiveIdleRecovery(bool reminted, address indexed caller);
     event ProgressiveRebalanceCancelled(bytes32 indexed decisionHash, address safe);
 
     constructor(
@@ -180,6 +199,7 @@ contract SecureBotModule {
         );
         require(_dailyLimit > 0 && _dailyLimit <= 1000, AutonomousCheck(0x30786559));
         safe = _safe;
+        initialBotAddress = _botAddress;
         botAddress = _botAddress;
         rangeManager = _rangeManager;
         strategyEngine = _strategyEngine;
@@ -187,7 +207,6 @@ contract SecureBotModule {
         pauseController = _pauseController;
         hedgeManager = _hedgeManager;
         treasury = _treasury;
-        owner = _safe; // La Safe est owner
         dailyLimit = _dailyLimit;
 
         // Autoriser uniquement les fonctions recurrentes du bot. En DN, le mint initial et les depots passent
@@ -234,8 +253,6 @@ contract SecureBotModule {
         _allowedFunctions[bytes4(keccak256("convertSourceFeesToUSDC(address,address)"))] = true;
         _allowedFunctions[bytes4(keccak256("convertFeesToUSDC(address)"))] = true;
         _allowedFunctions[bytes4(keccak256("wrapNativeFees()"))] = true;
-        _allowedFunctions[bytes4(keccak256("bridgeRevenue(uint256)"))] = true; // bridgeRevenue(uint256)
-        _allowedFunctions[bytes4(keccak256("forwardRevenue(uint256)"))] = true; // forwardRevenue(uint256) - bridge treasury same-chain
     }
 
     receive() external payable {}
@@ -254,37 +271,7 @@ contract SecureBotModule {
     }
 
     function _compoundPosition() private returns (uint256) {
-        IRangeManagerPostCheck rm = IRangeManagerPostCheck(rangeManager);
-        uint256[] memory positions = rm.getOwnerPositions();
-        if (positions.length != 1) return 0;
-        rm.refreshPriceCache();
-        RangeOperations.PriceCache memory cache = _progressiveCache();
-        (,,,,, int24 lower, int24 upper,,,,,) = rm.positionManager().positions(positions[0]);
-        if (cache.poolTick <= lower || cache.poolTick >= upper) return 0;
-        IProgressiveVault(vault).syncFeesForDeposits();
-        address t0 = rm.token0();
-        address t1 = rm.token1();
-        uint256 b0 = IERC20Sweep(t0).balanceOf(rangeManager);
-        uint256 b1 = IERC20Sweep(t1).balanceOf(rangeManager);
-        RangeOperations.RangeConfig memory cfg = rm.config();
-        if (
-            Math.mulDiv(b0, cache.price0, 10 ** cfg.token0Decimals) == 0
-                || Math.mulDiv(b1, cache.price1, 10 ** cfg.token1Decimals) == 0
-        ) return 0;
-        (uint256 wethBefore,) = rm.getCurrentBalances();
-        (, uint256 debtBefore,,) = IProgressiveHedgeGuard(hedgeManager).getHedgeData();
-        rm.addLiquidityToPosition();
-        (uint256 wethAfter,) = rm.getCurrentBalances();
-        (, uint256 debtAfter,,) = IProgressiveHedgeGuard(hedgeManager).getHedgeData();
-        // V3 amount reconstruction rounds down; transferring the same token into LP can differ by at most 2 wei.
-        if ((wethBefore > wethAfter ? wethBefore - wethAfter : wethAfter - wethBefore) > 2 || debtBefore != debtAfter) {
-            revert CompoundHedgeChanged();
-        }
-        uint256 added0 = b0 - IERC20Sweep(t0).balanceOf(rangeManager);
-        uint256 added1 = b1 - IERC20Sweep(t1).balanceOf(rangeManager);
-        emit LiquidityCompounded(positions[0], added0, added1, msg.sender);
-        return Math.mulDiv(added0, cache.price0, 10 ** cfg.token0Decimals)
-            + Math.mulDiv(added1, cache.price1, 10 ** cfg.token1Decimals);
+        return VaultAccountingLib.compoundPosition(rangeManager,vault,strategyEngine,hedgeManager);
     }
 
     /// @notice Permissionless high-TVL path, independent from the hot-bot pause and fully bounded on-chain.
@@ -310,6 +297,7 @@ contract SecureBotModule {
         progressiveTickLower = lower;
         progressiveTickUpper = upper;
         progressiveDecisionHash = expectedDecisionHash;
+        progressiveLastProgressAt = uint64(block.timestamp);
         progressiveRebalanceStatus = 2;
         emit ProgressiveRebalanceStarted(expectedDecisionHash, lower, upper, msg.sender);
     }
@@ -330,8 +318,7 @@ contract SecureBotModule {
 
     function _progressiveCache() private view returns (RangeOperations.PriceCache memory cache) {
         IRangeManagerPostCheck rm = IRangeManagerPostCheck(rangeManager);
-        (uint128 p0, uint128 p1, uint160 sqrtP, int24 tick, uint64 timestamp, bool valid) = rm.priceCache();
-        cache = RangeOperations.PriceCache(p0, p1, sqrtP, tick, timestamp, valid);
+        cache = rm.priceCache();
         if (!cache.valid || cache.price0 == 0 || cache.price1 == 0) revert InvalidPrice();
     }
 
@@ -405,6 +392,16 @@ contract SecureBotModule {
     }
 
     function continueProgressiveRebalance(uint256 amountIn, uint256 minAmountOut) external {
+        _continueProgressive(amountIn,minAmountOut,0,bytes(""));
+    }
+    function continueProgressiveRebalanceWithRoute(uint256 amountIn,uint256 minAmountOut,uint8 route,bytes calldata data)
+        external returns(uint256)
+    {
+        require(route > 0 && route <= 4, AutonomousCheck(0x60ec026f));
+        return _continueProgressive(amountIn,minAmountOut,route,data);
+    }
+    error ProgressiveUnfundedReversal();
+    function _continueProgressive(uint256 amountIn,uint256 minAmountOut,uint8 route,bytes memory data) private returns(uint256 amountOut) {
         AutonomousPoolLib.requireOperating(pauseController);
         _requireCurrentModule();
         if (progressiveRebalanceStatus != 2 || !IProgressiveVault(vault).isRebalancing()) {
@@ -420,7 +417,19 @@ contract SecureBotModule {
         IRangeManagerPostCheck rm = IRangeManagerPostCheck(rangeManager);
         address tokenIn = plan.zeroForOne ? rm.token0() : rm.token1();
         address tokenOut = plan.zeroForOne ? rm.token1() : rm.token0();
-        uint256 amountOut = rm.executeSwap(tokenIn, tokenOut, amountIn, minAmountOut);
+        amountOut = route == 0 ? rm.executeSwap(tokenIn, tokenOut, amountIn, minAmountOut)
+            : ILiquidityRange(rangeManager).executeRoutedSwap(plan.zeroForOne,amountIn,minAmountOut,route,data);
+        // Reject a route which makes the remaining inverse correction unaffordable.
+        // Rolling the whole tranche back preserves inventory and lets another route be tried.
+        RangeOperations.OptimalSwapParams memory next = _progressiveSwapParams();
+        if (next.swapNeeded && next.zeroForOne != progressiveInitialZeroForOne) {
+            RangeOperations.PriceCache memory pc = _progressiveCache();
+            RangeOperations.RangeConfig memory cfg = rm.config();
+            uint256 reverseUsd = Math.mulDiv(next.amountIn, next.zeroForOne ? pc.price0 : pc.price1,
+                10 ** (next.zeroForOne ? cfg.token0Decimals : cfg.token1Decimals));
+            if (reverseUsd > progressiveReverseBudgetUsdE8) revert ProgressiveUnfundedReversal();
+        }
+        progressiveLastProgressAt = uint64(block.timestamp);
         progressiveRebalanceStatus = 2;
         emit ProgressiveRebalanceChunk(amountIn, amountOut, msg.sender);
     }
@@ -432,13 +441,13 @@ contract SecureBotModule {
 
     function _progressiveSwapParams() private view returns (RangeOperations.OptimalSwapParams memory) {
         IRangeManagerPostCheck rm = IRangeManagerPostCheck(rangeManager);
-        (uint128 p0, uint128 p1, uint160 sqrtP, int24 tick, uint64 timestamp, bool valid) = rm.priceCache();
-        if (!valid) revert InvalidPrice();
+        RangeOperations.PriceCache memory cache = rm.priceCache();
+        if (!cache.valid) revert InvalidPrice();
         (uint256 balance0, uint256 balance1) = rm.getCurrentBalances();
         return RangeOperations.calculateOptimalSwapParams(
             balance0,
             balance1,
-            RangeOperations.PriceCache(p0, p1, sqrtP, tick, timestamp, valid),
+            cache,
             rm.config(),
             progressiveTickLower,
             progressiveTickUpper
@@ -469,6 +478,53 @@ contract SecureBotModule {
         emit ProgressiveRebalanceFinalized(decisionHash, msg.sender);
     }
 
+    /// @notice Reopen withdrawals after one hour without progress, or three hours total.
+    /// @dev The attempted no-swap mint runs the RangeManager's hedge synchronization atomically.
+    ///      On failure, collateral and debt remain in their contracts; no bounty or transfer occurs.
+    function recoverProgressiveToIdle() external {
+        _requireCurrentModule();
+        IProgressiveVault v = IProgressiveVault(vault);
+        (bool locked, uint64 startedAt) = v.getRebalanceLockStatus();
+        uint256 lastProgressAt = progressiveRebalanceStatus == 2 && progressiveLastProgressAt > startedAt
+            ? progressiveLastProgressAt : startedAt;
+        // Successful chunks renew the one-hour stall clock; the absolute three-hour cap
+        // prevents tiny permissionless chunks from locking shareholder withdrawals indefinitely.
+        uint256 recoveryAt = lastProgressAt + PROGRESSIVE_IDLE_RECOVERY_DELAY;
+        uint256 hardLimitAt = uint256(startedAt) + 3 * PROGRESSIVE_IDLE_RECOVERY_DELAY;
+        if (recoveryAt > hardLimitAt) recoveryAt = hardLimitAt;
+        require(
+            locked && startedAt != 0 && block.timestamp >= recoveryAt,
+            AutonomousCheck(0x4452436a)
+        );
+        require(progressiveRebalanceStatus == 0 || progressiveRebalanceStatus == 2, AutonomousCheck(0xe9b99400));
+        require(IRangeManagerPostCheck(rangeManager).getOwnerPositions().length == 0, AutonomousCheck(0xffc26b51));
+        progressiveRebalanceStatus = 3;
+        bool reminted;
+        try IProgressiveRangeManager(rangeManager).mintInitialPosition() returns (uint256, uint128) {
+            reminted = true;
+        } catch {}
+        _clearProgressiveRebalance();
+        v.endRebalance();
+        emit ProgressiveIdleRecovery(reminted, msg.sender);
+    }
+
+    /// @notice Remint recovered idle assets with a fresh price and the existing hedge post-checks.
+    function mintIdlePosition() external {
+        AutonomousPoolLib.requireOperating(pauseController);
+        _requireCurrentModule();
+        IProgressiveVault v = IProgressiveVault(vault);
+        require(v.initialPositionEstablished(), AutonomousCheck(0x4452436a));
+        require(progressiveRebalanceStatus == 0 && !v.isRebalancing(), AutonomousCheck(0xe9b99400));
+        IRangeManagerPostCheck rm = IRangeManagerPostCheck(rangeManager);
+        require(rm.getOwnerPositions().length == 0, AutonomousCheck(0xffc26b51));
+        rm.refreshPriceCache();
+        _requireProgressiveHfSafe();
+        require(_progressiveAssetsUsd() >= v.minDepositUSD(), AutonomousCheck(0x60ec026f));
+        v.startRebalance();
+        IProgressiveRangeManager(rangeManager).mintInitialPosition();
+        v.endRebalance();
+    }
+
     function _clearProgressiveRebalance() private {
         delete progressivePlanEpoch;
         delete progressivePlanValidUntil;
@@ -479,6 +535,7 @@ contract SecureBotModule {
         delete progressiveSwapBudgetUsdE8;
         delete progressiveReverseBudgetUsdE8;
         delete progressiveInitialZeroForOne;
+        delete progressiveLastProgressAt;
         progressiveRebalanceStatus = 0;
     }
 
@@ -492,11 +549,13 @@ contract SecureBotModule {
 
     function _consumeProgressiveSwapBudget(bool zeroForOne, uint256 amountIn) private {
         IRangeManagerPostCheck rm = IRangeManagerPostCheck(rangeManager);
-        (uint128 price0, uint128 price1,,,, bool valid) = rm.priceCache();
-        if (!valid) revert InvalidPrice();
+        RangeOperations.PriceCache memory cache = rm.priceCache();
+        if (!cache.valid) revert InvalidPrice();
         RangeOperations.RangeConfig memory cfg = rm.config();
         uint256 amountUsdE8 = Math.mulDiv(
-            amountIn, zeroForOne ? price0 : price1, 10 ** (zeroForOne ? cfg.token0Decimals : cfg.token1Decimals)
+            amountIn,
+            zeroForOne ? cache.price0 : cache.price1,
+            10 ** (zeroForOne ? cfg.token0Decimals : cfg.token1Decimals)
         );
         require(amountUsdE8 > 0 && amountUsdE8 <= progressiveSwapBudgetUsdE8, AutonomousCheck(0xbfc64720));
         require(amountUsdE8 <= progressiveCycleBudgetUsdE8, AutonomousCheck(0x9c1914ff));
@@ -519,7 +578,7 @@ contract SecureBotModule {
     /// @dev If balancing is still needed the Vault stays locked and keepers resume the refreshed plan.
     ///      A no-swap recovery remints atomically through the normal finalization path before unlocking.
     function cancelProgressiveRebalance() external {
-        require(msg.sender == owner && progressiveRebalanceStatus == 2, AutonomousCheck(0x78a71317));
+        require(msg.sender == safe && progressiveRebalanceStatus == 2, AutonomousCheck(0x78a71317));
         if (IRecoveryPause(pauseController).exitOnly()) {
             require(IRangeManagerPostCheck(rangeManager).getOwnerPositions().length == 0, "Close positions first");
             bytes32 stopped = progressiveDecisionHash;
@@ -566,7 +625,7 @@ contract SecureBotModule {
     }
 
     modifier onlyOwner() {
-        if (msg.sender != owner) revert UnauthorizedOwner();
+        if (msg.sender != safe) revert UnauthorizedOwner();
         _;
     }
 
@@ -657,7 +716,7 @@ contract SecureBotModule {
         emit FunctionExecuted(selector, dailySpent);
     }
 
-    /// @notice Execute a Treasury function (bridge operations only, per whitelist)
+    /// @notice Execute a whitelisted local Treasury maintenance function
     function executeTreasuryFunction(bytes calldata data) external onlyBot onlyAllowedFunction(data) withinDailyLimit {
         if (paused()) revert ModulePaused();
         _execute(treasury, 0, data);
@@ -666,32 +725,8 @@ contract SecureBotModule {
         emit FunctionExecuted(selector, dailySpent);
     }
 
-    /// @notice Execute a Treasury function with native ETH value (Stargate cross-chain fees)
 
-    function executeTreasuryFunctionWithValue(bytes calldata data, uint256 value)
-        external
-        payable
-        onlyBot
-        onlyAllowedFunction(data)
-        withinDailyLimit
-    {
-        if (paused()) revert ModulePaused();
-        require(msg.value == value, AutonomousCheck(0x23a54c99));
 
-        uint256 nativeBefore = address(this).balance - msg.value;
-        (address refundToken, uint256 tokenBefore) = _treasuryUsdcBalance();
-        _execute(treasury, value, data);
-        if (directExecution && address(this).balance > nativeBefore) {
-            uint256 refund = address(this).balance - nativeBefore;
-            (bool ok,) = botAddress.call{value: refund}("");
-            require(ok, AutonomousCheck(0xcef6850b));
-            emit ModuleSweep(address(0), refund);
-        }
-        _sweepTreasuryUsdcToBot(refundToken, tokenBefore);
-
-        bytes4 selector = bytes4(data[:4]);
-        emit FunctionExecuted(selector, dailySpent);
-    }
 
     // Fonctions d'administration (appelées par la Safe)
     function allowFunction(bytes4 selector, bool allowed) external onlyOwner {
@@ -712,11 +747,29 @@ contract SecureBotModule {
         emit DailyLimitUpdated(newLimit);
     }
 
-    /// @notice Pause d'urgence du module.
+    /// @notice Revoke the active signer immediately. Zero also cancels an outstanding nomination.
+    /// The module, its capabilities, daily usage and pending maintenance stay in place.
+    function nominateBotSigner(address candidate) external onlyOwner {
+        if (!IAutonomousPool(vault).installationSealed()) revert InvalidBotSigner();
+        if (candidate != address(0) && (candidate == botAddress || candidate == safe || candidate == address(this))) {
+            revert InvalidBotSigner();
+        }
+        emit BotSignerNominated(botAddress, candidate);
+        botAddress = address(0);
+        pendingBotAddress = candidate;
+    }
 
+    function acceptBotSigner() external {
+        if (pendingBotAddress == address(0) || msg.sender != pendingBotAddress) revert InvalidBotSigner();
+        delete pendingBotAddress;
+        botAddress = msg.sender;
+        emit BotSignerAccepted(msg.sender);
+    }
+
+    /// @notice Activate or end the bounded emergency pause.
     function setPaused(bool _paused) external {
-        if (msg.sender != owner && msg.sender != safe) revert UnauthorizedOwner();
-        ProtocolSafetyLib.setPause(_pauseState, owner, _paused);
+        if (msg.sender != safe) revert UnauthorizedOwner();
+        ProtocolSafetyLib.setPause(_pauseState, safe, _paused);
         emit Paused(_paused);
     }
 
@@ -734,25 +787,20 @@ contract SecureBotModule {
     }
 
     function sweepNativeToSafe() external {
-        if (msg.sender != owner) revert UnauthorizedOwner();
+        if (msg.sender != safe) revert UnauthorizedOwner();
         uint256 amount = ProtocolSafetyLib.sweep(address(0), treasury);
         emit ModuleSweep(address(0), amount);
     }
 
     function sweepTokenToSafe(address token) external {
-        if (msg.sender != owner) revert UnauthorizedOwner();
+        if (msg.sender != safe) revert UnauthorizedOwner();
         uint256 amount = ProtocolSafetyLib.sweep(token, treasury);
         emit ModuleSweep(token, amount);
     }
 
-    function _treasuryUsdcBalance() private view returns (address token, uint256 balance) {
-        return ProtocolSafetyLib.bountyBalance(treasury);
-    }
 
-    function _sweepTreasuryUsdcToBot(address token, uint256 balanceBefore) private {
-        uint256 amount = ProtocolSafetyLib.sweepBountyDelta(treasury, botAddress, token, balanceBefore);
-        if (amount > 0) emit ModuleSweep(token, amount);
-    }
+
+
 
     function _execute(address target, uint256 value, bytes memory data) private {
         (bool success, bytes memory reason) = target.call{value: value}(data);
@@ -804,11 +852,9 @@ contract SecureBotModule {
             || selector == CHECKPOINT_SELECTOR || selector == REBALANCE_SELECTOR || selector == 0x76919a59 // processDepositPermissionless(uint256[],uint256[],address,address)
             || selector == 0x0040718e // endRebalance()
             || selector == ADJUST_HEDGE_SELECTOR || selector == REPAIR_HF_SELECTOR
-            || selector == bytes4(keccak256("bridgeRevenue(uint256)")) // bridgeRevenue(uint256)
-            || selector == bytes4(keccak256("forwardRevenue(uint256)"))
             || selector == bytes4(keccak256("convertSourceFeesToUSDC(address,address)"))
             || selector == bytes4(keccak256("convertSourceFeeChunk(address,address,uint256)"))
             || selector == bytes4(keccak256("convertFeesToUSDC(address)"))
-            || selector == bytes4(keccak256("wrapNativeFees()")); // forwardRevenue(uint256)
+            || selector == bytes4(keccak256("wrapNativeFees()"));
     }
 }

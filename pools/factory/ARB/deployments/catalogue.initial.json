@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "chainId": 42161,
+  "dex": "UNISWAP_V3",
+  "status": "model-receipts-and-addresses-required",
+  "templates": [
+    {"profile": "EXPOSED", "nativeFolder": "UNI-ARB-WETH-USDC", "maximumDexFeePips": 3000},
+    {"profile": "DN", "nativeFolder": "UNI-ARB-WETH-USDC-DN", "maximumDexFeePips": 1000}
+  ],
+  "stable": {"family": "Standard", "maximumDexFeePips": 1000, "requires": ["received stable calibration", "four explicit voting grids", "USD feed proofs", "separate immutable stable-pair proof", "founder Safe model publication"]},
+  "minimumGrossTvlUsd": 50000,
+  "capacity": {"scope": "exact underlying dexPool", "maximumMeasuredCapitalFractionBps": 5000, "maximumPriceImpactBps": 30},
+  "routing": {"kind": "deterministic Uniswap V3", "maximumHops": 2, "settlement": "native USDC", "identityUsdcRoute": "empty"},
+  "remoteAdapters": [],
+  "excludedFamilies": ["Uniswap V2", "Uniswap V4", "Velora calldata"],
+  "evidence": ["exact library links and templateRoot", "internal code and linked-library security review", "frozen development and independent holdout calibration", "economic costs and gas", "native fork parity", "DRPC/ANKR/Alchemy chain checks", "token logos and metadata"]
+}

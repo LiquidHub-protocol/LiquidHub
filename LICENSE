@@ -10,15 +10,35 @@ Licensed Work:        Liquid Hub Protocol Core Contracts
                       This includes only files carrying the
                       SPDX-License-Identifier: BUSL-1.1 marker.
                       The Licensed Work is (c) 2026 Liquid Hub.
-Additional Use Grant: Production use is permitted solely to interact with and
-                      integrate the official Liquid Hub smart-contract
-                      deployments identified at
-                      https://liquidhub.app/docs#contracts-addresses. This
-                      includes wallets, indexers, analytics, user interfaces,
-                      security tooling and keeper software that call those
-                      official deployments. This grant does not include
-                      deploying or operating a copy or derivative of the
-                      Licensed Work as smart contracts in production.
+Additional Use Grant: Production use is permitted to interact with and integrate
+                      official Liquid Hub deployments. In addition, any person,
+                      including a public keeper who is not a governance member,
+                      may create, install, resume and operate an exact instance
+                      through an official factory and a model admitted by the
+                      Liquid Hub technical governance, under its on-chain
+                      instance authorization and sealed configuration. The
+                      grant for an authorized instance continues after its
+                      executor leaves governance and during retirement,
+                      maintenance, user withdrawals and recovery. No further
+                      signature or commercial permission from the Licensor is
+                      required for those public execution functions.
+                      Any public executor may also deploy exact candidate
+                      factory and validator infrastructure through the official
+                      canonical deployer, within its pinned code roots, for
+                      public review and governance publication. Exact canonical
+                      constructor-bound network, proof, journal, Treasury and
+                      executor components may likewise be publicly deployed
+                      through the official path for governance review and
+                      admission on supported EVM networks. A candidate
+                      deployment does not permit user deposits or activate a
+                      pool: those actions still require the catalogue and
+                      exact-instance authorizations described above.
+                      Official contracts, catalogue, factories and models are
+                      identified at https://liquidhub.app/docs#contracts-addresses
+                      and by the authenticated on-chain catalogue. This grant
+                      does not authorize an unrelated production fork, changed
+                      economic bindings, an unapproved template or model, or
+                      use of the Liquid Hub name or branding.
 Change Date:          2028-08-21
 Change License:       GNU General Public License v2.0 or later
 

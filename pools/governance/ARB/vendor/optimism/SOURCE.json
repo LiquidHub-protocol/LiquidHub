@@ -1,0 +1,23 @@
+{
+  "upstream": "ethereum-optimism/optimism",
+  "ref": "op-contracts/v1.8.0",
+  "scope": "Pinned MIT-licensed RLP and Merkle proof helpers used by LPPrincipalWitness; original file hashes retained, no external linked pool library.",
+  "files": {
+    "Bytes.sol": {
+      "url": "https://raw.githubusercontent.com/ethereum-optimism/optimism/op-contracts/v1.8.0/packages/contracts-bedrock/src/libraries/Bytes.sol",
+      "sha256": "c766c5343b32068e893f81d2f5dbe8e7c48bb8680d1c9b5e1368c74538500cf1"
+    },
+    "rlp/RLPReader.sol": {
+      "url": "https://raw.githubusercontent.com/ethereum-optimism/optimism/op-contracts/v1.8.0/packages/contracts-bedrock/src/libraries/rlp/RLPReader.sol",
+      "sha256": "22442da9dd37265ed8d2e4be8ae7db02445ed841b93fae6555b5b1448893b367"
+    },
+    "rlp/RLPErrors.sol": {
+      "url": "https://raw.githubusercontent.com/ethereum-optimism/optimism/op-contracts/v1.8.0/packages/contracts-bedrock/src/libraries/rlp/RLPErrors.sol",
+      "sha256": "c775036bad8a0e00beeeae9fd20c733dcfdc2ddc57464d70299cb5c148aeec60"
+    },
+    "trie/MerkleTrie.sol": {
+      "url": "https://raw.githubusercontent.com/ethereum-optimism/optimism/op-contracts/v1.8.0/packages/contracts-bedrock/src/libraries/trie/MerkleTrie.sol",
+      "sha256": "20032d733b9ba7eef71bfdaade1b08991e9766f792dda675c1420bb9bc91b09d"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "liquidhub-treasury-keeper",
+  "version": "1.0.0",
+  "description": "Liquid Hub Treasury keeper \u2014 local USDC conversions with bounded bounties",
+  "main": "src/keeper.js",
+  "scripts": {
+    "start": "node src/keeper.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "ethers": "^6.17.0"
+  },
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27"
+  }
+}

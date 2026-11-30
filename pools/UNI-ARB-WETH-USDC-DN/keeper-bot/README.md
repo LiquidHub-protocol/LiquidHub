@@ -1,109 +1,48 @@
-# Liquid Hub - Delta Neutral Keeper Bot
+# Public Delta Neutral pool keeper
 
-Reference keeper for a Liquid Hub Delta Neutral pool. It reads the pool's immutable-profile
-`RangeStrategyEngine` and extends the Exposed keeper flow with Aave V3 hedge maintenance and safety repair.
+Run permissionless Delta Neutral maintenance with your own wallet and RPCs. Governance membership, the company bot, AWS and the internal pool directory are not prerequisites. The first mint is public through the installed module and FIFO deposit processing. Contract guards enforce timing, fixed routes, recipient, price limits and keeper-priority windows; running this process never overrides them.
 
-## Overview
+## Existing pool configuration
 
-The DN keeper uses the same canonical checkpoint, deposit-processing and adaptive rebalance paths as the Exposed
-keeper. The `RangeStrategyEngine` also evaluates Aave capacity, borrowing cost, delta drift and stressed health
-factor before authorizing a range. A shallow spot-only range exit requires tactical-TWAP, elapsed-epoch or
-material-depth confirmation, while critical hedge and health-factor safety paths remain independent. The keeper
-supplies none of those values.
+Install the pinned dependencies with `npm ci`. Use the [pool’s operator template](../.env.example) to prepare `keeper-bot/.env` with your own RPCs and gas policy. The template sets `CHECK_INTERVAL_MIN=1`.
 
-At each polling cycle the bot:
-
-1. Reads the live HF directly from the Aave pool wired into `AaveHedgeManager` and executes the dedicated `repairHealthFactor()` entry point immediately when required. This startup/cycle safety lane runs before the strategy engine, PauseController, ordinary pending actions and fee cap.
-2. Reads `previewDecision()`, `checkpointDue()` and PauseController state only after the HF is safe.
-3. Calls `checkpointMarketState()` when a canonical epoch is due, then rereads the decision.
-4. Executes `HEDGE_ONLY` through `adjustHedge()`. For `RANGE_AND_HEDGE`, it uses atomic `rebalance()` when one
-   bounded swap is sufficient or resumes the permissionless progressive state for a larger swap.
-5. Processes one queued deposit when inflows are available, a position exists and no maintenance action takes priority.
-
-All steps are independent. Note: processing a deposit **opens the AAVE hedge atomically** in the same transaction (`processDepositPermissionless` → `DnDepositLib.openDepositHedge` + a strict post-check) — the keeper does not touch AAVE directly, and the transaction reverts if the resulting hedge drifts beyond tolerance.
-
-### Hedge adjustment (`adjustHedge`, 100% on-chain)
-
-`adjustHedge()` is **permissionless** and pilots on the **net effective short** (`effectiveShort = debt − idle token0`) versus the on-chain target. It corrects both directions without keeper-provided sizing. Ordinary drift requires same-direction confirmation over the tactical horizon, a minimum portfolio exposure and the four-hour on-chain cooldown; fading signals clear below the hysteresis boundary, and an eligible correction may be grouped with an imminent range action. Critical drift bypasses confirmation, grouping and cooldown. An urgent repair is enabled only below `HF_REPAIR_TRIGGER_BPS`, also bypasses those ordinary controls for safety and sizes repayment toward the minimum HF (`HF_REPAIR_TARGET_BPS`) plus the operating margin (`HEDGE_OPERATIONAL_HF_BUFFER_BPS`), with a small rounding buffer. Current deployment defaults are 1.50 + 0.50, or approximately 2.00; the deployed on-chain settings remain authoritative. It earns a bounty only when at least `HF_REPAIR_BOUNTY_MIN_USD` of AAVE debt was actually repaid; smaller repairs still execute without a bounty.
-
-**USDC reserve management** is integrated into the same call: when the health factor exceeds the governed minimum plus operating margin, `adjustHedge()` releases the surplus AAVE collateral and keeps it as USDC **on the HedgeManager itself** (never sent off-contract), so the reserve used for future adjustments is replenished on-chain without any separate keeper action.
-
-Each cycle the keeper simulates the exact canonical call before sending: `repairHealthFactor()` for `HF_REPAIR`, otherwise `adjustHedge()`. The dedicated repair selector reverts instead of falling through to a normal hedge if the HF was repaired by another keeper first. The contract enforces sizing and all safety checks atomically. After a confirmed transaction, the keeper rereads the live HF. If it remains below the on-chain repair trigger, ordinary actions stay deferred and repair is attempted again on subsequent checks. A useful direct repayment can be preserved when the remaining flash-assisted step fails, but only when debt decreases and HF improves. Lower HF alert levels (including 1.25 and 1.15 in protocol monitoring) never require a manual handover or disable repair. Operators investigate failed or blocked repairs immediately; the Safe is an exceptional recovery tool for those diagnosed failures. After a failed send, the keeper re-simulates the same selected method, so an ineligible ordinary hedge cannot incorrectly clear a still-needed HF repair. Community keeper alerts remain local-only; protocol Telegram credentials are never distributed.
-
-`checkpointMarketState()`, `rebalance()` and `adjustHedge()` are permissionless. Any address can call them when the
-contracts agree; no keeper allowlist or role is required.
-
-For a high-TVL range action, the existing `SecureBotModule` stores a resumable on-chain cycle. Each continuation
-recomputes the current direction and useful amount, applies the oracle floor, `initMultiSwapTvl` cap and sqrt-price
-impact bound, and rejects partial fills. The final call mints the engine-approved range, synchronizes the Aave hedge,
-checks the resulting hedge, unlocks the vault and pays the finalizer bounty. Any keeper can resume the cycle after a
-restart. The module checks the live Aave HF before begin, every chunk and finalization; while debt exists below
-`hfRepairTriggerBps`, only the permissionless `repairHealthFactor()` safety lane can restore eligibility. The same
-cycle then resumes. The module bounds cumulative turnover to the initial canonical swap requirement plus its governed
-slippage/tolerance margin, and limits opposite-direction corrections to that margin without imposing a chunk-count
-ceiling. A Safe cancellation waits for the next canonical checkpoint, remints through the four-layer strategy engine,
-resynchronizes the hedge and unlocks without transferring principal.
-
-Community keepers may checkpoint from the epoch boundary. Identities configured as protocol-bot callers are
-rejected on-chain during the first 60 seconds for canonical checkpoints and normal eligible rebalances, then act
-only as fallback. Critical `HF_REPAIR` remains immediately permissionless and is never delayed by that window.
-
-## Setup
-
-```bash
-cp ../.env.example .env
-# Fill in your values
-npm install
-chmod 600 .env
+```sh
+node src/keeper.js --check-only
+node src/keeper.js
 ```
 
-## Environment Variables
+`--check-only` does not sign. A funded `KEEPER_PRIVATE_KEY` is needed only for actual public transactions. Configure your own RPC URLs, bounded gas policy and durable signer-state directory; do not use the same signer concurrently on hosts that do not share its lock/journal. Never put credentials in a public file.
 
-All Exposed keeper variables apply, with `STRATEGY_PROFILE=DELTA_NEUTRAL`, including the required
-`SAFE_MODULE_ADDRESS` and optional `TREASURY_ADDRESS`. The DN keeper adds:
+## A new admitted factory instance
 
-| Variable | Description | Default |
-|---|---|---|
-| `AAVE_HEDGE_MANAGER_ADDRESS` | AaveHedgeManager contract address | -- |
-| `AAVE_HEALTH_WARN` | Health factor warning threshold, usually near `HF_REPAIR_TARGET_BPS` | `1.50` |
-| `AAVE_HEALTH_DELEVERAGE` | Reinforced monitoring alert; no manual handover | `1.25` |
-| `AAVE_HEALTH_EMERGENCY` | Maximum-urgency monitoring alert; repair stays automatic | `1.15` |
-| `HF_REPAIR_TARGET_BPS` | Minimum HF used by on-chain checks | `15000` |
-| `HEDGE_OPERATIONAL_HF_BUFFER_BPS` | Operating margin added to the minimum for repayment sizing | `5000` |
-| `HF_REPAIR_TRIGGER_BPS` | On-chain urgent repair trigger | `14000` |
+Obtain its canonical public JSON export (`liquidhub.public-pool.v1`) from `factory/ARB/scripts/export-pool.js`. Configure `KEEPER_TRUSTED_REGISTRY_ADDRESS` locally after checking the chain's published Registry address; the exported file may not choose a different trust anchor. Then:
 
-### RPC Trust Model
-
-Community keepers are permissionless and may use any RPC provider they choose. Liquid Hub does not require public keepers to use premium or MEV-protected RPCs. This is intentional: keeper safety is enforced on-chain by oracle/TWAP checks, oracle-floored `minAmountsOut`, cooldowns, caps, and DN hedge post-checks.
-
-A poor RPC can hurt the keeper's own liveness or bounty capture rate, but it does not grant extra permissions and cannot bypass contract validation. Configure three distinct primary RPC endpoints for critical actions. An optional, separate public triplet (`RPC_URL_PUBLIC`, `RPC_BACKUP_1_PUBLIC`, `RPC_BACKUP_2_PUBLIC`) handles ordinary reads; configure all three together. The keeper chooses these providers independently of Liquid Hub.
-
-`CHECK_INTERVAL_MIN` defaults to `1` and must be greater than zero. Signed transactions are persisted before RPC failover. A pending or underpriced payload may be replaced at the same nonce with a 12.5% fee bump. Ordinary actions remain bounded by the required `KEEPER_MAX_GAS_PRICE_GWEI`; only an on-chain `HF_REPAIR` sent to the configured `AaveHedgeManager.repairHealthFactor()` target and exact selector bypasses that ceiling, including same-nonce replacement. The exemption is bound to the immutable signed payload. Nonce consumption still requires RPC agreement. Only an exact HF repair may select a nonce from the sole surviving primary RPC when its latest and pending values agree; this emergency path retains the shared lock and durable transaction journal. Pool and bridge processes derive one shared lock and journal from `chainId + signer address`; using the same local test key for Exposed, DN and bridge keepers is supported without nonce collisions when they share `KEEPER_STATE_DIR`. Public keepers with their own keys remain independent. `KEEPER_PENDING_TX_FILE` is accepted only as a deprecated one-time migration source; new journals always use the canonical filename. This community code never reads protocol Telegram or AWS Secrets Manager credentials. If the PauseController is missing or temporarily unreadable, only queued-deposit processing is skipped fail-closed. Strategy checkpoints, hedge maintenance and eligible rebalances remain active.
-
-## Keeper Bounties
-
-Paid in **USDC** by the Treasury to whoever sends the transaction. The DN pool has four bounties:
-
-| Action | Bounty | Treasury flag / amount |
-|--------|--------|------------------------|
-| `rebalance()` or progressive finalization | Keeper bounty | `keeperBountyEnabled` / `keeperBountyAmount()` |
-| `processDepositPermissionless()` | Deposit bounty | `depositBountyEnabled` / `depositBountyAmount()` |
-| `checkpointMarketState()` | Strategy checkpoint bounty | `strategyCheckpointBountyEnabled` / `strategyCheckpointBountyAmount()` |
-| `adjustHedge()` / `repairHealthFactor()` | Hedge / HF-repair bounty | `hedgeBountyEnabled` / `hedgeBountyAmount()` |
-
-A bounty is only paid if the Treasury holds enough USDC; otherwise the action still succeeds on-chain but no bounty is paid. The bot logs a warning and shows the Treasury balance on startup. Verify it on-chain (Contracts page) before relying on bounty income.
-
-## Usage
-
-```bash
-# Active mode -- monitors and executes rebalances
-npm start
-
-# Check-only mode -- reads state once and exits
-npm run check
+```sh
+node src/keeper.js --pool-manifest /absolute/path/public-pool.json --check-only
+node src/keeper.js --pool-manifest /absolute/path/public-pool.json
 ```
 
-## License
+The exported `BOT_ADDRESS` identifies the company fallback signer observed on-chain. The keeper keeps its own wallet and RPC configuration when that address changes.
 
-MIT. This reference keeper may be used, modified, redistributed and operated in production without permission from
-Liquid Hub.
+The manifest supplies the received native component ABIs and public pool bindings. It cannot set your RPCs, keys, AWS settings, gas ceilings or trusted Registry. Before any action can be signed, independent RPC reads verify the Registry, Activated catalogue receipt, configuration hash, Vault/module/engine/escrow bindings, DEX pool, tokens, USD feeds, fee and decimals. A genuine Vault address is insufficient to authorize a substituted router or token. The public configuration contains no secrets and requires no new keeper source directory for each pool.
+
+The keeper can maintain a retiring pool while its users withdraw. Treasury USDC conversion routes remain fixed on-chain, with commissions held locally on each blockchain. Remuneration is optional: the displayed rates/caps come from this source's current `sourceBounty` settings; missing reserves or a failed payment never gate maintenance. The chain's technical-governance keeper uses a separate public runner for membership and ballots.
+
+## Validation
+
+`npm test` runs liveness, nonce/journal safety, process locks, public first mint and manifest tampering tests. These tests do not deploy contracts or send network transactions. On restricted macOS sandboxes, process-lock tests need access to process start identity; keep that check enabled rather than weakening the lock.
+
+Urgent health-factor repair uses the fixed on-chain HF 1.4 trigger, remains independent of ordinary voting/cooldowns, and preserves the bounded emergency gas bypass. An operating-target vote does not change that trigger. If flash or swap liquidity is insufficient to reach the operating target, the contract first tries the reserve target, then up to three smaller flash amounts. A successful flash repair must reduce debt and improve HF within the same oracle and slippage limits. A partial flash repair that leaves HF below 1.40 earns no repair bounty.
+
+
+### Company-created pool descriptors
+
+`--pool-manifest <public.json>` also accepts an explicit `origin: company` descriptor. It verifies the trusted Registry, the Governor’s frozen companyInstallationHash, component runtime hashes, profile, tokens, routes and Treasury bindings without a catalogue admission. The company exports this secret-free descriptor after its typed installation; it cannot set the keeper’s RPC, signing key or transaction policy. A nonmember keeper has the same guarded operational rights, including first mint. Factory descriptors keep their separate activated-catalogue proof.
+
+## Operating the author’s keeper
+
+This pool runner can serve an approved member proposal. The author earns **1% of the LP trading fees collected across the whole Liquid Hub pool** while this registered signer maintains coverage. Before voting, the operator must fund its wallet on the pool’s chain and attest the exact dossier. The proof must be less than 72 hours old at ballot opening and again at activation. The seven-day vote outlasts the first proof, so renew before installation. [Prepare the keeper commitment](../../factory/ARB/README.md#prepare-and-inspect-the-keeper-commitment)
+
+Once activated, load the confirmed descriptor with `--pool-manifest`, verify it with `--check-only`, then run continuously with signing enabled. When no completed eligible work has renewed coverage, the keeper submits `confirmKeeper()` at its own expense once 24 hours have elapsed. Monitor the gas balance, confirmed transactions and `lastKeeperProof()` on the escrow returned by the vault’s `feeRebate()`. The confirmation carries no bounty.
+
+At **72 hours** without proof, the Treasury receives the author point on new collections. Restore the funded signer and confirm that the outstanding fees were settled for the Treasury and `authorCovered()` is true. Only subsequent collections accrue to the author again. Ordinary public bounties remain separate. [Runner setup, PM2, recovery and claims](../../factory/ARB/README.md#run-the-dedicated-pool-keeper)

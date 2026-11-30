@@ -1,0 +1,37 @@
+{
+  "schema": "liquidhub.public-calibration-operational-plan.v1",
+  "purpose": "Fill the test procedure before freeze; it commits planned validation, not claimed passing results.",
+  "forkBlock": 0,
+  "capitalCasesUsd": [
+    500,
+    5000
+  ],
+  "transactions": [
+    "firstMint",
+    "deposit",
+    "partialWithdraw",
+    "fullWithdraw",
+    "rebalance",
+    "conversion"
+  ],
+  "stress": [
+    "depthShock",
+    "depeg",
+    "staleOracle",
+    "withdrawalRun",
+    "aggregateCapacity"
+  ],
+  "dnAdditionalTransactions": [
+    "adjustHedge",
+    "repairHealthFactor",
+    "flashLoan"
+  ],
+  "dnAdditionalStress": [
+    "debtInterest",
+    "aaveLiquidity",
+    "hfRepair"
+  ],
+  "measureGasAndL1DataFees": true,
+  "unresolvedRisks": [],
+  "forkBlockHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+}

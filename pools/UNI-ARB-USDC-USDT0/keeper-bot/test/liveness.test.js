@@ -1,0 +1,1103 @@
+// SPDX-License-Identifier: MIT
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { ethers } = require('ethers');
+
+const { Rebalancer, calculateChunkPlan, divideIntoChunks } = require('../src/rebalancer');
+const { PersistentActionAlerts } = require('../src/utils/action-alerts');
+const { RPCPool } = require('../src/utils/rpc');
+
+const TEST_BLOCK_HASH = `0x${'ab'.repeat(32)}`;
+const confirmedReceipt = (hash, blockNumber = 123) => ({
+  status: 1,
+  hash,
+  transactionHash: hash,
+  blockHash: TEST_BLOCK_HASH,
+  blockNumber,
+});
+
+test('ordinary keeper reads cascade across public RPCs without spending the premium tier', async () => {
+  const rpc = Object.assign(Object.create(RPCPool.prototype), {
+    publicProviders: [{ provider: { id: 1 }, chainVerified: true },
+      { provider: { id: 2 }, chainVerified: true }, { provider: { id: 3 }, chainVerified: true }],
+    providers: [{ provider: { id: 'premium' }, chainVerified: true }],
+    _verifyProviderChain: async () => {},
+  });
+  const seen = [];
+  const read = provider => {
+    seen.push(provider.id);
+    if (provider.id === 1) throw Object.assign(new Error('RPC unavailable'), { code: 'NETWORK_ERROR' });
+    return provider.id;
+  };
+  assert.equal(await rpc.executePublicRead(read), 2);
+  assert.deepEqual(seen, [1, 2]);
+  for (const entry of rpc.publicProviders) entry.provider.id = 1;
+  await assert.rejects(rpc.executePublicRead(read), /RPC unavailable/);
+  assert.ok(seen.every(id => id !== 'premium'));
+});
+
+// Keep the production RPC retry and progressive orchestration together: replacing
+// executeWithRetry with a one-argument stub used to hide an incompatible call.
+function progressiveFixture(overrides = {}) {
+  const state = {
+    status: 2, locked: true, planEpoch: 1n, cacheValid: true,
+    amount: 2511639308n, reads: 0, plans: 0, refreshes: 0, failures: 0,
+    refreshKeepsInvalid: false, persistentChunkError: false,
+    now: 1_000n, lockStartedAt: 900n, ...overrides,
+  };
+  const sent = [];
+  const provider = { getBlock: async () => ({ timestamp: state.now }) };
+  const rpc = Object.assign(Object.create(RPCPool.prototype), {
+    providers: [{ provider, chainVerified: true }],
+    getProvider: () => provider,
+  });
+  const connectable = (value) => Object.assign(value, { connect() { return this; } });
+  const cache = () => ({ valid: state.cacheValid, price0: 200000000000n, price1: 100000000n });
+  const r = Object.create(Rebalancer.prototype);
+  r.rpcPool = rpc;
+  r.wallet = { address: '0x0000000000000000000000000000000000000011' };
+  r.rangeManager = connectable({
+    priceCache: async () => { state.reads++; return cache(); },
+    getOwnerPositions: async () => state.locked ? [] : [1n],
+    config: async () => ({ token0Decimals: 18, token1Decimals: 6, maxSlippageBps: 100 }),
+    initMultiSwapTvl: async () => 10000n,
+  });
+  r.vault = connectable({
+    isRebalancing: async () => state.locked,
+    getRebalanceLockStatus: async () => [state.locked, state.lockStartedAt],
+  });
+  r.strategyEngine = connectable({
+    previewDecision: async () => ({ epoch: 1n, dataFresh: true, reason: 1, decisionHash: 'canonical-hash' }),
+    checkpointDue: async () => false,
+  });
+  r.secureBotModule = connectable({
+    progressiveRebalanceStatus: async () => state.status,
+    progressivePlanEpoch: async () => state.planEpoch,
+    progressiveDecisionHash: async () => state.planHash || 'canonical-hash',
+    getProgressiveSwapParams: async () => {
+      state.plans++;
+      return { swapNeeded: true, zeroForOne: false, amountIn: state.amount };
+    },
+    progressiveSwapBudgetUsdE8: async () => 90000n * 100000000n,
+    progressiveCycleBudgetUsdE8: async () => 90000n * 100000000n,
+    progressiveReverseBudgetUsdE8: async () => 90000n * 100000000n,
+    progressiveInitialZeroForOne: async () => false,
+    refreshProgressiveRebalance: { staticCall: async (hash) => assert.equal(hash, 'canonical-hash') },
+  });
+  // Only external chain effects are simulated; cache checks, plan reads, caps,
+  // minOut calculation, error classification and retry limits are production code.
+  r._refreshPriceCacheForAction = async () => {
+    state.refreshes++;
+    state.cacheValid = !state.refreshKeepsInvalid;
+    state.amount = 1948531563n;
+    return cache();
+  };
+  r._sendProgressiveTransaction = async (method, args) => {
+    sent.push({ method, args });
+    if (method === 'beginProgressiveRebalance' || method === 'refreshProgressiveRebalance') {
+      assert.deepEqual(args, ['canonical-hash']);
+      state.status = 2;
+      state.locked = true;
+      state.planEpoch = 1n;
+      state.planHash = 'canonical-hash';
+    } else if (method === 'recoverProgressiveToIdle') {
+      state.status = 0;
+      state.locked = false;
+    } else {
+      assert.equal(method, 'finalizeProgressiveRebalance');
+      if (state.failures > 0 || state.persistentChunkError) {
+        state.failures--;
+        throw new Error('execution reverted: "Invalid chunk"');
+      }
+      state.status = 0;
+      state.locked = false;
+    }
+    return { hash: '0x' + sent.length };
+  };
+  return { r, state, sent };
+}
+
+test('progressive cache uses the real keeper RPC retry with a healthy provider', async () => {
+  const { r, state } = progressiveFixture();
+  assert.equal(await r._ensureProgressivePriceCache(), false);
+  assert.equal(state.reads, 1, 'the provider callback must actually execute');
+  assert.equal(state.refreshes, 0, 'a healthy cache does not spend gas');
+});
+
+test('progressive cache refreshes once and refuses a persistently invalid oracle', async () => {
+  const recovered = progressiveFixture({ cacheValid: false });
+  assert.equal(await recovered.r._ensureProgressivePriceCache(), true);
+  assert.equal(await recovered.r._ensureProgressivePriceCache(), false);
+  assert.equal(recovered.state.reads, 2);
+  assert.equal(recovered.state.refreshes, 1);
+  const failed = progressiveFixture({ cacheValid: false, refreshKeepsInvalid: true });
+  await assert.rejects(failed.r._runProgressiveRebalance(), /priceCache invalid after/);
+  assert.equal(failed.state.refreshes, 1);
+  assert.equal(failed.state.plans, 0);
+  assert.deepEqual(failed.sent, []);
+});
+
+for (const scenario of [
+  { name: 'start', status: 0, locked: false, planEpoch: 1n, first: 'beginProgressiveRebalance' },
+  { name: 'resume', status: 2, locked: true, planEpoch: 1n, first: 'finalizeProgressiveRebalance' },
+  { name: 'retarget after configuration change', status: 2, locked: true, planEpoch: 1n, planHash: 'previous-policy', first: 'refreshProgressiveRebalance' },
+  { name: 'adopt after module rotation', status: 0, locked: true, planEpoch: 0n, first: 'refreshProgressiveRebalance' },
+]) {
+  test('real keeper RPC permits progressive ' + scenario.name + ' through completion', async () => {
+    const { r, state, sent } = progressiveFixture(scenario);
+    const result = scenario.locked
+      ? await r.resumeProgressiveRebalanceIfActive()
+      : await r._runProgressiveRebalance('canonical-hash');
+    assert.equal(result.success, true);
+    assert.equal(state.locked, false);
+    assert.ok(state.reads > 0);
+    assert.equal(state.refreshes, 0);
+    assert.equal(sent[0].method, scenario.first);
+    assert.equal(sent.at(-1).method, 'finalizeProgressiveRebalance');
+  });
+}
+
+test('Invalid chunk refreshes a still-valid cache and recomputes the final amount and minOut', async () => {
+  const { r, state, sent } = progressiveFixture({ failures: 1 });
+  const result = await r.resumeProgressiveRebalanceIfActive();
+  assert.equal(result.success, true);
+  assert.equal(state.refreshes, 1);
+  assert.equal(state.plans, 2);
+  assert.equal(state.locked, false);
+  assert.deepEqual(sent.map((tx) => tx.method), ['finalizeProgressiveRebalance', 'finalizeProgressiveRebalance']);
+  assert.deepEqual(sent.map((tx) => tx.args), [
+    [2511639308n, 1243261457460000000n],
+    [1948531563n, 964523123685000000n],
+  ]);
+  assert.deepEqual(result.txHashes, ['0x2'], 'a reverted attempt is not reported as mined');
+});
+
+test('Invalid chunk recovery is bounded to two refreshes and leaves the cycle resumable', async () => {
+  const { r, state, sent } = progressiveFixture({ persistentChunkError: true });
+  await assert.rejects(r.resumeProgressiveRebalanceIfActive(), /Invalid chunk/);
+  assert.equal(state.refreshes, 2);
+  assert.equal(state.plans, 3);
+  assert.equal(sent.length, 3);
+  assert.equal(state.status, 2);
+  assert.equal(state.locked, true);
+  assert.equal(r._shouldRefreshForPlanError(new Error('unauthorized')), false);
+});
+
+test('stable keeper releases an expired progressive lock without a bounty path', async () => {
+  const { r, state, sent } = progressiveFixture({ persistentChunkError: true, now: 4_500n });
+  const result = await r.resumeProgressiveRebalanceIfActive();
+  assert.equal(result.recoveredToIdle, true);
+  assert.equal(state.locked, false);
+  assert.equal(state.status, 0);
+  assert.equal(sent.at(-1).method, 'recoverProgressiveToIdle');
+  assert.deepEqual(sent.at(-1).args, []);
+});
+
+test('stable keeper only remints recovered assets after the first vault position existed', async () => {
+  const state = { established: false, positions: [], locked: false };
+  const r = Object.create(Rebalancer.prototype);
+  r.wallet = { address: '0x0000000000000000000000000000000000000011' };
+  r.rpcPool = { executeWithRetry: async (read) => read({}) };
+  r.rangeManager = { connect: () => ({
+    getOwnerPositions: async () => state.positions,
+    getCurrentBalances: async () => [500n, 500n],
+  }) };
+  r.vault = { connect: () => ({
+    isRebalancing: async () => state.locked,
+    initialPositionEstablished: async () => state.established,
+  }) };
+  let simulated = 0;
+  const module = { mintIdlePosition: { staticCall: async () => { simulated++; } } };
+  r.secureBotModule = { connect: () => module };
+  const sent = [];
+  r._sendProgressiveTransaction = async (method, args) => {
+    sent.push({ method, args });
+    return { hash: '0xremint' };
+  };
+  assert.equal(await r.mintIdlePositionIfNeeded(), null);
+  state.established = true;
+  assert.equal((await r.mintIdlePositionIfNeeded()).idleRemint, true);
+  assert.equal(simulated, 1);
+  assert.deepEqual(sent, [{ method: 'mintIdlePosition', args: [] }]);
+});
+
+
+test('compound simulates a useful reinvestment before sending one parameterless operation', async () => {
+  const r = Object.create(Rebalancer.prototype);
+  const sent = [];
+  let invested = 250000000n;
+  r.wallet = { address: '0x0000000000000000000000000000000000000001' };
+  r.rpcPool = { executeWithRetry: async (fn) => fn({}) };
+  r._requireProgressiveModule = () => ({ connect: () => ({ compound: {
+    staticCall: async ({ from }) => { assert.equal(from, r.wallet.address); return invested; },
+  } }) });
+  r._sendProgressiveTransaction = async (...args) => { sent.push(args); return { hash: '0xcompound' }; };
+  assert.deepEqual((await r.compoundPosition()).txHashes, ['0xcompound']);
+  assert.deepEqual(sent, [['compound', [], 'compound']]);
+  invested = 99999999n;
+  assert.equal((await r.compoundPosition()).noAction, true);
+  assert.equal(sent.length, 1, 'negligible reinvestments do not spend gas');
+  r.rpcPool.executeWithRetry = async () => { throw new Error('oracle unavailable'); };
+  await assert.rejects(r.compoundPosition(), /oracle unavailable/);
+  assert.equal(sent.length, 1, 'a failed simulation cannot sign a transaction');
+});
+
+test('RPC timeout releases a silent provider call', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  await assert.rejects(
+    pool.withTimeout(() => new Promise(() => {}), 5, 'silent read'),
+    (error) => error.code === 'TIMEOUT' && /silent read timeout/.test(error.message)
+  );
+});
+
+test('RPC chain authentication rejects an endpoint from another network', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.chainId = '42161';
+  pool.withTimeout = async (fn) => await fn();
+  const entry = {
+    provider: { send: async () => '0x1' },
+    healthy: true,
+    chainVerified: false,
+    chainMismatch: false,
+  };
+
+  await assert.rejects(
+    pool._verifyProviderChain(entry),
+    (error) => error.code === 'RPC_CHAIN_MISMATCH'
+  );
+  assert.equal(entry.healthy, false);
+  assert.equal(entry.chainVerified, false);
+  assert.equal(entry.chainMismatch, true);
+});
+
+test('a wrong-chain endpoint is excluded while an authenticated fallback remains usable', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.chainId = '42161';
+  pool.withTimeout = async (fn) => await fn();
+  const wrong = {
+    provider: { send: async () => '0x1' },
+    healthy: true,
+    chainVerified: false,
+    chainMismatch: false,
+  };
+  const correct = {
+    provider: { send: async () => '0xa4b1' },
+    healthy: true,
+    chainVerified: false,
+    chainMismatch: false,
+  };
+  pool.providers = [wrong, correct];
+
+  await pool.verifyProviderChains();
+
+  assert.equal(wrong.healthy, false);
+  assert.equal(wrong.chainMismatch, true);
+  assert.equal(correct.chainVerified, true);
+  assert.equal(correct.healthy, true);
+});
+
+test('signed nonce and broadcast paths never consult a rejected wrong-chain endpoint', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.chainId = '42161';
+  pool.signerAddress = '0x0000000000000000000000000000000000000011';
+  pool.withTimeout = async (fn) => await fn();
+  let wrongChainCalls = 0;
+  let correctBroadcasts = 0;
+  let broadcasted = false;
+  const wrong = {
+    getTransactionCount: async () => { wrongChainCalls += 1; return 999; },
+    getTransactionReceipt: async () => { wrongChainCalls += 1; return null; },
+    broadcastTransaction: async () => { wrongChainCalls += 1; },
+  };
+  const correct = {
+    getTransactionCount: async () => 7,
+    getTransactionReceipt: async (hash) => broadcasted ? confirmedReceipt(hash) : null,
+    broadcastTransaction: async () => { correctBroadcasts += 1; broadcasted = true; },
+  };
+  pool.providers = [
+    { provider: wrong, healthy: false, errorCount: 0, chainVerified: false, chainMismatch: true },
+    { provider: correct, healthy: true, errorCount: 0, chainVerified: true, chainMismatch: false },
+  ];
+
+  assert.equal(await pool._latestSignerNonce(), null, 'wrong-chain peers do not lower configured quorum');
+  pool.providers.push({ ...pool.providers[1], provider: { ...correct } });
+  assert.equal(await pool._latestSignerNonce(), 7);
+  const receipt = await withSignerContext(pool, () => pool._broadcastSignedTransaction('0x1234', '0xabcd', 'rebalance', 0, 1));
+
+  assert.equal(receipt.status, 1);
+  assert.equal(correctBroadcasts, 2);
+  assert.equal(wrongChainCalls, 0);
+});
+
+test('nonce conflicts are not treated as an already-known raw transaction', () => {
+  const pool = Object.create(RPCPool.prototype);
+  assert.equal(pool.isAlreadyKnownTx(new Error('already known')), true);
+  assert.equal(pool.isAlreadyKnownTx(new Error('nonce too low')), false);
+  assert.equal(pool.isAlreadyKnownTx(new Error('nonce has already been used')), false);
+  assert.equal(pool.isConsumedNonceError(new Error('nonce too low')), true);
+  assert.equal(pool.isConsumedNonceError(new Error('nonce has already been used')), true);
+});
+
+const { acquireSignerFileLock } = require('../src/utils/signer-file-lock');
+async function withSignerContext(pool, operation) {
+  const ownedDir = !pool.processLockFile && !pool.pendingTxFile
+    ? fsSync.mkdtempSync(path.join(os.tmpdir(), 'keeper-unit-lock-')) : null;
+  const previousPath = pool.processLockFile;
+  pool.processLockFile ||= path.join(ownedDir || path.dirname(pool.pendingTxFile), 'signer.lock');
+  const lock = await acquireSignerFileLock(pool.processLockFile);
+  try { return await lock.run(operation); }
+  finally {
+    lock.release();
+    if (ownedDir) { fsSync.rmSync(ownedDir, { recursive: true, force: true }); pool.processLockFile = previousPath; }
+  }
+}
+
+function configureSignerState(pool, { dir, wallet, poolName = 'POOL' }) {
+  pool.stateDir = dir;
+  pool.configuredPendingTxFile = null;
+  pool.pendingTxFile = null;
+  pool.processLockFile = null;
+  pool.signerAddress = wallet.address.toLowerCase();
+  pool.signerWallet = wallet;
+  pool.maxGasPriceWei = ethers.parseUnits('10', 'gwei');
+  pool.chainId = '42161';
+  pool.poolName = poolName;
+}
+
+test('nonce reconciliation requires agreement and ignores one high outlier', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.providers = [{}, {}, {}];
+  pool.signerAddress = '0x0000000000000000000000000000000000000011';
+  pool.withTimeout = async (fn) => await fn();
+  pool._authenticatedProviderEntries = async () => [7, 7, 999].map((nonce) => ({
+    provider: { getTransactionCount: async () => nonce },
+  }));
+  assert.equal(await pool._latestSignerNonce(), 7);
+});
+
+test('nonce reconciliation requires configured quorum despite an unavailable RPC', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.providers = [{}, {}, {}];
+  pool.signerAddress = '0x0000000000000000000000000000000000000011';
+  pool.withTimeout = async (fn) => await fn();
+  pool._authenticatedProviderEntries = async () => [
+    { provider: { getTransactionCount: async () => 7 } },
+    { provider: { getTransactionCount: async () => { throw new Error('offline'); } } },
+  ];
+  assert.equal(await pool._latestSignerNonce(), null);
+
+  pool._authenticatedProviderEntries = async () => [7, 8].map((nonce) => ({
+    provider: { getTransactionCount: async () => nonce },
+  }));
+  assert.equal(await pool._latestSignerNonce(), null);
+});
+
+test('signing nonce keeps one-RPC liveness but rejects two live disagreements', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.signerAddress = '0x0000000000000000000000000000000000000011';
+  pool.withTimeout = async (fn) => await fn();
+  pool.providers = [{}, {}];
+  let entries = [
+    { provider: { getTransactionCount: async () => 7 } },
+    { provider: { getTransactionCount: async () => { throw new Error('offline'); } } },
+  ];
+  pool._authenticatedProviderEntries = async () => entries;
+  await assert.rejects(pool._signingNonce(), { code: 'RPC_SIGNING_NONCE_QUORUM_UNAVAILABLE' });
+  pool.providers = [{}];
+  assert.equal(await pool._signingNonce(), 7);
+  pool.providers = [{}, {}];
+
+  entries = [7, 8].map((nonce) => ({ provider: { getTransactionCount: async () => nonce } }));
+  await assert.rejects(() => pool._signingNonce(), { code: 'RPC_SIGNING_NONCE_QUORUM_UNAVAILABLE' });
+});
+
+test('critical reads and receipts keep one-RPC liveness but reject live disagreement', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.withTimeout = async (fn) => await fn();
+  pool.providers = [{}, {}];
+  let entries = [
+    { provider: { read: async () => 'canonical' } },
+    { provider: { read: async () => { throw new Error('offline'); } } },
+  ];
+  pool._authenticatedProviderEntries = async () => entries;
+  await assert.rejects(pool.executeConsensusRead((provider) => provider.read(), String, 'test read'), { code: 'RPC_READ_QUORUM_UNAVAILABLE' });
+  pool.providers = [{}];
+  assert.equal(await pool.executeConsensusRead((provider) => provider.read(), String, 'single configured read'), 'canonical');
+  pool.providers = [{}, {}];
+
+  entries = ['canonical', 'forked'].map((value) => ({ provider: { read: async () => value } }));
+  await assert.rejects(
+    () => pool.executeConsensusRead((provider) => provider.read(), String, 'test read'),
+    { code: 'RPC_READ_QUORUM_UNAVAILABLE' }
+  );
+
+  const txHash = '0xabcd';
+  const survivingReceipt = confirmedReceipt(txHash);
+  entries = [
+    { provider: { getTransactionReceipt: async () => survivingReceipt } },
+    { provider: { getTransactionReceipt: async () => { throw new Error('offline'); } } },
+  ];
+  assert.equal(await pool._readReceiptQuorum(entries, txHash, 'test receipt'), null);
+  pool.providers = [{}];
+  assert.deepEqual(await pool._readReceiptQuorum(entries.slice(0, 1), txHash, 'single configured RPC'), survivingReceipt);
+  pool.providers = [{}, {}];
+  assert.deepEqual(await pool._readReceiptQuorum([entries[0], entries[0]], txHash, 'two matching RPCs'), survivingReceipt);
+
+  const conflictingBlockHash = `0x${'cd'.repeat(32)}`;
+  entries[1] = {
+    provider: {
+      getTransactionReceipt: async () => ({ ...confirmedReceipt(txHash), blockHash: conflictingBlockHash }),
+    },
+  };
+  assert.equal(await pool._readReceiptQuorum(entries, txHash, 'test receipt'), null);
+});
+
+test('signed broadcast reconciles a consumed nonce through the next RPC', async () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.withTimeout = async (fn) => await fn();
+  let unhealthyMarks = 0;
+  pool.markUnhealthy = () => { unhealthyMarks += 1; };
+  let broadcasted = false;
+  const expectedReceipt = confirmedReceipt('0xabcd');
+  const first = {
+    getTransactionReceipt: async () => broadcasted ? expectedReceipt : null,
+    broadcastTransaction: async () => { broadcasted = true; throw new Error('nonce too low'); },
+  };
+  const second = {
+    getTransactionReceipt: async () => broadcasted ? expectedReceipt : null,
+    broadcastTransaction: async () => { broadcasted = true; },
+  };
+  const entries = [first, second].map((provider) => ({ provider }));
+  pool.providers = entries;
+  pool._authenticatedProviderEntries = async () => entries;
+
+  assert.equal(
+    await withSignerContext(pool, () => pool._broadcastSignedTransaction('0x1234', '0xabcd', 'rebalance', 0, 1)),
+    expectedReceipt
+  );
+  assert.equal(unhealthyMarks, 0, 'a consumed nonce is not an RPC health failure');
+});
+
+test('keeper rejects RPC fee suggestions above its env-defined ceiling', () => {
+  const pool = Object.create(RPCPool.prototype);
+  pool.maxGasPriceWei = ethers.parseUnits('10', 'gwei');
+  assert.throws(
+    () => pool._assertFeeCap({ maxFeePerGas: ethers.parseUnits('11', 'gwei') }, 'rebalance'),
+    /above KEEPER_MAX_GAS_PRICE_GWEI/
+  );
+});
+
+test('pending transaction can be replaced with the same nonce and a bounded fee bump', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-fee-replacement-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const wallet = ethers.Wallet.createRandom();
+  const pool = Object.create(RPCPool.prototype);
+  configureSignerState(pool, { dir, wallet });
+  const provider = { send: async () => '0xa4b1', getFeeData: async () => ({ gasPrice: 2n }) };
+  pool.providers = [{ provider, healthy: true, chainVerified: true, chainMismatch: false }];
+  pool.withTimeout = async (fn) => await fn();
+  await pool._ensureSignerState(provider);
+
+  const rawTx = await wallet.signTransaction({
+    chainId: 42161,
+    nonce: 4,
+    gasLimit: 21_000n,
+    gasPrice: 1n,
+    to: '0x0000000000000000000000000000000000000001',
+  });
+  const txHash = ethers.keccak256(rawTx);
+  await withSignerContext(pool, () => pool._persistSignedTx(rawTx, txHash, 'rebalance', 4));
+  let replacementRaw;
+  pool._broadcastSignedTransaction = async (raw) => {
+    replacementRaw = raw;
+    return { status: 1 };
+  };
+
+  const result = await withSignerContext(pool, () => pool._replacePendingSignedTx(pool._readPendingSignedTx(), 1));
+  const replacement = ethers.Transaction.from(replacementRaw);
+  assert.equal(result.status, 'confirmed');
+  assert.equal(replacement.nonce, 4);
+  assert.ok(replacement.gasPrice > 1n);
+  assert.ok(replacement.gasPrice <= pool.maxGasPriceWei);
+  assert.equal(fsSync.existsSync(pool.pendingTxFile), false);
+});
+
+test('signed transaction failover prepares and signs once, then rebroadcasts the same raw tx', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-shared-signer-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const pool = Object.create(RPCPool.prototype);
+  const broadcasts = [];
+  const first = {
+    send: async () => '0xa4b1',
+    getTransactionCount: async () => 7,
+    getTransactionReceipt: async (hash) => broadcasts.length >= 2 ? confirmedReceipt(hash) : null,
+    broadcastTransaction: async (rawTx) => {
+      broadcasts.push(rawTx);
+      const error = new Error('primary network unavailable');
+      error.code = 'NETWORK_ERROR';
+      throw error;
+    },
+  };
+  const second = {
+    send: async () => '0xa4b1',
+    getTransactionCount: async () => 7,
+    getTransactionReceipt: async (hash) => broadcasts.length >= 2 ? confirmedReceipt(hash) : null,
+    broadcastTransaction: async (rawTx) => { broadcasts.push(rawTx); },
+  };
+  pool.providers = [first, second].map((provider) => ({ provider, healthy: true, errorCount: 0 }));
+  pool.currentIndex = 0;
+  const signingWallet = ethers.Wallet.createRandom();
+  configureSignerState(pool, { dir, wallet: signingWallet });
+  const timeoutLabels = [];
+  pool.withTimeout = async (fn, _timeoutMs, label) => {
+    timeoutLabels.push(label);
+    return await fn();
+  };
+
+  let prepareCount = 0;
+  let populateCount = 0;
+  let signCount = 0;
+  const wallet = {
+    address: signingWallet.address,
+    populateTransaction: async (request) => {
+      populateCount += 1;
+      return {
+        ...request,
+        chainId: 42161,
+        nonce: 7,
+        gasLimit: 21_000n,
+        gasPrice: 1n,
+      };
+    },
+    signTransaction: async (request) => {
+      signCount += 1;
+      return await signingWallet.signTransaction(request);
+    },
+  };
+  const receipt = await pool.executeSignedTxWithRetry(async (provider) => {
+    prepareCount += 1;
+    assert.equal(provider, first);
+    return { wallet, request: { to: '0x0000000000000000000000000000000000000001' } };
+  }, 'rebalance');
+
+  assert.equal(receipt.status, 1);
+  assert.equal(prepareCount, 1);
+  assert.equal(populateCount, 1);
+  assert.equal(signCount, 1);
+  assert.equal(broadcasts.length, 2);
+  assert.equal(broadcasts[0], broadcasts[1]);
+  assert.ok(timeoutLabels.some((label) => label.includes('broadcast')));
+  assert.ok(timeoutLabels.some((label) => label.includes('receipt')));
+});
+
+test('signed transaction persistence is atomic and hash-bound across restarts', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-pending-tx-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const pool = Object.create(RPCPool.prototype);
+  pool.pendingTxFile = path.join(dir, 'pending.json');
+  pool.chainId = '42161';
+  pool.poolName = 'POOL';
+  const wallet = ethers.Wallet.createRandom();
+  pool.signerAddress = wallet.address.toLowerCase();
+  const rawTx = await wallet.signTransaction({
+    chainId: 42161,
+    nonce: 9,
+    gasLimit: 21_000n,
+    gasPrice: 1n,
+    to: '0x0000000000000000000000000000000000000001',
+  });
+  const txHash = ethers.keccak256(rawTx);
+
+  await withSignerContext(pool, () => pool._persistSignedTx(rawTx, txHash, 'rebalance', 9));
+  assert.deepEqual(pool._readPendingSignedTx(), {
+    schemaVersion: 2,
+    rawTx,
+    txHash,
+    label: 'rebalance',
+    poolName: 'POOL',
+    signer: wallet.address.toLowerCase(),
+    chainId: '42161',
+    nonce: 9,
+    createdAt: pool._readPendingSignedTx().createdAt,
+  });
+  assert.equal(fsSync.statSync(pool.pendingTxFile).mode & 0o777, 0o600);
+  await withSignerContext(pool, () => pool._clearPersistedSignedTx(txHash));
+  assert.equal(fsSync.existsSync(pool.pendingTxFile), false);
+});
+
+test('legacy custom pending journal migrates under the canonical signer lock', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-canonical-state-'));
+  const legacyDir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-legacy-state-'));
+  t.after(() => Promise.all([
+    fs.rm(dir, { recursive: true, force: true }),
+    fs.rm(legacyDir, { recursive: true, force: true }),
+  ]));
+  const wallet = ethers.Wallet.createRandom();
+  const pool = Object.create(RPCPool.prototype);
+  configureSignerState(pool, { dir, wallet });
+  pool.configuredPendingTxFile = path.join(legacyDir, 'custom-pending.json');
+  const provider = { send: async () => '0xa4b1' };
+  pool.providers = [{ provider, healthy: true, chainVerified: true, chainMismatch: false }];
+  await pool._ensureSignerState(provider);
+
+  const rawTx = await wallet.signTransaction({
+    chainId: 42161,
+    nonce: 10,
+    gasLimit: 21_000n,
+    gasPrice: 1n,
+    to: '0x0000000000000000000000000000000000000001',
+  });
+  const txHash = ethers.keccak256(rawTx);
+  fsSync.writeFileSync(pool.configuredPendingTxFile, `${JSON.stringify({
+    schemaVersion: 2,
+    rawTx,
+    txHash,
+    label: 'legacy pool action',
+    poolName: 'POOL',
+    signer: wallet.address.toLowerCase(),
+    chainId: '42161',
+    nonce: 10,
+    createdAt: new Date().toISOString(),
+  })}\n`, { mode: 0o600 });
+
+  const migrated = await pool._withSignerLock(provider, async () => pool._readPendingSignedTx());
+  assert.equal(migrated.txHash, txHash);
+  assert.equal(fsSync.existsSync(pool.configuredPendingTxFile), false);
+  assert.equal(fsSync.existsSync(pool.pendingTxFile), true);
+  assert.equal(fsSync.statSync(pool.pendingTxFile).mode & 0o777, 0o600);
+});
+
+test('same signer on two pools shares state and serializes signed actions', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-signer-lock-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const wallet = ethers.Wallet.createRandom();
+  const first = Object.create(RPCPool.prototype);
+  const second = Object.create(RPCPool.prototype);
+  configureSignerState(first, { dir, wallet, poolName: 'STANDARD' });
+  configureSignerState(second, { dir, wallet, poolName: 'DN' });
+  const provider = { send: async () => '0xa4b1' };
+  first.providers = [{ provider, healthy: true, chainVerified: false, chainMismatch: false }];
+  second.providers = [{ provider, healthy: true, chainVerified: false, chainMismatch: false }];
+  await first._ensureSignerState(provider);
+  await second._ensureSignerState(provider);
+  assert.equal(first.pendingTxFile, second.pendingTxFile);
+  assert.equal(first.processLockFile, second.processLockFile);
+
+  const order = [];
+  await Promise.all([
+    first._withSignerLock(provider, async () => {
+      order.push('first-start');
+      await new Promise(resolve => setTimeout(resolve, 30));
+      order.push('first-end');
+    }),
+    second._withSignerLock(provider, async () => {
+      order.push('second-start');
+      order.push('second-end');
+    }),
+  ]);
+  assert.deepEqual(order, ['first-start', 'first-end', 'second-start', 'second-end']);
+});
+
+test('a stale signer lock is reclaimed even when its PID has been reused', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-stale-lock-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const wallet = ethers.Wallet.createRandom();
+  const pool = Object.create(RPCPool.prototype);
+  configureSignerState(pool, { dir, wallet });
+  const provider = { send: async () => '0xa4b1' };
+  pool.providers = [{ provider, healthy: true, chainVerified: false, chainMismatch: false }];
+  await pool._ensureSignerState(provider);
+  fsSync.writeFileSync(pool.processLockFile, `${JSON.stringify({ version: 2, pid: process.pid, processStartIdentity: 'ps:historical-process', token: 'stale' })}\n`, { mode: 0o600 });
+  const staleAt = new Date(Date.now() - 3 * 60_000);
+  fsSync.utimesSync(pool.processLockFile, staleAt, staleAt);
+
+  let executed = false;
+  await pool._withSignerLock(provider, async () => { executed = true; });
+  assert.equal(executed, true);
+  assert.equal(fsSync.existsSync(pool.processLockFile), false);
+});
+
+test('persisted transaction is cleared when its nonce was mined by a replacement', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-replaced-nonce-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const wallet = ethers.Wallet.createRandom();
+  const pool = Object.create(RPCPool.prototype);
+  configureSignerState(pool, { dir, wallet });
+  const provider = {
+    send: async () => '0xa4b1',
+    getTransactionReceipt: async () => null,
+    getTransactionCount: async () => 12,
+  };
+  pool.providers = [{ provider, healthy: true, errorCount: 0 }];
+  pool.currentIndex = 0;
+  pool.withTimeout = async (fn) => await fn();
+  await pool._ensureSignerState(provider);
+
+  const rawTx = await wallet.signTransaction({
+    chainId: 42161,
+    nonce: 11,
+    gasLimit: 21_000n,
+    gasPrice: 1n,
+    to: '0x0000000000000000000000000000000000000001',
+  });
+  const txHash = ethers.keccak256(rawTx);
+  await withSignerContext(pool, () => pool._persistSignedTx(rawTx, txHash, 'rebalance', 11));
+
+  const recovered = await pool.reconcilePendingSignedTx();
+  assert.equal(recovered.status, 'replaced');
+  assert.equal(recovered.label, 'rebalance');
+  assert.equal(fsSync.existsSync(pool.pendingTxFile), false);
+});
+
+test('chunk count and splitting stay in BigInt arithmetic', () => {
+  const amountIn = 10n * 10n ** 18n;
+  const priceUsd8 = 3_000n * 100_000_000n;
+  const plan = calculateChunkPlan(amountIn, priceUsd8, 18, 10_000n);
+
+  assert.equal(plan.amountUsd8, 30_000n * 100_000_000n);
+  assert.equal(plan.chunkCount, 3n);
+
+  const chunks = divideIntoChunks(amountIn, plan.chunkCount);
+  assert.equal(chunks.length, 3);
+  assert.equal(chunks.reduce((sum, value) => sum + value, 0n), amountIn);
+  assert.ok(chunks.every((value) => typeof value === 'bigint'));
+});
+
+test('a high-TVL plan is simulated through the resumable module, never atomic rebalance', async () => {
+  let atomicCalls = 0;
+  let progressiveCalls = 0;
+  const wallet = { connect: () => wallet };
+  const rangeManager = {
+    connect: () => ({
+      rebalance: { staticCall: async () => { atomicCalls += 1; } },
+    }),
+  };
+  const secureBotModule = {
+    connect: () => ({
+      beginProgressiveRebalance: {
+        staticCall: async (decisionHash) => {
+          progressiveCalls += 1;
+          assert.equal(decisionHash, '0x' + '11'.repeat(32));
+        },
+      },
+    }),
+  };
+  const rpcPool = { executeWithRetry: async (fn) => await fn({}) };
+  const rebalancer = new Rebalancer(rangeManager, {}, {}, wallet, rpcPool, secureBotModule);
+
+  await rebalancer._simulateRebalance({
+    chunkCount: 2n,
+    decisionHash: '0x' + '11'.repeat(32),
+  });
+
+  assert.equal(progressiveCalls, 1);
+  assert.equal(atomicCalls, 0);
+});
+
+test('a high-TVL plan does not allocate a stale off-chain chunk array', async () => {
+  const rangeManager = {
+    connect: () => ({
+      initMultiSwapTvl: async () => 10n,
+      config: async () => ({ token0Decimals: 0, token1Decimals: 0, maxSlippageBps: 100 }),
+    }),
+  };
+  const rpcPool = { executeWithRetry: async (fn) => await fn({}) };
+  const rebalancer = new Rebalancer(rangeManager, {}, {}, {}, rpcPool, {});
+  const plan = await rebalancer._buildPlan(
+    true,
+    1_000n,
+    { price0: 100_000_000n, price1: 100_000_000n },
+    false
+  );
+
+  assert.equal(plan.chunkCount, 100n);
+  assert.deepEqual(plan.swapAmounts, []);
+  assert.deepEqual(plan.minOuts, []);
+});
+
+test('progressive rebalance recomputes the remaining plan after every confirmed chunk', async () => {
+  const rebalancer = new Rebalancer({}, {}, {}, {}, {}, {});
+  rebalancer._maybeRefreshProgressiveTarget = async () => false;
+  const methods = [];
+  const remaining = [25n, 15n, 5n];
+  let statusReads = 0;
+  rebalancer.getProgressiveRebalanceStatus = async () => (++statusReads === 1 ? 0 : 2);
+  rebalancer._sendProgressiveTransaction = async (method, args) => {
+    methods.push({ method, amount: BigInt(args[0] || 0n) });
+    return { hash: `0x${methods.length}` };
+  };
+  rebalancer._readProgressivePlan = async () => ({
+    status: 2,
+    plan: { swapNeeded: true, zeroForOne: true, amountIn: remaining.shift() },
+    priceCache: { price0: 100_000_000n, price1: 100_000_000n },
+    cfg: { token0Decimals: 0, token1Decimals: 0, maxSlippageBps: 100 },
+    capUsd: 10n,
+  });
+  rebalancer._progressiveAmountCap = () => 10n;
+  rebalancer._oracleMinOut = (_direction, amount) => amount;
+
+  const result = await rebalancer._runProgressiveRebalance('0x' + '22'.repeat(32));
+
+  assert.deepEqual(methods, [
+    { method: 'beginProgressiveRebalance', amount: BigInt('0x' + '22'.repeat(32)) },
+    { method: 'continueProgressiveRebalance', amount: 10n },
+    { method: 'continueProgressiveRebalance', amount: 10n },
+    { method: 'finalizeProgressiveRebalance', amount: 5n },
+  ]);
+  assert.equal(remaining.length, 0);
+  assert.equal(result.success, true);
+  assert.equal(result.txHashes.length, 4);
+});
+
+test('progressive chunks respect total and reverse-direction on-chain budgets', () => {
+  const rebalancer = new Rebalancer({}, {}, {}, {}, {}, {});
+  const usd8 = 100_000_000n;
+  const base = {
+    priceCache: { price0: usd8, price1: usd8 },
+    cfg: { token0Decimals: 0, token1Decimals: 0 },
+    capUsd: 10n,
+    budgetUsd8: 5n * usd8,
+    cycleBudgetUsd8: 5n * usd8,
+    reverseBudgetUsd8: 1n * usd8,
+    initialZeroForOne: true,
+  };
+  assert.equal(rebalancer._progressiveAmountCap({ ...base, plan: { zeroForOne: true } }), 5n);
+  assert.equal(rebalancer._progressiveAmountCap({ ...base, plan: { zeroForOne: false } }), 1n);
+  assert.throws(
+    () => rebalancer._progressiveAmountCap({ ...base, reverseBudgetUsd8: 0n, plan: { zeroForOne: false } }),
+    /budget exhausted/
+  );
+});
+
+test('atomic action gas is buffered but never allowed to reach the block limit', async () => {
+  const rebalancer = new Rebalancer({}, {}, {}, {}, {});
+  const signer = { address: '0x0000000000000000000000000000000000000011' };
+  const provider = {
+    estimateGas: async () => 100n,
+    getBlock: async () => ({ gasLimit: 1_000n }),
+  };
+  assert.equal((await rebalancer._boundTransactionGas(provider, signer, {}, 'rebalance')).gasLimit, 120n);
+  provider.estimateGas = async () => 1_000n;
+  await assert.rejects(rebalancer._boundTransactionGas(provider, signer, {}, 'rebalance'), /above block limit/);
+});
+
+test('failure threshold and recovery survive a restart', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'keeper-alerts-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const stateFile = path.join(dir, 'state.json');
+  const messages = [];
+  const sender = async (message) => { messages.push(message); return true; };
+
+  const first = new PersistentActionAlerts({ poolName: 'POOL', stateFile, sender });
+  await first.init();
+  await first.failure('deposit', 'one');
+  await first.failure('deposit', 'two');
+  assert.equal(messages.length, 0);
+  await first.failure('deposit', 'three');
+  assert.equal(messages.length, 1);
+
+  const restarted = new PersistentActionAlerts({ poolName: 'POOL', stateFile, sender });
+  await restarted.init();
+  await restarted.success('deposit', 'processed');
+  assert.equal(messages.length, 2);
+  assert.match(messages[1], /^\[POOL\] Keeper deposit recovered/);
+});
+
+function readJavaScriptTree(dir) {
+  return fsSync.readdirSync(dir, { withFileTypes: true }).map((entry) => {
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) return readJavaScriptTree(target);
+    return entry.name.endsWith('.js') ? fsSync.readFileSync(target, 'utf8') : '';
+  }).join('\n');
+}
+
+test('community keeper source has no protocol Telegram, Tenderly or AWS secret transport', () => {
+  const source = readJavaScriptTree(path.join(__dirname, '..', 'src'));
+  assert.doesNotMatch(
+    source,
+    /TELEGRAM_|api\.telegram\.org|sendTelegram|TENDERLY_|tenderly\.co|aws-sdk|SecretsManager|secrets-manager|AWS_SECRET/i
+  );
+});
+
+test('rebalance syncs fees before planning and refreshes only for a retryable rejection', async () => {
+  const events = [];
+  const wallet = { connect: () => wallet };
+  const rangeManager = {
+    connect: () => ({
+      rebalance: {
+        populateTransaction: async () => ({ to: '0x1' }),
+      },
+    }),
+  };
+  const rpcPool = {
+    executeSignedTxWithRetry: async (prepare, label) => {
+      events.push(`send:${label}`);
+      await prepare({});
+      return { hash: '0xabc' };
+    },
+  };
+  const rebalancer = new Rebalancer(rangeManager, {}, {}, wallet, rpcPool);
+  let buildCount = 0;
+  let simulationCount = 0;
+  rebalancer._readPriceCache = async () => ({ valid: true });
+  rebalancer._readRebalanceDecision = async () => ({ decisionHash: '0x' + '11'.repeat(32) });
+  rebalancer._buildRebalancePlan = async () => {
+    events.push(`build:${++buildCount}`);
+    return {
+      decisionHash: '0x' + '11'.repeat(32),
+      swapAmounts: [],
+      minOuts: [],
+      tokenIn: '0x1',
+      tokenOut: '0x2',
+      chunkCount: 0n,
+    };
+  };
+  rebalancer._simulateRebalance = async () => {
+    events.push(`simulate:${++simulationCount}`);
+    if (simulationCount === 1) throw new Error('stale plan');
+  };
+  rebalancer._refreshPriceCacheForAction = async () => {
+    events.push('refresh');
+    return { valid: true };
+  };
+  rebalancer._syncFeesForActionPlan = async (action) => { events.push(`sync:${action}`); };
+  rebalancer._boundTransactionGas = async (_provider, _signer, request) => request;
+  rebalancer._logPlan = () => {};
+
+  const result = await rebalancer.executeRebalance(1n);
+  assert.equal(result.success, true);
+  assert.deepEqual(events, [
+    'build:1',
+    'simulate:1',
+    'refresh',
+    'build:2',
+    'simulate:2',
+    'send:rebalance',
+  ]);
+});
+
+test('unrelated rebalance revert does not trigger an isolated price refresh', async () => {
+  const rebalancer = new Rebalancer({}, {}, {}, {}, {});
+  let refreshCount = 0;
+  rebalancer._readPriceCache = async () => ({ valid: true });
+  rebalancer._readRebalanceDecision = async () => ({ decisionHash: '0x' + '11'.repeat(32) });
+  rebalancer._syncFeesForActionPlan = async () => {};
+  rebalancer._buildRebalancePlan = async () => ({ swapAmounts: [], minOuts: [] });
+  rebalancer._simulateRebalance = async () => { throw new Error('E03 cooldown active'); };
+  rebalancer._refreshPriceCacheForAction = async () => { refreshCount += 1; };
+
+  const result = await rebalancer.executeRebalance(1n);
+  assert.equal(result.success, false);
+  assert.equal(refreshCount, 0);
+});
+
+test('router fill errors trigger one action-coupled refresh and plan recompute', () => {
+  const rebalancer = new Rebalancer({}, {}, {}, {}, {});
+  assert.equal(rebalancer._shouldRefreshForPlanError(new Error('Too little received')), true);
+  assert.equal(rebalancer._shouldRefreshForPlanError(new Error('execution reverted: PartialFill()')), true);
+  assert.equal(rebalancer._shouldRefreshForPlanError(new Error('execution reverted: Use atomic')), true);
+  assert.equal(rebalancer._shouldRefreshForPlanError(new Error('execution reverted: E91')), true);
+  assert.equal(rebalancer._shouldRefreshForPlanError(new Error('SwapChunkAboveCap()')), true);
+  const contractsSource = fsSync.readFileSync(path.join(__dirname, '../src/utils/contracts.js'), 'utf8');
+  assert.match(contractsSource, /error SwapChunkAboveCap\(\)/);
+});
+
+test('rebalance no longer needed does not sync fees, refresh, or send a tx', async () => {
+  const rebalancer = new Rebalancer({}, {}, {}, {}, {});
+  let feeSyncCount = 0;
+  let refreshCount = 0;
+  rebalancer._readPriceCache = async () => ({ valid: true });
+  rebalancer._readRebalanceDecision = async () => ({ decisionHash: '0x' + '11'.repeat(32) });
+  rebalancer._buildRebalancePlan = async () => ({ swapAmounts: [], minOuts: [] });
+  rebalancer._simulateRebalance = async () => { throw new Error('E90'); };
+  rebalancer._syncFeesForActionPlan = async () => { feeSyncCount += 1; };
+  rebalancer._refreshPriceCacheForAction = async () => { refreshCount += 1; };
+
+  const result = await rebalancer.executeRebalance(1n);
+  assert.equal(result.success, true);
+  assert.equal(result.noAction, true);
+  assert.equal(feeSyncCount, 0);
+  assert.equal(refreshCount, 0);
+});
+
+test('deposit is deferred when the final on-chain instruction requires a rebalance', async () => {
+  let feeSyncCount = 0;
+  let signedTxCount = 0;
+  const strategyEngine = {
+    connect: () => ({
+      previewDecision: async () => ({ action: 2n, dataFresh: true }),
+    }),
+  };
+  const rpcPool = {
+    executeWithRetry: async (fn) => await fn({}),
+    executeSignedTxWithRetry: async () => { signedTxCount += 1; },
+  };
+  const rebalancer = new Rebalancer({}, {}, strategyEngine, {}, rpcPool);
+  rebalancer._syncFeesForActionPlan = async () => { feeSyncCount += 1; };
+
+  const result = await rebalancer.processDeposit();
+  assert.equal(result.success, false);
+  assert.equal(result.deferred, true);
+  assert.equal(feeSyncCount, 0);
+  assert.equal(signedTxCount, 0);
+});
+
+for (const rejection of [null, 'minOut<floor', 'E24']) {
+  test(`standard keeper atomic deposit avoids fee sync and refreshes only a rejected price plan: ${rejection}`, async () => {
+    const connectable = value => Object.assign(value, { connect() { return this; } });
+    const provider = { estimateGas: async () => 100_000n, getBlock: async () => ({ gasLimit: 30_000_000n }) };
+    const wallet = connectable({ address: '0x1111111111111111111111111111111111111111' });
+    const calls = { sync: 0, refresh: 0, simulations: 0, sent: [] };
+    let amount = 1_000_000_000_000_000_000n;
+    const cache = { valid: true, price0: 2000_00000000n, price1: 100000000n };
+    const rm = connectable({ priceCache: async () => cache, initMultiSwapTvl: async () => 10000n,
+      config: async () => ({ token0Decimals: 18, token1Decimals: 6, maxSlippageBps: 100 }) });
+    const vault = connectable({
+      getDepositSwapParams: async () => [true, amount],
+      processDepositPermissionless: {
+        staticCall: async () => { if (++calls.simulations === 1 && rejection) throw new Error(rejection); },
+        populateTransaction: async (...args) => ({ args }),
+      },
+    });
+    const rpc = { executeWithRetry: fn => fn(provider), executeSignedTxWithRetry: async (prepare, label) => {
+      calls.sent.push({ ...await prepare(provider), label }); return { hash: '0xconfirmed' };
+    } };
+    const r = new Rebalancer(rm, vault, connectable({ previewDecision: async () => ({ action: 0 }) }), wallet, rpc);
+    r._syncFeesForActionPlan = async () => { calls.sync++; };
+    r._refreshPriceCacheForAction = async () => { calls.refresh++; amount *= 2n; return cache; };
+    const result = await r.processDeposit();
+    assert.equal(result.success, rejection !== 'E24');
+    assert.equal(calls.sync, 0, 'fee collection remains in the atomic deposit');
+    assert.equal(calls.refresh, rejection === 'minOut<floor' ? 1 : 0);
+    assert.equal(calls.sent.length, rejection === 'E24' ? 0 : 1);
+    if (result.success) {
+      assert.equal(calls.sent[0].request.args[0][0], amount);
+      assert.equal(calls.sent[0].request.args[1][0], rejection ? 3960_000000n : 1980_000000n);
+      assert.equal(calls.sent[0].request.gasLimit, 120_000n, 'gas bounds remain active');
+    }
+  });
+}
+
+
+test('RPC error text cannot erase the journal; a corroborated mined revert can', async () => {
+  const pool=Object.create(RPCPool.prototype);let cleared=0;
+  pool.providers=[];
+  pool._readPendingSignedTx=()=>({nonce:0,txHash:'0x1234',rawTx:'0x00',label:'fixture'});
+  pool._authenticatedProviderEntries=async()=>[];
+  pool._readReceiptQuorum=async()=>null;
+  pool._latestSignerNonce=async()=>0;
+  pool._clearPersistedSignedTx=()=>{cleared++;};
+  pool._broadcastSignedTransaction=async()=>{throw Error('untrusted RPC: failed on-chain');};
+  await assert.rejects(pool._reconcilePendingSignedTxLocked(),/failed on-chain/);
+  assert.equal(cleared,0);
+  let reads=0;
+  pool._readReceiptQuorum=async()=>++reads===1?null:{status:0};
+  pool._broadcastSignedTransaction=RPCPool.prototype._broadcastSignedTransaction;
+  const result=await pool._reconcilePendingSignedTxLocked();
+  assert.equal(result.status,'failed');assert.equal(cleared,1);
+});

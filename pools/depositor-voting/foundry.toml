@@ -1,0 +1,26 @@
+[profile.default]
+dynamic_test_linking = false
+src = "src"
+test = "test"
+out = "out"
+libs = ["../UNI-ARB-WETH-USDC/lib"]
+solc = "0.8.38"
+via_ir = true
+optimizer = true
+optimizer_runs = 1
+evm_version = "paris"
+bytecode_hash = "none"
+cbor_metadata = false
+# Compiler warnings, including dependencies, are errors. Only oversized test/script
+# harnesses use the size exceptions; production size limits are checked separately
+# by scripts/solidity-validation.cjs. No source path is exempt from warning checks.
+ignored_error_codes = ["code-size", "init-code-size"]
+deny = "warnings"
+remappings = ["forge-std/=../UNI-ARB-WETH-USDC/lib/forge-std/src/"]
+[profile.default.fuzz]
+runs = 256
+[profile.default.invariant]
+runs = 128
+depth = 128
+[profile.default.lint]
+lint_on_build = false

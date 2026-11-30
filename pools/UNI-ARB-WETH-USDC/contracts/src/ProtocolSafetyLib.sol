@@ -5,8 +5,8 @@ import "./interfaces/IRangeStrategyEngine.sol";
 import "./RangeOperations.sol";
 import "./AutonomousErrors.sol";
 import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {IERC20Metadata} from "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import "openzeppelin-contracts/contracts/utils/math/Math.sol";
 import "chainlink-brownie-contracts/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 
@@ -69,6 +69,7 @@ interface IRecoveryVault {
 }
 
 interface IRecoveryPause {
+    function verifyMarketInstallation() external view;
     function exitOnly() external view returns (bool);
     function safe() external view returns (address);
     function withdrawalsPaused() external view returns (bool);
@@ -127,6 +128,7 @@ library ProtocolSafetyLib {
                 && IInstalledRevenue(treasury).assetSealed(v.token1()),
             "Revenue source not sealed"
         );
+        IRecoveryPause(pc).verifyMarketInstallation();
         IInstalledModule bot = IInstalledModule(module);
         IInstalledRange rm = IInstalledRange(manager);
         require(module.code.length > 0 && manager.code.length > 0, "Incomplete installation");

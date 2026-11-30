@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
+import {KeeperWork} from "./KeeperWork.sol";
 import "./AutonomousPoolLib.sol";
 import "v3-periphery/contracts/interfaces/ISwapRouter.sol";
 import {DnDepositLib} from "./DnDepositLib.sol";
@@ -9,8 +10,8 @@ import "./interfaces/IRangeStrategyEngine.sol";
 import "./RangeOperations.sol";
 import "./AutonomousErrors.sol";
 import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {IERC20Metadata} from "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import "openzeppelin-contracts/contracts/utils/math/Math.sol";
 import "chainlink-brownie-contracts/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 
@@ -73,6 +74,7 @@ interface IRecoveryVault {
 }
 
 interface IRecoveryPause {
+    function verifyMarketInstallation() external view;
     function exitOnly() external view returns (bool);
     function safe() external view returns (address);
     function withdrawalsPaused() external view returns (bool);
@@ -176,6 +178,7 @@ library ProtocolSafetyLib {
                 && IInstalledRevenue(treasury).assetSealed(v.token1()),
             "Revenue source not sealed"
         );
+        IRecoveryPause(pc).verifyMarketInstallation();
         IInstalledModule bot = IInstalledModule(module);
         IInstalledRange rm = IInstalledRange(manager);
         require(module.code.length > 0 && manager.code.length > 0, "Incomplete installation");
@@ -397,11 +400,16 @@ library ProtocolSafetyLib {
 
     error E40();
 
-    function validateEngine(mapping(address=>bool) storage authorizedExecutors,address previousBot,address previousOperator, address engine, address bot, address pool, address hedge, bool dn)
-        external
-
-        returns (address operator)
-    {
+    function validateEngine(
+        mapping(address => bool) storage authorizedExecutors,
+        address previousBot,
+        address previousOperator,
+        address engine,
+        address bot,
+        address pool,
+        address hedge,
+        bool dn
+    ) external returns (address operator) {
         operator = IExecutionBot(bot).botAddress();
         IRangeStrategyEngine candidate = IRangeStrategyEngine(engine);
         if (
@@ -411,9 +419,9 @@ library ProtocolSafetyLib {
                         ? candidate.profile() != IRangeStrategyEngine.StrategyProfile.DELTA_NEUTRAL
                         : candidate.profile() == IRangeStrategyEngine.StrategyProfile.DELTA_NEUTRAL)
         ) revert E40();
-        authorizedExecutors[previousBot]=false;
-        authorizedExecutors[previousOperator]=false;
-        authorizedExecutors[bot]=true;
+        authorizedExecutors[previousBot] = false;
+        authorizedExecutors[previousOperator] = false;
+        authorizedExecutors[bot] = true;
     }
 
     function currentDecision(address engine) external view returns (IRangeStrategyEngine.Decision memory decision) {
@@ -477,6 +485,25 @@ library ProtocolSafetyLib {
     }
 
     function hedgeConfigure(HedgeState storage state, address[4] calldata addrs, uint16[4] calldata params) external {
+        _hedgeConfigure(state, addrs, params);
+    }
+
+    function hedgeFactoryConfigure(
+        HedgeState storage state,
+        address[4] calldata addrs,
+        uint16[4] calldata params,
+        uint16 criticalBps,
+        uint32 cooldown
+    ) external {
+        require(!state.installationSealed, AutonomousCheck(0x9a247fa1));
+        if (criticalBps < 250 || criticalBps > 3000 || criticalBps < uint256(params[0]) + 250) revert HedgeCheck(54);
+        if (cooldown > 86400) revert HedgeCheck(36);
+        state.criticalHedgeBps = criticalBps;
+        state.hedgeAdjustCooldown = cooldown;
+        _hedgeConfigure(state, addrs, params);
+    }
+
+    function _hedgeConfigure(HedgeState storage state, address[4] calldata addrs, uint16[4] calldata params) private {
         if (state.installationSealed) {
             require(
                 addrs[1] == state.treasuryAddress && params[0] == state.adjustHedgeBps
@@ -590,9 +617,18 @@ library ProtocolSafetyLib {
 
     function aaveHfRepairAmounts() external view returns (uint256 directAmount, uint256 flashAmount) {
         IRiskRepairContext context = IRiskRepairContext(address(this));
+        return _hfRepairAmounts(context, context.operationalHfTargetBps());
+    }
+
+    function reserveHfRepairFlash(uint16 reserveTarget) external view returns (uint256 flashAmount) {
+        (, flashAmount) = _hfRepairAmounts(IRiskRepairContext(address(this)), reserveTarget);
+    }
+
+    function _hfRepairAmounts(IRiskRepairContext context, uint16 targetHfBps)
+        private view returns (uint256 directAmount, uint256 flashAmount)
+    {
         address aavePool = context.pool();
         address debtToken = context.variableDebtWeth();
-        uint16 targetHfBps = context.operationalHfTargetBps();
         uint16 triggerHfBps = context.hfRepairTriggerBps();
         uint16 swapSlippageBps = context.swapSlippageBps();
         uint256 bufferedTarget = uint256(targetHfBps) + 10;
@@ -749,10 +785,9 @@ library ProtocolSafetyLib {
         IERC20 weth = IERC20(volatileToken);
         address aTokenUsdc = collateral;
         ISwapRouter swapRouter = ISwapRouter(router);
-        (uint256 amountInMaximum, uint160 sqrtPriceLimitX96) =
-            DnDepositLib.aaveOracleMaxToken1ForToken0(
-                flashOwed, manager, dec0, dec1, slippage, address(usdc) < address(weth)
-            );
+        (uint256 amountInMaximum, uint160 sqrtPriceLimitX96) = DnDepositLib.aaveOracleMaxToken1ForToken0(
+            flashOwed, manager, dec0, dec1, slippage, address(usdc) < address(weth)
+        );
         uint256 budget = usdc.balanceOf(address(this));
         (uint256 capped, uint256 toWithdraw) = DnDepositLib.aaveHfSafeSwapBudget(
             budget, amountInMaximum, address(pool), address(aTokenUsdc), threshold, targetHfBps
@@ -785,7 +820,8 @@ library ProtocolSafetyLib {
         config.maxSlippageBps = _maxSlippageBps;
     }
 
-    function payRangeBounty(address treasuryAddress, address keeper) external {
+    function payRangeBounty(address vault, address treasuryAddress, address keeper) external {
+        KeeperWork.record(vault, keeper);
         if (treasuryAddress == address(0)) return;
         try IPolicyBountyTreasury(treasuryAddress).payKeeperBounty(keeper) {} catch {}
     }

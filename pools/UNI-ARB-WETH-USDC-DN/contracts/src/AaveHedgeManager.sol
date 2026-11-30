@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
+
+import {KeeperWork} from "./KeeperWork.sol";
+import "./VaultAccountingLib.sol";
+import "./interfaces/ILiquidityRoutes.sol";
 import {ProtocolAccountingLib} from "./ProtocolAccountingLib.sol";
 import "./AutonomousRevenueLib.sol";
 import "./AutonomousErrors.sol";
 import "./ProtocolSafetyLib.sol";
 
 import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import "openzeppelin-contracts/contracts/security/ReentrancyGuard.sol";
 import "./interfaces/IAaveV3Pool.sol";
 import "v3-periphery/contracts/interfaces/ISwapRouter.sol";
@@ -14,6 +18,7 @@ import "v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol";
 import "v3-core/contracts/interfaces/IUniswapV3Pool.sol";
 import "./DnDepositLib.sol";
 import "./RangeStrategyDnLib.sol";
+import {StrategyStateLib} from "./StrategyStateLib.sol";
 import "./interfaces/IRangeStrategyEngine.sol";
 
 /// @dev Interface minimale du RangeManager pour lire la liste des positions LP (adjustHedge).
@@ -66,27 +71,28 @@ contract AaveHedgeManager is ReentrancyGuard {
     function _increaseEffectiveShort(uint256 amount0) private {
         if (paused()) revert HedgeCheck(6);
         _refreshRangePriceCache();
-        (uint256 minOut, uint160 limit) = DnDepositLib.aaveOracleMinToken1ForToken0(
-            amount0,
-            _risk.rangeManager,
-            volatileDecimals,
-            stableDecimals,
-            _risk.swapSlippageBps,
-            address(weth) < address(usdc)
-        );
-        AutonomousRevenueLib.increaseEffectiveShort(
-            address(pool), address(weth), address(usdc), address(swapRouter), swapPoolFee, amount0, minOut, limit
-        );
+        VaultAccountingLib.increaseEffectiveShort(amount0);
+    }
+
+    /// @dev Self-call transaction boundary: failed alternate borrow/swap/supply leaves no partial hedge state.
+    function increaseEffectiveShortVia(uint256 amount0,uint256 minOut,uint24 fee,uint160 limit) external {
+        require(msg.sender == address(this),"E39");
+        VaultAccountingLib.increaseHedgeVia(amount0,minOut,fee,limit);
     }
 
     using SafeERC20 for IERC20;
 
     // ===== CONTROLLERS =====
     address public immutable safe;
+    StrategyStateLib.DepositorHedgePolicy private _depositorPolicy;
+    error DepositorConfigurationInvalid();
+    event DepositorVotingInstalled(address indexed voting);
+    event DepositorHfBufferApplied(uint16 bufferBps, uint16 targetBps, uint256 revision);
 
     event InstallationSealed();
 
     function sealInstallation() external onlySafetyAuthority {
+        if (_depositorPolicy.voting != address(0)) StrategyStateLib.validateDepositorHedgeSeal();
         ProtocolSafetyLib.hedgeSeal(_risk);
     }
 
@@ -209,7 +215,6 @@ contract AaveHedgeManager is ReentrancyGuard {
     uint8 public immutable volatileDecimals; // decimales du token volatil emprunte (token0)
     uint8 public immutable stableDecimals; // decimales du token1 collateral (nom historique)
     uint256 private constant SHARE_SCALE = 1e18; // precision settlement proportional aux shares
-    uint256 private constant MAIN_BOT_KEEPER_DELAY = 60;
 
     // ===== DELTA-NEUTRAL STRICT (refonte hedge : pilotage sur le SHORT NET EFFECTIF) =====
     // Le hedge ne se pilote PLUS sur la dette brute mais sur effectiveShort = dette - token0 libre (HM + RM).
@@ -321,9 +326,9 @@ contract AaveHedgeManager is ReentrancyGuard {
         variableDebtWeth = IERC20(_variableDebtWeth);
         swapRouter = ISwapRouter(_swapRouter);
         swapPoolFee = _swapPoolFee;
-        _risk.reserveHfTargetBps = 11000;
-        _risk.operationalHfBufferBps = 0;
-        _risk.hfRepairTriggerBps = 10500;
+        _risk.reserveHfTargetBps = 15000;
+        _risk.operationalHfBufferBps = 5000;
+        _risk.hfRepairTriggerBps = 14000;
         _risk.hfRepairBountyMinUsd = 25e8; // 25 USD, base AAVE a 8 decimales
         // Lire les decimales directement des tokens (generique : WETH/USDC, WBTC/USDT, etc.).
         // Les bornes evitent les exponentiations non realistes dans les conversions oracle.
@@ -378,7 +383,7 @@ contract AaveHedgeManager is ReentrancyGuard {
         (uint256 idleWethBefore, uint256 idleUsdcBefore) = _idleBeforeSettlement(wethReceived);
         uint256 recipientUsdcBefore = usdc.balanceOf(recipient);
 
-        uint256 totalDebt = variableDebtWeth.balanceOf(address(this));
+        uint256 totalDebt = getWethDebt();
 
         if (totalDebt == 0) {
             DnDepositLib.settleAaveNoDebt(
@@ -415,7 +420,7 @@ contract AaveHedgeManager is ReentrancyGuard {
         }
 
         if (isFullWithdraw) {
-            uint256 remainingWeth = weth.balanceOf(address(this));
+            uint256 remainingWeth = getWethBalance();
             if (remainingWeth > 0) weth.safeTransfer(recipient, remainingWeth);
         } else {
             if (availableWeth > debtToRepay) weth.safeTransfer(recipient, availableWeth - debtToRepay);
@@ -424,7 +429,7 @@ contract AaveHedgeManager is ReentrancyGuard {
 
         // On full withdraw, sweep any USDC residual
         if (isFullWithdraw) {
-            uint256 usdcResidual = usdc.balanceOf(address(this));
+            uint256 usdcResidual = getUsdcBalance();
             if (usdcResidual > 0) usdc.safeTransfer(recipient, usdcResidual);
         }
 
@@ -465,7 +470,7 @@ contract AaveHedgeManager is ReentrancyGuard {
             uint256 repaymentHfTargetBps
         ) = abi.decode(params, (uint256, uint256, bool, address, uint256, uint256));
 
-        uint256 usdcBefore = usdc.balanceOf(address(this));
+        uint256 usdcBefore = getUsdcBalance();
 
         // Step 1: Repay token0 debt (we now have token0 from LP + flashLoan amount)
         if (isFullWithdraw) {
@@ -475,7 +480,8 @@ contract AaveHedgeManager is ReentrancyGuard {
         }
 
         // recipient=0 repays debt without a user withdrawal. The initiating path supplies its HF floor:
-        // urgent repair restores the operating buffer; ordinary hedge settlement preserves the safety floor
+        // Urgent repair can use a bounded smaller flash leg when liquidity is limited.
+        // Ordinary hedge settlement preserves the safety floor
         // already used by the engine projection. Debt is repaid before withdrawing collateral.
         if (recipient == address(0)) {
             _completeFlashRepayment(amount + premium, repaymentHfTargetBps);
@@ -495,14 +501,14 @@ contract AaveHedgeManager is ReentrancyGuard {
             }
         }
 
-        uint256 usdcRecovered = usdc.balanceOf(address(this)) - usdcBefore;
+        uint256 usdcRecovered = getUsdcBalance() - usdcBefore;
 
         // Step 3: Swap token1 -> token0 to cover flash loan repayment
         // After repaying AAVE debt, AAVE needs amount + premium back. For partial settlements,
         // pre-existing idle token0 is protected so the current withdraw cannot be subsidized by reserves
         // that belong pro-rata to all users.
         uint256 flashLoanOwed = amount + premium;
-        uint256 wethBalance = weth.balanceOf(address(this));
+        uint256 wethBalance = getWethBalance();
 
         uint256 wethRequired = flashLoanOwed + protectedIdleWeth;
         if (wethBalance < wethRequired) {
@@ -530,7 +536,7 @@ contract AaveHedgeManager is ReentrancyGuard {
         // AAVE will pull flashLoanOwed token0 from this contract (max approve in constructor)
 
         // Step 4: Send only token1 attributable to this settlement, never pre-existing reserve.
-        uint256 usdcAfter = usdc.balanceOf(address(this));
+        uint256 usdcAfter = getUsdcBalance();
         uint256 usdcToSend = usdcAfter > usdcBefore ? usdcAfter - usdcBefore : 0;
         if (usdcToSend > 0) {
             usdc.safeTransfer(recipient, usdcToSend);
@@ -561,7 +567,7 @@ contract AaveHedgeManager is ReentrancyGuard {
         );
         if (collateralAmountUsdc == 0) revert HedgeCheck(22);
         if (borrowAmountWeth == 0) revert HedgeCheck(23);
-        if (usdc.balanceOf(address(this)) < collateralAmountUsdc) revert HedgeCheck(24);
+        if (getUsdcBalance() < collateralAmountUsdc) revert HedgeCheck(24);
 
         // Supply EXACTEMENT collateralAmountUsdc (pas tout le solde)
         _supplyStable(collateralAmountUsdc);
@@ -574,7 +580,10 @@ contract AaveHedgeManager is ReentrancyGuard {
     }
 
     function operationalHfTargetBps() public view returns (uint16) {
-        return _risk.reserveHfTargetBps + _risk.operationalHfBufferBps;
+        // Every bootstrap and voting write proves the sum <= 30000; uint16 cannot overflow.
+        unchecked {
+            return _risk.reserveHfTargetBps + _risk.operationalHfBufferBps;
+        }
     }
 
     /// @notice Repay token0 debt only (no collateral withdrawal)
@@ -607,11 +616,13 @@ contract AaveHedgeManager is ReentrancyGuard {
     ///      oracle n'est recâblé ici.
     ///      Parametres groupes en tableaux pour eviter stack-too-deep.
     function setAdjustHedgeConfig(address[4] calldata addrs, uint16[4] calldata params) external onlySafetyAuthority {
+        if (_depositorPolicy.voting != address(0) && params[2] != 15000) revert DepositorConfigurationInvalid();
         ProtocolSafetyLib.hedgeConfigure(_risk, addrs, params);
     }
 
     /// @notice Configure la marge de HF conservee en fonctionnement normal au-dessus du minimum dur.
     function setOperationalHfBufferBps(uint16 bufferBps) external onlySafetyAuthority {
+        if (_risk.installationSealed) revert DepositorConfigurationInvalid();
         ProtocolSafetyLib.hedgeBuffer(_risk, bufferBps);
     }
 
@@ -619,7 +630,61 @@ contract AaveHedgeManager is ReentrancyGuard {
     /// @dev La reparation reste permissionless et ignore le cooldown sous `triggerBps`. Elle vise ensuite
     ///      `_risk.reserveHfTargetBps` (+ buffer d'arrondi). `bountyMinUsd` est exprime en USD AAVE 8 decimales.
     function setHfRepairConfig(uint16 triggerBps, uint64 bountyMinUsd) external onlySafetyAuthority {
+        // The public repair boundary is fixed, including during bootstrap. No Safe setter can move it.
+        if (triggerBps != 14000) revert DepositorConfigurationInvalid();
         ProtocolSafetyLib.hedgeRepair(_risk, triggerBps, bountyMinUsd);
+    }
+
+    /// @notice One atomic, typed bootstrap for an authenticated factory's per-instance Vault owner.
+    /// The Safe stays immutable; this path disappears as soon as either installation is sealed.
+    function installFromFactory(
+        address[4] calldata addrs,
+        uint16[4] calldata params,
+        address voting,
+        uint16 criticalBps,
+        uint32 cooldown
+    ) external {
+        // The typed library validates the Vault owner/preseal, then binding validates this
+        // HedgeManager's preseal/empty authority and exact 1.50/0.50/1.40 configuration atomically.
+        StrategyStateLib.requireFactoryHedgeInstallation(vault, voting);
+        ProtocolSafetyLib.hedgeFactoryConfigure(_risk, addrs, params, criticalBps, cooldown);
+        StrategyStateLib.installDepositorHedgeVoting(_depositorPolicy, voting);
+        // Binding validates the initial domain and live Aave/stress constraints
+        // atomically; no intervening external mutation can invalidate it here.
+        ProtocolSafetyLib.hedgeSeal(_risk);
+    }
+
+    /// @notice Bind the local ballot once; it never becomes a safety authority.
+    function installDepositorVoting(address voting) external onlySafetyAuthority {
+        StrategyStateLib.installDepositorHedgeVoting(_depositorPolicy, voting);
+    }
+
+    function depositorVoting() external view returns (address) {
+        return _depositorPolicy.voting;
+    }
+
+    function depositorConfigurationRevision() external view returns (uint256) {
+        return _depositorPolicy.revision;
+    }
+
+    function depositorParameter(uint8 parameter)
+        external
+        view
+        returns (uint32 current, uint32 minimum, uint32 maximum, uint32 step)
+    {
+        // The domain is readable during bootstrap; only the bound ballot can ever apply it.
+        if (parameter != 4) revert DepositorConfigurationInvalid();
+        return (_risk.operationalHfBufferBps, 3000, 9000, 1000);
+    }
+
+    /// @notice Live stress and collateral checks for a proposed operational HF buffer.
+    function depositorHfTargetCompatible(uint32 buffer) external view returns (bool) {
+        return StrategyStateLib.depositorHfTargetCompatible(buffer);
+    }
+
+    function applyDepositorParameter(uint8 parameter, uint32 value, uint256 expectedRevision) external {
+        StrategyStateLib.applyDepositorHedgeVote(_depositorPolicy, parameter, value, expectedRevision);
+        _risk.operationalHfBufferBps = uint16(value);
     }
 
     /// @notice Configure the critical/final delta threshold used by strict post-checks.
@@ -664,25 +729,10 @@ contract AaveHedgeManager is ReentrancyGuard {
     }
 
     function _executeCanonicalHedge() private {
-        if (_risk.rangeManager == address(0) || _risk.adjustHedgeBps == 0) revert HedgeCheck(40);
-        _refreshRangePriceCache();
-        (uint8 rawAction, bytes32 decisionHash, uint64 checkpointTimestamp, bool protocolBotCaller) =
-            DnDepositLib.hedgeStrategyDecision(_risk.rangeManager, address(this), msg.sender);
-        IRangeStrategyEngine.Action action = IRangeStrategyEngine.Action(rawAction);
-        IRangeStrategyEngine engine = IRangeManagerHedge(_risk.rangeManager).strategyEngine();
-
-        if (action == IRangeStrategyEngine.Action.HF_REPAIR) {
-            engine.recordExecution(decisionHash, action, msg.sender);
-            _repairHealthFactor(msg.sender);
-            return;
-        }
-
-        if (action != IRangeStrategyEngine.Action.HEDGE_ONLY) revert HedgeCheck(44);
-        if (protocolBotCaller && block.timestamp < uint256(checkpointTimestamp) + MAIN_BOT_KEEPER_DELAY) {
-            revert HedgeCheck(41);
-        }
-        engine.recordExecution(decisionHash, action, msg.sender);
-        this.executeHedgeAdjustment(msg.sender, true, true);
+        bool hfRepair =
+            StrategyStateLib.consumeCanonicalHedgeDecision(_risk.rangeManager, _risk.adjustHedgeBps, msg.sender);
+        if (hfRepair) _repairHealthFactor(msg.sender);
+        else this.executeHedgeAdjustment(msg.sender, true, true);
     }
 
     /// @notice Atomically synchronizes debt after RangeManager minted a newly selected DN range.
@@ -700,15 +750,9 @@ contract AaveHedgeManager is ReentrancyGuard {
         if (directRepair > 0) _doRepayDebt(directRepair);
         if (flashRepair > 0) {
             _flashLoanActive = true;
-            bytes memory params = abi.encode(flashRepair, 0, false, address(0), 0, operationalHfTargetBps());
-            if (directRepair > 0) {
-                // Preserve a safe direct repayment if the residual flash leg is temporarily unavailable.
-                try pool.flashLoanSimple(address(this), address(weth), flashRepair, params, 0) {}
-                catch {
-                    residualDeferred = true;
-                }
-            } else {
-                pool.flashLoanSimple(address(this), address(weth), flashRepair, params, 0);
+            if (!_tryRepairFlash(flashRepair, operationalHfTargetBps())) {
+                // Preserve any direct repayment. A flash-only repair may instead target the fixed reserve.
+                residualDeferred = directRepair > 0 || _smallerRepairFlash(flashRepair, hfBefore);
             }
             _flashLoanActive = false;
         }
@@ -718,11 +762,37 @@ contract AaveHedgeManager is ReentrancyGuard {
         (, uint256 debtBaseAfter,,,, uint256 hfAfter) = pool.getUserAccountData(address(this));
         if (debtBaseAfter >= debtBaseBefore || (hfBefore != 0 && hfAfter <= hfBefore)) revert BadHealthFactor();
         uint256 debtRepaidBase = debtBaseBefore - debtBaseAfter;
-        bool bountyEligible = debtRepaidBase >= uint256(_risk.hfRepairBountyMinUsd);
+        bool bountyEligible = debtRepaidBase >= uint256(_risk.hfRepairBountyMinUsd)
+            && (directRepair != 0 || !residualDeferred || hfAfter >= uint256(_risk.hfRepairTriggerBps) * 1e14);
         if (bountyEligible && _risk.treasuryAddress != address(0)) {
+            KeeperWork.record(vault, keeper);
             try IHedgeTreasury(_risk.treasuryAddress).payHedgeBounty(keeper) {} catch {}
         }
         emit HealthFactorRepaired(hfBefore, hfAfter, debtRepaidBase, bountyEligible, keeper);
+    }
+
+    function _tryRepairFlash(uint256 amount, uint256 hfFloorBps) private returns (bool) {
+        bytes memory params = abi.encode(amount, 0, false, address(0), 0, hfFloorBps);
+        try pool.flashLoanSimple(address(this), address(weth), amount, params, 0) { return true; }
+        catch { return false; }
+    }
+
+    /// @return partialRepair True when only a fraction of the reserve-target loan was available.
+    function _smallerRepairFlash(uint256 attempted, uint256 hfBefore) private returns (bool partialRepair) {
+        uint16 reserveTarget = _risk.reserveHfTargetBps;
+        uint256 amount = ProtocolSafetyLib.reserveHfRepairFlash(reserveTarget);
+        if (amount != 0 && amount < attempted && _tryRepairFlash(amount, reserveTarget)) return false;
+
+        // Keep the oracle/slippage caps and at least the entry HF when releasing collateral.
+        // Each unsuccessful flash reverts atomically. Only one successful leg can settle.
+        uint256 hfFloor = (hfBefore + 1e14 - 1) / 1e14;
+        if (hfFloor < 10000) hfFloor = 10000;
+        for (uint256 i; i < 3; ++i) {
+            amount /= 2;
+            if (amount == 0) break;
+            if (_tryRepairFlash(amount, hfFloor)) return true;
+        }
+        revert HedgeCheck(44);
     }
 
     /// @dev Shared settlement entry point. It is externally dispatched to prevent the large Aave path from being
@@ -809,6 +879,7 @@ contract AaveHedgeManager is ReentrancyGuard {
 
         // Bounty silent, uniquement apres correction et post-checks complets.
         if (payBounty && !inventoryOnly && diff > 0 && bountyEligible && _risk.treasuryAddress != address(0)) {
+            KeeperWork.record(vault, keeper);
             try IHedgeTreasury(_risk.treasuryAddress).payHedgeBounty(keeper) {} catch {}
         }
 
@@ -838,9 +909,9 @@ contract AaveHedgeManager is ReentrancyGuard {
     /// @dev Snapshot des reserves idle AVANT settlement. `wethReceived` vient du burn LP courant et ne doit
     ///      pas etre inclus dans la reserve partagee entre tous les users.
     function _idleBeforeSettlement(uint256 wethReceived) private view returns (uint256 idleWeth, uint256 idleUsdc) {
-        uint256 wethBal = weth.balanceOf(address(this));
+        uint256 wethBal = getWethBalance();
         idleWeth = wethBal > wethReceived ? wethBal - wethReceived : 0;
-        idleUsdc = usdc.balanceOf(address(this));
+        idleUsdc = getUsdcBalance();
     }
 
     function _sendIdleShare(uint256 idleWethBefore, uint256 idleUsdcBefore, uint256 proportionBps, address recipient)
@@ -869,7 +940,7 @@ contract AaveHedgeManager is ReentrancyGuard {
     }
 
     /// @dev Funds an exact flash repayment after debt reduction, preserving the initiating path's HF floor.
-    ///      The operating buffer remains the urgent repair target and the reserve-rebuilding target.
+    ///      The operating buffer is the first urgent repair target and the reserve-rebuilding target.
 
     /// @dev Tente de corriger un sous-hedge sans modifier la LP: emprunte token0, le vend integralement avec
     ///      protection oracle/spot/TWAP, puis fournit le produit token1 comme collateral. Le delta net
@@ -900,7 +971,7 @@ contract AaveHedgeManager is ReentrancyGuard {
         if (msg.sender == safe) _requireEmergency();
         if (to != _risk.rangeManager || _risk.rangeManager == address(0)) revert HedgeCheck(29);
         if (amount == 0) revert HedgeCheck(48);
-        if (weth.balanceOf(address(this)) < amount) revert HedgeCheck(49);
+        if (getWethBalance() < amount) revert HedgeCheck(49);
         weth.safeTransfer(to, amount);
         emit SweepWeth(to, amount);
     }
@@ -941,39 +1012,30 @@ contract AaveHedgeManager is ReentrancyGuard {
         view
         returns (uint256 totalCollateralBase, uint256 totalDebtBase, uint256 healthFactor, uint256 availableBorrowsBase)
     {
-        (,, availableBorrowsBase,,, healthFactor) = pool.getUserAccountData(address(this));
-        (totalCollateralBase, totalDebtBase) = DnDepositLib.aaveHedgeValuesUsd(
-            address(aTokenUsdc), address(variableDebtWeth), _risk.rangeManager, stableDecimals, volatileDecimals
-        );
+        return StrategyStateLib.hedgeData();
     }
 
-    /// @notice Stable reserve and live Aave limits consumed by RangeStrategyEngine projections.
+    /// @notice Factual local reserve/target data; no position or debt is changed.
     function getStrategyReserveData()
         external
         view
         returns (uint256 idleStable, uint16 operationalTargetBps, uint16 liveLtvBps)
     {
-        (,,,, uint256 liveLtv,) = pool.getUserAccountData(address(this));
-        idleStable = usdc.balanceOf(address(this));
-        operationalTargetBps = operationalHfTargetBps();
-        if (liveLtv == 0 && operationalTargetBps > 0) {
-            liveLtv = uint256(_risk.liqThresholdBps) * 10_000 / operationalTargetBps;
-        }
-        liveLtvBps = uint16(liveLtv);
+        return StrategyStateLib.hedgeStrategyReserveData();
     }
 
     /// @notice Get token0 balance held on this contract (ready for LP or repay). ABI name is historical.
-    function getWethBalance() external view returns (uint256) {
+    function getWethBalance() public view returns (uint256) {
         return weth.balanceOf(address(this));
     }
 
     /// @notice Get token1 balance held on this contract (ready to supply or send). ABI name is historical.
-    function getUsdcBalance() external view returns (uint256) {
+    function getUsdcBalance() public view returns (uint256) {
         return usdc.balanceOf(address(this));
     }
 
     /// @notice Get current token0 debt (variable debt token balance). ABI name is historical.
-    function getWethDebt() external view returns (uint256) {
+    function getWethDebt() public view returns (uint256) {
         return variableDebtWeth.balanceOf(address(this));
     }
 
@@ -998,8 +1060,8 @@ contract AaveHedgeManager is ReentrancyGuard {
     /// @dev Internal close position logic used by closeAll.
     ///      If idle token0 is insufficient, use the same AAVE flash-loan settlement path as withdrawals.
     function _closePosition(address recipient) internal {
-        uint256 totalDebt = variableDebtWeth.balanceOf(address(this));
-        uint256 wethBalance = weth.balanceOf(address(this));
+        uint256 totalDebt = getWethDebt();
+        uint256 wethBalance = getWethBalance();
         if (totalDebt > 0) {
             if (wethBalance >= totalDebt) {
                 pool.repay(address(weth), type(uint256).max, 2, address(this));
@@ -1023,11 +1085,11 @@ contract AaveHedgeManager is ReentrancyGuard {
         }
 
         // Send all USDC to recipient
-        uint256 usdcBalance = usdc.balanceOf(address(this));
+        uint256 usdcBalance = getUsdcBalance();
         if (usdcBalance > 0) {
             usdc.safeTransfer(recipient, usdcBalance);
         }
-        wethBalance = weth.balanceOf(address(this));
+        wethBalance = getWethBalance();
         if (wethBalance > 0) weth.safeTransfer(recipient, wethBalance);
 
         emit CloseAll(recipient, usdcBalance);

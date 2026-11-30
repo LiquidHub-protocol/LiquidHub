@@ -21,6 +21,38 @@ const confirmedReceipt = (hash, blockNumber = 123) => ({
   blockNumber,
 });
 
+test('DN keeper keeps HF safety ahead of timed recovery and idle remint', async () => {
+  const state = { locked: true, startedAt: 100n, now: 3699n, established: true, positions: [] };
+  let hfChecks = 0;
+  const r = Object.create(Rebalancer.prototype);
+  r.wallet = { address: '0x0000000000000000000000000000000000000011' };
+  r.beforeProgressiveStep = async () => { hfChecks++; };
+  r.rpcPool = { executeWithRetry: async (read) => read({ getBlock: async () => ({ timestamp: state.now }) }) };
+  r.rangeManager = { connect: () => ({ getOwnerPositions: async () => state.positions,
+    getCurrentBalances: async () => [500n, 500n] }) };
+  r.vault = { connect: () => ({ getRebalanceLockStatus: async () => [state.locked, state.startedAt],
+    isRebalancing: async () => state.locked,
+    initialPositionEstablished: async () => state.established }) };
+  r.secureBotModule = { connect: () => ({ mintIdlePosition: { staticCall: async () => {} } }) };
+  const sent = [];
+  r._sendProgressiveTransaction = async (method, args) => {
+    sent.push({ method, args, hfChecks });
+    return confirmedReceipt('0x123');
+  };
+  assert.equal(await r._recoverExpiredProgressive(), null);
+  state.now = 3700n;
+  assert.equal((await r._recoverExpiredProgressive()).recoveredToIdle, true);
+  assert.equal(sent.at(-1).method, 'recoverProgressiveToIdle');
+  assert.equal(sent.at(-1).hfChecks, 1);
+  state.locked = false;
+  state.established = false;
+  assert.equal(await r.mintIdlePositionIfNeeded(), null);
+  state.established = true;
+  assert.equal((await r.mintIdlePositionIfNeeded()).idleRemint, true);
+  assert.equal(sent.at(-1).method, 'mintIdlePosition');
+  assert.equal(sent.at(-1).hfChecks, 2);
+});
+
 // Keep the production RPC retry and progressive orchestration together: replacing
 // executeWithRetry with a one-argument stub used to hide an incompatible call.
 function progressiveFixture(overrides = {}) {

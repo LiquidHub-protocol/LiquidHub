@@ -14,59 +14,6 @@ interface IRevenueRecorder {
     function recordRevenue(address token, uint256 amount) external;
 }
 
-struct RevenueSendParam {
-    uint32 dstEid;
-    bytes32 to;
-    uint256 amountLD;
-    uint256 minAmountLD;
-    bytes extraOptions;
-    bytes composeMsg;
-    bytes oftCmd;
-}
-
-struct RevenueMessagingFee {
-    uint256 nativeFee;
-    uint256 lzTokenFee;
-}
-
-struct RevenueMessagingReceipt {
-    bytes32 guid;
-    uint64 nonce;
-    RevenueMessagingFee fee;
-}
-
-struct RevenueOFTReceipt {
-    uint256 amountSentLD;
-    uint256 amountReceivedLD;
-}
-
-struct RevenueOFTLimit {
-    uint256 minAmountLD;
-    uint256 maxAmountLD;
-}
-
-struct RevenueOFTFeeDetail {
-    int256 feeAmountLD;
-    string description;
-}
-
-struct RevenueTicket {
-    uint72 ticketId;
-    bytes passengerBytes;
-}
-
-interface IRevenueStargate {
-    function quoteSend(RevenueSendParam calldata, bool) external view returns (RevenueMessagingFee memory);
-    function quoteOFT(RevenueSendParam calldata)
-        external
-        view
-        returns (RevenueOFTLimit memory, RevenueOFTFeeDetail[] memory, RevenueOFTReceipt memory);
-    function sendToken(RevenueSendParam calldata, RevenueMessagingFee calldata, address)
-        external
-        payable
-        returns (RevenueMessagingReceipt memory, RevenueOFTReceipt memory, RevenueTicket memory);
-}
-
 interface IFeeSwapRouter {
     struct ExactInputSingleParams {
         address tokenIn;
@@ -152,7 +99,7 @@ library AutonomousRevenueLib {
         mapping(address => uint256) reserve;
         mapping(address => uint256) revenue;
         mapping(address => uint256) remainder;
-        mapping(address => uint256) bridgeRemainder;
+        mapping(address => uint256) conversionRemainder;
         uint256 totalReserve;
     }
     event SourceInstalled(address indexed source, address indexed actor);
@@ -202,7 +149,7 @@ library AutonomousRevenueLib {
         emit RevenueRecorded(source, token, amount);
     }
 
-    /// @dev Direct donations and Stargate receipts are attributed to the Treasury's own bridge budget.
+    /// @dev Direct commission receipts fund the local Treasury conversion budget.
     function sync(State storage s, address usdc, address token) external returns (uint256 amount) {
         return _sync(s, usdc, token);
     }
@@ -366,10 +313,10 @@ library AutonomousRevenueLib {
         if (source == address(this)) {
             s.reserve[source] += reserved;
         } else {
-            // One fifth of the protected budget pays canonical Treasury bridge work; four fifths remain source-isolated.
-            uint256 split = reserved + s.bridgeRemainder[source];
+            // One fifth of the protected budget pays verified local USDC conversions; four fifths remain source-isolated.
+            uint256 split = reserved + s.conversionRemainder[source];
             uint256 bridgePart = split / 5;
-            s.bridgeRemainder[source] = split % 5;
+            s.conversionRemainder[source] = split % 5;
             s.reserve[address(this)] += bridgePart;
             s.reserve[source] += reserved - bridgePart;
         }
@@ -379,49 +326,13 @@ library AutonomousRevenueLib {
     }
 
     using SafeERC20 for IERC20;
-    error BridgeTransferMismatch();
 
-    function quote(address stargate, uint32 eid, address destination, uint256 amount)
-        external
-        view
-        returns (uint256 nativeFee, uint256 received)
-    {
-        RevenueSendParam memory param = _param(eid, destination, amount);
-        (,, RevenueOFTReceipt memory receipt) = IRevenueStargate(stargate).quoteOFT(param);
-        param.minAmountLD = receipt.amountReceivedLD;
-        nativeFee = IRevenueStargate(stargate).quoteSend(param, false).nativeFee;
-        received = receipt.amountReceivedLD;
-    }
 
-    function send(address stargate, address token, uint32 eid, address destination, uint256 amount, uint16 minBps)
-        external
-        returns (uint256 received, bytes32 guid, uint256 nativeFee)
-    {
-        require(destination != address(0) && eid != 0 && amount > 0 && minBps >= 9000, AutonomousCheck(0x3542e7f4));
-        RevenueSendParam memory param = _param(eid, destination, amount);
-        (,, RevenueOFTReceipt memory quoted) = IRevenueStargate(stargate).quoteOFT(param);
-        require(quoted.amountReceivedLD * 10000 >= amount * minBps, AutonomousCheck(0x88795128));
-        param.minAmountLD = quoted.amountReceivedLD;
-        RevenueMessagingFee memory fee = IRevenueStargate(stargate).quoteSend(param, false);
-        require(msg.value >= fee.nativeFee && fee.lzTokenFee == 0, AutonomousCheck(0x2f450712));
-        IERC20 usdc = IERC20(token);
-        uint256 beforeBalance = usdc.balanceOf(address(this));
-        usdc.safeApprove(stargate, 0);
-        usdc.safeApprove(stargate, amount);
-        (RevenueMessagingReceipt memory receipt, RevenueOFTReceipt memory oft,) =
-            IRevenueStargate(stargate).sendToken{value: fee.nativeFee}(param, fee, msg.sender);
-        usdc.safeApprove(stargate, 0);
-        uint256 afterBalance = usdc.balanceOf(address(this));
-        if (
-            afterBalance > beforeBalance || beforeBalance - afterBalance != amount || oft.amountSentLD != amount
-                || oft.amountReceivedLD < param.minAmountLD
-        ) revert BridgeTransferMismatch();
-        return (oft.amountReceivedLD, receipt.guid, fee.nativeFee);
-    }
 
-    function _param(uint32 eid, address destination, uint256 amount) private pure returns (RevenueSendParam memory) {
-        return RevenueSendParam(eid, bytes32(uint256(uint160(destination))), amount, 0, new bytes(0), new bytes(0), "");
-    }
+
+
+
+
 
     function bounds(
         address tokenIn,
@@ -689,11 +600,7 @@ library AutonomousRevenueLib {
         spent[actor] = next;
     }
 
-    function refundNativeSurplus(uint256 usedNativeFee) external {
-        if (msg.value <= usedNativeFee) return;
-        (bool ok,) = msg.sender.call{value: msg.value - usedNativeFee}("");
-        require(ok, AutonomousCheck(0xcef6850b));
-    }
+
 
     function validateSwapFeed(
         bool isSealed,

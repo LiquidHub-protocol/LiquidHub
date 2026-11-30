@@ -1,7 +1,10 @@
+require('../runtime-security.cjs').assertPatchedNode();
 // SPDX-License-Identifier: MIT
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
+const {applyFromArgv,assertManifestAuthenticity}=require('./utils/public-pool-manifest');
+applyFromArgv();
 const { ethers } = require('ethers');
 const { RPCPool } = require('./utils/rpc');
 const {
@@ -9,6 +12,8 @@ const {
   syncCurrentBotModule,
   assertKeeperTopology,
   checkBountyFunding,
+  checkpointRequired,
+  readBountyRate,
   TREASURY_ABI,
   ERC20_ABI,
   STRATEGY_ACTION,
@@ -18,6 +23,7 @@ const {
 } = require('./utils/contracts');
 const { PersistentActionAlerts } = require('./utils/action-alerts');
 const { Rebalancer } = require('./rebalancer');
+const { progressiveRetryDelay } = require('./utils/liquidity-routing');
 
 const { strictInteger } = require('./utils/strict-integer');
 let ordinaryIntervalError = null;
@@ -78,6 +84,20 @@ async function readContract(rpcPool, contract, method, ...args) {
   return await read(async (provider) => {
     return await contract.connect(provider)[method](...args);
   });
+}
+
+async function normalizeRecoveredIdle(rebalancer) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      const normalized = await rebalancer.compoundPosition();
+      if (normalized.noAction) break;
+      console.log(`  -> Recovered DN idle assets invested: ${normalized.txHashes[0]}`);
+    } catch (error) {
+      if (error?.code === 'KEEPER_STATE_REFRESH_REQUIRED') throw error;
+      console.warn(`  Recovered DN idle normalization deferred: ${error.message}`);
+      break;
+    }
+  }
 }
 
 async function readLiveHfSafetyState(rpcPool, hedgeManager) {
@@ -366,6 +386,7 @@ async function executeHedgeIfReady({
 }
 
 async function main() {
+  const confirmCoverage = require('./utils/author-coverage').authorCoverageMonitor();
   console.log('=== Liquid Hub Keeper Bot (Delta Neutral Pool) ===');
   console.log(`RangeManager: ${process.env.RANGEMANAGER_ADDRESS}`);
   console.log(`RangeStrategyEngine: ${process.env.RANGE_STRATEGY_ENGINE_ADDRESS}`);
@@ -388,6 +409,7 @@ async function main() {
 
   const rpcPool = new RPCPool();
   await rpcPool.verifyProviderChains();
+  await assertManifestAuthenticity(rpcPool);
   const provider = rpcPool.getProvider();
   const safetyHedgeManager = new ethers.Contract(
     process.env.AAVE_HEDGE_MANAGER_ADDRESS,
@@ -447,19 +469,11 @@ async function main() {
   const { treasury, treasuryAddr, usdc } = await resolveTreasury(rpcPool, vault);
   if (treasury) {
     try {
-      const keeperEnabled = await readContract(rpcPool, treasury, 'keeperBountyEnabled');
-      const keeperAmount = await readContract(rpcPool, treasury, 'keeperBountyAmount');
-      const checkpointEnabled = await readContract(rpcPool, treasury, 'strategyCheckpointBountyEnabled');
-      const checkpointAmount = await readContract(rpcPool, treasury, 'strategyCheckpointBountyAmount');
-      const hedgeEnabled = await readContract(rpcPool, treasury, 'hedgeBountyEnabled');
-      const hedgeAmount = await readContract(rpcPool, treasury, 'hedgeBountyAmount');
-      const depositEnabled = await readContract(rpcPool, treasury, 'depositBountyEnabled');
-      const depositAmount = await readContract(rpcPool, treasury, 'depositBountyAmount');
       console.log(`Treasury: ${treasuryAddr}`);
-      console.log(`Keeper bounty (rebalance): ${keeperEnabled ? ethers.formatUnits(keeperAmount, 6) + ' USDC' : 'disabled'}`);
-      console.log(`Strategy checkpoint bounty: ${checkpointEnabled ? ethers.formatUnits(checkpointAmount, 6) + ' USDC' : 'disabled'}`);
-      console.log(`Hedge bounty (adjustHedge): ${hedgeEnabled ? ethers.formatUnits(hedgeAmount, 6) + ' USDC' : 'disabled'}`);
-      console.log(`Deposit bounty (process): ${depositEnabled ? ethers.formatUnits(depositAmount, 6) + ' USDC' : 'disabled'}`);
+      for(const [label,kind,prefix]of [['Rebalance',0,'keeper'],['Strategy checkpoint',1,'strategyCheckpoint'],['Deposit',2,'deposit'],['Hedge/urgent HF repair',3,'hedge']]){
+        const rate=await readBountyRate(rpcPool,treasury,process.env.VAULT_ADDRESS,kind,prefix);
+        console.log(`${label} bounty: ${rate.enabled?ethers.formatUnits(rate.amount,6)+' USDC':'disabled'}${rate.cap===null?'':'; source/day cap '+ethers.formatUnits(rate.cap,6)+' USDC'}`);
+      }
       if (usdc) {
         const bal = await readContract(rpcPool, usdc, 'balanceOf', treasuryAddr);
         console.log(`Treasury USDC balance: ${ethers.formatUnits(bal, 6)} USDC\n`);
@@ -501,17 +515,23 @@ async function main() {
       await runHfSafetyLane({ rpcPool, hedgeManager, wallet, actionAlerts });
 
       await reconcileSignerState(rpcPool, actionAlerts);
+      try { await confirmCoverage(rpcPool, wallet, vault); }
+      catch (error) { console.warn('Pool author coverage check deferred:', error.shortMessage || error.message); }
 
       secureBotModule = await syncCurrentBotModule(rpcPool, rangeManager, secureBotModule, rebalancer);
       const progressiveStatus = Number(await readContract(
         rpcPool, secureBotModule, 'progressiveRebalanceStatus'
       ));
       if (progressiveStatus !== 0 || await readContract(rpcPool, vault, 'isRebalancing')) {
+        let progressiveResult;
         if (CHECK_ONLY) {
           console.log(`  Progressive DN rebalance active (state ${progressiveStatus}); an active keeper must resume it.`);
         } else {
           const result = await rebalancer.resumeProgressiveRebalanceIfActive();
-          await trackAction(
+          progressiveResult = result;
+          if (result?.recoveredToIdle) await normalizeRecoveredIdle(rebalancer);
+          if (result?.deferred) console.log(`  Progressive DN rebalance remains active after ${result.swapsExecuted} swaps; next cycle will resume.`);
+          else await trackAction(
             actionAlerts,
             'success',
             'rebalance',
@@ -520,7 +540,7 @@ async function main() {
         }
         await trackAction(actionAlerts, 'success', 'cycle', 'Progressive DN rebalance handled after HF safety');
         if (CHECK_ONLY) break;
-        await new Promise(resolve => setTimeout(resolve, CHECK_INTERVAL_MS));
+        await new Promise(resolve => setTimeout(resolve, progressiveRetryDelay(progressiveResult, CHECK_INTERVAL_MS)));
         continue;
       }
 
@@ -635,7 +655,8 @@ async function main() {
       }
 
       // Canonical checkpoint: the keeper supplies no market data, target range or hedge size.
-      if (checkpointDue) {
+      // Retiring pools can still require maintenance while their depositors exit.
+      if (await checkpointRequired(checkpointDue, inflowsPaused, pauseController, rpcPool)) {
         if (CHECK_ONLY) {
           console.log('  -> Strategy checkpoint due (check-only mode, skipping transaction)');
         } else {
@@ -672,6 +693,26 @@ async function main() {
         console.log(`  Strategy refreshed: action=${actionLabel}, reason=${reasonLabel}`);
       }
 
+      if (!CHECK_ONLY && !hasPosition) {
+        try {
+          const remint = await rebalancer.mintIdlePositionIfNeeded();
+          if (remint) {
+            await trackAction(actionAlerts, 'success', 'mint', 'Idle DN position reminted');
+            await normalizeRecoveredIdle(rebalancer);
+            strategyState = await readStrategyState(rpcPool, rangeManager, strategyEngine);
+            ({ positions, decision, checkpointDue } = strategyState);
+            hasPosition = positions.length > 0;
+            tokenId = hasPosition ? positions[0] : 0n;
+            strategyAction = Number(decision.action);
+            actionLabel = strategyLabel(STRATEGY_ACTION_LABELS, decision.action, 'ACTION');
+            reasonLabel = strategyLabel(STRATEGY_REASON_LABELS, decision.reason, 'REASON');
+          }
+        } catch (error) {
+          if (error?.code === 'KEEPER_STATE_REFRESH_REQUIRED') throw error;
+          console.warn(`  Idle DN remint deferred: ${(error.reason || error.message || '').slice(0, 90)}`);
+        }
+      }
+
       if (strategyAction === STRATEGY_ACTION.HEDGE_ONLY) {
         if (CHECK_ONLY) {
           console.log('  -> Hedge adjustment eligible (check-only mode, skipping transaction)');
@@ -696,21 +737,19 @@ async function main() {
       // --- Process queued user deposit (permissionless, deposit bounty) ---
       // Convert a queued deposit into LP liquidity. Atomic + self-protecting: refreshes the oracle,
       // computes shares on the oracle, bounds swaps by the oracle (anti-MEV), sets the rebalance lock
-      // (concurrent withdraw reverts), pays the deposit bounty. The first-ever mint stays bot-only;
-      // a keeper may recreate a previously established position after a full withdrawal. The DN hedge IS opened
+      // (concurrent withdraw reverts), pays the deposit bounty. Keepers can also execute the first mint and later restarts. The DN hedge IS opened
       // ATOMICALLY inside processDepositPermissionless (via DnDepositLib.openDepositHedge) + a strict post-check
       // in the same tx — the keeper does not touch AAVE directly; the contract handles supply/borrow/sweep and
       // reverts if the resulting hedge drifts beyond tolerance.
       if (!CHECK_ONLY && !inflowsPaused) {
         try {
-          const [pending, positions, isRebalancing, initialPositionEstablished] = await rpcPool.executeWithRetry(async (p) => {
+          const [pending, positions, isRebalancing] = await rpcPool.executeWithRetry(async (p) => {
             const v = vault.connect(p);
             const rm = rangeManager.connect(p);
             return await Promise.all([
               v.getPendingDepositsCount(),
               rm.getOwnerPositions(),
               v.isRebalancing(),
-              v.initialPositionEstablished(),
             ]);
           });
           if (pending === 0n) {
@@ -721,10 +760,6 @@ async function main() {
               'mint',
               positions.length > 0 ? 'Initial position is available' : 'No queued deposit requires an initial mint'
             );
-          } else if (positions.length === 0 && !initialPositionEstablished) {
-            const message = `${pending} queued deposit(s) waiting for the main bot initial mint`;
-            console.log(`  Deposit deferred: ${message}`);
-            await trackAction(actionAlerts, 'failure', 'mint', message);
           } else if ([
             STRATEGY_ACTION.HEDGE_ONLY,
             STRATEGY_ACTION.RANGE_AND_HEDGE,

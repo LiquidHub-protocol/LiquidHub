@@ -90,7 +90,7 @@ test('recovery snapshots decode real ABI responses at one block and enforce each
     action = 1; assert.equal((await read()).eligible, true);
     due = true; assert.equal((await read()).eligible, false); due = false;
     dataFresh = false; assert.equal((await read()).eligible, false); dataFresh = true;
-    for (const key of ['isRebalancing', 'inflowsPaused', 'initialPositionEstablished']) {
+    for (const key of ['isRebalancing', 'inflowsPaused']) {
       values[key][0] = !values[key][0]; assert.equal((await read()).eligible, false); values[key][0] = !values[key][0];
     }
     calls.length = 0; now = 100;
@@ -100,7 +100,8 @@ test('recovery snapshots decode real ABI responses at one block and enforce each
     assert.equal(await readBlocked(), null, 'young deposits are never refunded');
     now = 22000;
     assert.equal(await readBlocked(), null, 'a healthy admission path is not blocked');
-    for (const key of ['inflowsPaused', 'initialPositionEstablished']) {
+    values.initialPositionEstablished[0]=false;assert.equal((await read()).eligible,true);assert.equal(await readBlocked(),null,'first mint is now public');values.initialPositionEstablished[0]=true;
+    for (const key of ['inflowsPaused']) {
       values[key][0] = !values[key][0];
       assert.equal((await readBlocked()).user.toLowerCase(), user);
       values.isRebalancing[0] = true;

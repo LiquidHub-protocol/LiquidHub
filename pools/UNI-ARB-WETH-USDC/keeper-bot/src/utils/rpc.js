@@ -456,7 +456,21 @@ class RPCPool {
     }
   }
 
-  async executeWithRetry(fn, maxRetries = 3, timeoutMs = RPC_READ_TIMEOUT_MS) {
+  async executeWithRetry(fn, retriesOrLabel = 3, timeoutOrOptions = RPC_READ_TIMEOUT_MS) {
+    // Numeric retry/timeout arguments remain compatible with existing keepers.
+    // Shared bot/keeper helpers also pass (callback, label, { tier, timeoutMs }).
+    const labelled = typeof retriesOrLabel === 'string';
+    const options = labelled && timeoutOrOptions && typeof timeoutOrOptions === 'object'
+      ? timeoutOrOptions : {};
+    const maxRetries = labelled ? options.maxRetries ?? 3 : retriesOrLabel;
+    const timeoutMs = labelled && typeof timeoutOrOptions === 'object'
+      ? options.timeoutMs ?? RPC_READ_TIMEOUT_MS : timeoutOrOptions;
+    const label = labelled ? retriesOrLabel : 'RPC';
+    if (!Number.isInteger(maxRetries) || maxRetries < 1 || !Number.isFinite(timeoutMs) || timeoutMs < 0) {
+      throw new Error('Invalid keeper RPC retry/timeout bounds');
+    }
+    if (options.tier && !['critical', 'standard'].includes(options.tier)) throw new Error('Invalid keeper RPC tier');
+    if (options.tier === 'standard') return this.executePublicRead(fn, timeoutMs);
     let lastError;
     const attempts = Math.max(maxRetries, this.providers.length);
     for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -465,7 +479,7 @@ class RPCPool {
         if (!provider) throw new Error('No keeper RPC available on the expected chain');
         const entry = this.providers.find(candidate => candidate.provider === provider);
         if (!entry?.chainVerified) await this._verifyProviderChain(entry);
-        return await this.withTimeout(() => fn(provider), timeoutMs, `RPC attempt ${attempt}`);
+        return await this.withTimeout(() => fn(provider), timeoutMs, `${label} attempt ${attempt}`);
       } catch (error) {
         lastError = error;
         if (error.code === 'RPC_CHAIN_MISMATCH') {

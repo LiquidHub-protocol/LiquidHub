@@ -40,7 +40,10 @@ contract SequencerCheckedAggregator is AggregatorV3Interface {
     /// @param _sequencerUptimeFeed Le Sequencer Uptime Feed du L2.
     /// @param _gracePeriod Fenêtre de grâce en secondes (ex: 3600).
     constructor(address _underlyingFeed, address _sequencerUptimeFeed, uint256 _gracePeriod) {
-        require(_underlyingFeed != address(0) && _sequencerUptimeFeed != address(0), AutonomousCheck(0xf801ca85));
+        // A zero sequencer is valid for a chain without an L2 sequencer. The
+        // Arbitrum admission independently checks this constructor argument
+        // against the founding Safe's per-chain oracle policy.
+        require(_underlyingFeed != address(0), AutonomousCheck(0xf801ca85));
         require(_gracePeriod >= 3600 && _gracePeriod <= 86400, AutonomousCheck(0xf83d0a55)); // 1h<=g<=24h
         AggregatorV3Interface feed = AggregatorV3Interface(_underlyingFeed);
         uint8 dec = feed.decimals();
@@ -55,6 +58,9 @@ contract SequencerCheckedAggregator is AggregatorV3Interface {
     ///      Sequencer Uptime Feed : answer == 0 => UP, answer == 1 => DOWN. startedAt = timestamp du dernier
     ///      changement d'état (donc du dernier redémarrage quand answer revient à 0).
     function _checkSequencer() private view {
+        // A zero feed is permitted only by the chain's independently pinned
+        // admission policy. There is no sequencer check on such a chain.
+        if(address(sequencerUptimeFeed)==address(0))return;
         (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound) =
             sequencerUptimeFeed.latestRoundData();
         if (updatedAt == 0 || answeredInRound < roundId) revert SequencerDown();
