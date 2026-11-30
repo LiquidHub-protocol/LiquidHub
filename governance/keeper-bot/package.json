@@ -7,7 +7,7 @@
     "export:abi": "node export-abi.js"
   },
   "dependencies": {
-    "ethers": "6.16.0"
+    "ethers": "6.17.0"
   },
   "engines": {
     "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27"
