@@ -1,19 +1,28 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
-import "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import "./AutonomousRevenueLib.sol";
+import "./StrategyStateLib.sol";
+import {IERC20Metadata} from "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {ProtocolSafetyLib} from "./ProtocolSafetyLib.sol";
 import "v3-periphery/contracts/interfaces/ISwapRouter.sol";
 import {RangeOperations} from "./RangeOperations.sol";
 import "./AutonomousErrors.sol";
+import {VaultAccountingTypes} from "./VaultAccountingLib.sol";
+import "./interfaces/ILiquidityRoutes.sol";
+import "./interfaces/IGovernancePoolIntegration.sol";
 import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import "openzeppelin-contracts/contracts/utils/math/Math.sol";
 import "v3-core/contracts/interfaces/IUniswapV3Pool.sol";
 import "v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol";
 import "chainlink-brownie-contracts/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 
 /// @notice Fixed accounting and valuation; delegatecall retains payer, recipient and pool context.
+interface IAccountingAdmissionVault { function rangeManager() external view returns(address); function pauseController() external view returns(address); }
+interface IAccountingAdmission { function maxPoolTvlUsd() external view returns(uint64); }
+interface IAccountingPortfolio { function getCurrentPortfolioValue() external view returns(uint256); }
 interface IAccountingRange {
+    function vault() external view returns (address);
     function pool() external view returns (IUniswapV3Pool);
     function addLiquidityToPosition() external;
     function protocolBotAddress() external view returns (address);
@@ -41,6 +50,13 @@ interface IAccountingWithdrawRange {
     function removeLiquidityForWithdraw(uint256, uint128) external;
     function emergencyBurnPosition(uint256) external;
     function transferTokensForWithdraw(uint256, uint256, address) external returns (uint256, uint256);
+}
+
+interface IAccountingStrategyManager {
+    function strategyEngine() external view returns (address);
+}
+interface IAccountingSafeController {
+    function safe() external view returns (address);
 }
 
 library ProtocolAccountingLib {
@@ -76,9 +92,9 @@ library ProtocolAccountingLib {
             return RangeOperations.PriceCache(0, 0, 0, 0, 0, false);
         }
 
-        // audit V1 (V3) : âge max PAR FEED (heartbeats distincts). 0 => défaut 90000s (rétrocompat).
-        uint256 maxAge0 = maxAge0In == 0 ? 90000 : uint256(maxAge0In);
-        uint256 maxAge1 = maxAge1In == 0 ? 90000 : uint256(maxAge1In);
+        // Âge maximal par feed. Une valeur omise (0) utilise la limite par défaut de 3600s (1h).
+        uint256 maxAge0 = maxAge0In == 0 ? 3600 : uint256(maxAge0In);
+        uint256 maxAge1 = maxAge1In == 0 ? 3600 : uint256(maxAge1In);
         if (block.timestamp - updatedAt0 > maxAge0 || block.timestamp - updatedAt1 > maxAge1) {
             return RangeOperations.PriceCache(0, 0, 0, 0, 0, false);
         }
@@ -165,11 +181,25 @@ library ProtocolAccountingLib {
             cache.price0 > 0 && cache.price1 > 0 && (cache.valid || cache.timestamp == uint64(block.timestamp)),
             AutonomousCheck(0x17270318)
         );
+        return _lpValueAtPrices(rm, rangeManager, cache.price0, cache.price1);
+    }
+
+    /// @notice Reprice the vault using the same live USD observations as all vaults sharing its market.
+    function marketValueAtPrices(address rangeManager, uint128 price0, uint128 price1)
+        external view returns (uint256 valueUsd)
+    {
+        IAccountingRange rm = IAccountingRange(rangeManager);
+        valueUsd = _lpValueAtPrices(rm, rangeManager, price0, price1);
+    }
+
+    function _lpValueAtPrices(IAccountingRange rm, address rangeManager, uint128 price0, uint128 price1)
+        private view returns (uint256 valueUsd)
+    {
         RangeOperations.RangeConfig memory cfg = rm.config();
-        uint160 oracleSqrt = _oracleSqrtPrice(cache.price0, cache.price1, cfg.token0Decimals, cfg.token1Decimals);
+        uint160 oracleSqrt = _oracleSqrtPrice(price0, price1, cfg.token0Decimals, cfg.token1Decimals);
         (uint256 balance0, uint256 balance1) = _balancesAtPrice(rm, oracleSqrt, rangeManager);
-        valueUsd = Math.mulDiv(balance0, cache.price0, 10 ** cfg.token0Decimals)
-            + Math.mulDiv(balance1, cache.price1, 10 ** cfg.token1Decimals);
+        valueUsd = Math.mulDiv(balance0, price0, 10 ** cfg.token0Decimals)
+            + Math.mulDiv(balance1, price1, 10 ** cfg.token1Decimals);
     }
 
     function _oracleSqrtPrice(uint128 price0, uint128 price1, uint8 dec0, uint8 dec1) private pure returns (uint160) {
@@ -324,6 +354,39 @@ library ProtocolAccountingLib {
         return (amount0Sent, amount1Sent);
     }
 
+
+    error LiquidityPostGuard();
+    function _liquidityCache() private view returns (RangeOperations.PriceCache memory) {
+        return IAccountingRange(address(this)).priceCache();
+    }
+    function validateAtomicSwap(int24 low,int24 high,uint256[] calldata amounts,uint256[] calldata minimums,
+        address input,address output) external view returns (bool z)
+    {
+        IAccountingRange rm=IAccountingRange(address(this));
+        require(amounts.length==minimums.length && amounts.length<=1,"E91");
+        RangeOperations.PriceCache memory pc=_liquidityCache();
+        RangeOperations.RangeConfig memory cfg=rm.config();
+        (uint256 b0,uint256 b1)=rm.getCurrentBalances();
+        RangeOperations.OptimalSwapParams memory plan=RangeOperations.calculateOptimalSwapParams(b0,b1,pc,cfg,low,high);
+        z=input==rm.token0();
+        uint256 amount;
+        if(amounts.length>0) {
+            require((input==rm.token0()&&output==rm.token1())||(input==rm.token1()&&output==rm.token0()),"E43");
+            uint256 usd=RangeOperations.validateMinOutsAgainstOracle(z,amounts,minimums,pc,cfg,rm.initMultiSwapTvl());
+            require(usd<=IAccountingPortfolio(rm.vault()).getCurrentPortfolioValue(),"E92");
+            amount=amounts[0];
+        }
+        // Same submitted-plan bounds as the safety facade; keep this lower-level library acyclic.
+        uint256 expected=plan.swapNeeded?plan.amountIn:0;
+        if(expected==0)require(amount==0,"E93");
+        else {
+            require(z==plan.zeroForOne,"E94");
+            uint256 tolerance=expected*uint256(cfg.toleranceBps)/10000;
+            if(tolerance==0)tolerance=1;
+            require(amount+tolerance>=expected && amount<=expected+tolerance,"E93");
+        }
+    }
+
     function executeValidatedSwap(bool tokenInIsToken0, uint256 amountIn, uint256 minAmountOut)
         external
         returns (uint256 amountOut)
@@ -339,6 +402,8 @@ library ProtocolAccountingLib {
         require(amountUsd <= rm.initMultiSwapTvl() * 1e8, "E91");
         address tokenIn = tokenInIsToken0 ? token0 : token1;
         address tokenOut = tokenInIsToken0 ? token1 : token0;
+        (bool routed,uint256 received)=StrategyStateLib.tryDirectLiquidityRoutes(tokenInIsToken0,amountIn,minAmountOut);
+        if(routed)return received;
         amountOut = RangeOperations.executeSwapCore(
             tokenIn,
             tokenOut,
@@ -351,6 +416,8 @@ library ProtocolAccountingLib {
                 priceCache.poolSqrtPriceX96, config.maxSlippageBps, tokenInIsToken0
             )
         );
+        rm.refreshPriceCache();
+        if (!_liquidityCache().valid) revert LiquidityPostGuard();
         emit SwapExecuted(tokenIn, tokenOut, amountIn, amountOut);
     }
 
@@ -425,7 +492,21 @@ library ProtocolAccountingLib {
         cache.valid = fresh.valid;
     }
 
-    function depositValue(address manager, uint256 amount0, uint256 amount1) external view returns (uint256) {
+    /// @dev The queue is valued once in O(1), using the same fresh oracle as deposit(). Pending capital reserves capacity.
+    function availableDepositCapacity(VaultAccountingTypes.PendingQueue storage queue)
+        external view returns(uint256)
+    {
+        IAccountingAdmissionVault context=IAccountingAdmissionVault(address(this));
+        address manager=context.rangeManager();
+        uint256 ceiling=uint256(IAccountingAdmission(context.pauseController()).maxPoolTvlUsd())*1e8;
+        uint256 invested=IAccountingPortfolio(address(this)).getCurrentPortfolioValue();
+        if(invested>=ceiling)return 0;
+        uint256 pending=depositValue(manager,queue.total0,queue.total1);
+        uint256 available=ceiling-invested;
+        return pending>=available?0:available-pending;
+    }
+
+    function depositValue(address manager, uint256 amount0, uint256 amount1) public view returns (uint256) {
         try IAccountingRange(manager).priceCache() returns (RangeOperations.PriceCache memory pc) {
             uint128 price0 = pc.price0;
             uint128 price1 = pc.price1;
@@ -499,7 +580,7 @@ library ProtocolAccountingLib {
         (uint256 a, uint256 b) = RangeOperations.getCurrentBalances(
             rm.token0(), rm.token1(), address(this), rm.getOwnerPositions(), rm.positionManager(), rm.pool()
         );
-        RangeOperations.PriceCache memory pc = rm.priceCache();
+        RangeOperations.PriceCache memory pc = _liquidityCache();
         return RangeOperations.calculateOptimalSwapParams(a, b, pc, rm.config(), lower, upper);
     }
 
@@ -527,6 +608,7 @@ library ProtocolAccountingLib {
         tick = int24(delta / int56(uint56(seconds_)));
         if (delta < 0 && delta % int56(uint56(seconds_)) != 0) tick--;
     }
+
 
 
 }

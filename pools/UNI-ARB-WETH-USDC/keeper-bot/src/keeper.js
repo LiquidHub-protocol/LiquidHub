@@ -1,7 +1,10 @@
+require('../runtime-security.cjs').assertPatchedNode();
 // SPDX-License-Identifier: MIT
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
+const {applyFromArgv,assertManifestAuthenticity}=require('./utils/public-pool-manifest');
+applyFromArgv();
 const { ethers } = require('ethers');
 const { RPCPool } = require('./utils/rpc');
 const {
@@ -9,6 +12,8 @@ const {
   syncCurrentBotModule,
   assertKeeperTopology,
   checkBountyFunding,
+  checkpointRequired,
+  readBountyRate,
   TREASURY_ABI,
   ERC20_ABI,
   STRATEGY_ACTION,
@@ -17,6 +22,7 @@ const {
 } = require('./utils/contracts');
 const { PersistentActionAlerts } = require('./utils/action-alerts');
 const { Rebalancer } = require('./rebalancer');
+const { progressiveRetryDelay } = require('./utils/liquidity-routing');
 
 const { strictInteger } = require('./utils/strict-integer');
 const CHECK_INTERVAL_MIN = strictInteger(process.env.CHECK_INTERVAL_MIN ?? '1', 'CHECK_INTERVAL_MIN', 1, 1440);
@@ -51,6 +57,20 @@ async function readContract(rpcPool, contract, method, ...args) {
   return await read(async (provider) => {
     return await contract.connect(provider)[method](...args);
   });
+}
+
+async function normalizeRecoveredIdle(rebalancer) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      const normalized = await rebalancer.compoundPosition();
+      if (normalized.noAction) break;
+      console.log(`  -> Recovered idle assets invested: ${normalized.txHashes[0]}`);
+    } catch (error) {
+      if (error?.code === 'KEEPER_STATE_REFRESH_REQUIRED') throw error;
+      console.warn(`  Recovered idle normalization deferred: ${error.message}`);
+      break;
+    }
+  }
 }
 
 /**
@@ -138,6 +158,7 @@ async function reconcileSignerState(rpcPool, actionAlerts) {
 }
 
 async function main() {
+  const confirmCoverage = require('./utils/author-coverage').authorCoverageMonitor();
   console.log('=== Liquid Hub Keeper Bot (Exposed or Stable Pool) ===');
   console.log(`RangeManager: ${process.env.RANGEMANAGER_ADDRESS}`);
   console.log(`RangeStrategyEngine: ${process.env.RANGE_STRATEGY_ENGINE_ADDRESS}`);
@@ -165,6 +186,7 @@ async function main() {
 
   const rpcPool = new RPCPool();
   await rpcPool.verifyProviderChains();
+  await assertManifestAuthenticity(rpcPool);
   const provider = rpcPool.getProvider();
   const contracts = createContracts(provider);
   const { rangeManager, vault, strategyEngine, pauseController } = contracts;
@@ -181,16 +203,11 @@ async function main() {
   const { treasury, treasuryAddr, usdc } = await resolveTreasury(rpcPool, vault);
   if (treasury) {
     try {
-      const keeperEnabled = await readContract(rpcPool, treasury, 'keeperBountyEnabled');
-      const keeperAmount = await readContract(rpcPool, treasury, 'keeperBountyAmount');
-      const checkpointEnabled = await readContract(rpcPool, treasury, 'strategyCheckpointBountyEnabled');
-      const checkpointAmount = await readContract(rpcPool, treasury, 'strategyCheckpointBountyAmount');
-      const depositEnabled = await readContract(rpcPool, treasury, 'depositBountyEnabled');
-      const depositAmount = await readContract(rpcPool, treasury, 'depositBountyAmount');
       console.log(`Treasury: ${treasuryAddr}`);
-      console.log(`Keeper bounty (rebalance): ${keeperEnabled ? ethers.formatUnits(keeperAmount, 6) + ' USDC' : 'disabled'}`);
-      console.log(`Strategy checkpoint bounty: ${checkpointEnabled ? ethers.formatUnits(checkpointAmount, 6) + ' USDC' : 'disabled'}`);
-      console.log(`Deposit bounty (process): ${depositEnabled ? ethers.formatUnits(depositAmount, 6) + ' USDC' : 'disabled'}`);
+      for(const [label,kind,prefix]of [['Rebalance',0,'keeper'],['Strategy checkpoint',1,'strategyCheckpoint'],['Deposit',2,'deposit']]){
+        const rate=await readBountyRate(rpcPool,treasury,process.env.VAULT_ADDRESS,kind,prefix);
+        console.log(`${label} bounty: ${rate.enabled?ethers.formatUnits(rate.amount,6)+' USDC':'disabled'}${rate.cap===null?'':'; source/day cap '+ethers.formatUnits(rate.cap,6)+' USDC'}`);
+      }
       if (usdc) {
         const bal = await readContract(rpcPool, usdc, 'balanceOf', treasuryAddr);
         console.log(`Treasury USDC balance: ${ethers.formatUnits(bal, 6)} USDC\n`);
@@ -219,6 +236,8 @@ async function main() {
   while (true) {
     try {
       await reconcileSignerState(rpcPool, actionAlerts);
+      try { await confirmCoverage(rpcPool, wallet, vault); }
+      catch (error) { console.warn('Pool author coverage check deferred:', error.shortMessage || error.message); }
       console.log(`[${new Date().toISOString()}] Checking bot instructions...`);
 
       secureBotModule = await syncCurrentBotModule(rpcPool, rangeManager, secureBotModule, rebalancer);
@@ -226,11 +245,15 @@ async function main() {
         rpcPool, secureBotModule, 'progressiveRebalanceStatus'
       ));
       if (progressiveStatus !== 0 || await readContract(rpcPool, vault, 'isRebalancing')) {
+        let progressiveResult;
         if (CHECK_ONLY) {
           console.log(`  Progressive rebalance active (state ${progressiveStatus}); an active keeper must resume it.`);
         } else {
           const result = await rebalancer.resumeProgressiveRebalanceIfActive();
-          await trackAction(
+          progressiveResult = result;
+          if (result?.recoveredToIdle) await normalizeRecoveredIdle(rebalancer);
+          if (result?.deferred) console.log(`  Progressive rebalance remains active after ${result.swapsExecuted} swaps; next cycle will resume.`);
+          else await trackAction(
             actionAlerts,
             'success',
             'rebalance',
@@ -239,7 +262,7 @@ async function main() {
         }
         await trackAction(actionAlerts, 'success', 'cycle', 'Progressive rebalance handled before ordinary actions');
         if (CHECK_ONLY) break;
-        await new Promise(resolve => setTimeout(resolve, CHECK_INTERVAL_MS));
+        await new Promise(resolve => setTimeout(resolve, progressiveRetryDelay(progressiveResult, CHECK_INTERVAL_MS)));
         continue;
       }
 
@@ -302,7 +325,8 @@ async function main() {
 
       // The checkpoint is permissionless and computes the canonical market state on-chain.
       // A keeper supplies no price, score, range or hedge target.
-      if (checkpointDue) {
+      // Retiring pools can still require maintenance while their depositors exit.
+      if (await checkpointRequired(checkpointDue, inflowsPaused, pauseController, rpcPool)) {
         if (CHECK_ONLY) {
           console.log('  -> Strategy checkpoint due (check-only mode, skipping transaction)');
         } else {
@@ -341,22 +365,40 @@ async function main() {
         console.log(`  Strategy refreshed: action=${actionLabel}, reason=${reasonLabel}`);
       }
 
+      if (!CHECK_ONLY && !hasPosition) {
+        try {
+          const remint = await rebalancer.mintIdlePositionIfNeeded();
+          if (remint) {
+            await trackAction(actionAlerts, 'success', 'mint', 'Idle position reminted');
+            await normalizeRecoveredIdle(rebalancer);
+            strategyState = await readStrategyState(rpcPool, rangeManager, strategyEngine);
+            ({ positions, decision, checkpointDue } = strategyState);
+            hasPosition = positions.length > 0;
+            tokenId = hasPosition ? positions[0] : 0n;
+            strategyAction = Number(decision.action);
+            actionLabel = strategyLabel(STRATEGY_ACTION_LABELS, decision.action, 'ACTION');
+            reasonLabel = strategyLabel(STRATEGY_REASON_LABELS, decision.reason, 'REASON');
+          }
+        } catch (error) {
+          if (error?.code === 'KEEPER_STATE_REFRESH_REQUIRED') throw error;
+          console.warn(`  Idle remint deferred: ${(error.reason || error.message || '').slice(0, 90)}`);
+        }
+      }
+
       // --- Process queued user deposit (permissionless, deposit bounty) ---
       // Convert a queued deposit into LP liquidity. The contract is atomic and self-protecting:
       // it refreshes the oracle, computes shares on the oracle, bounds swaps by the oracle (anti-MEV),
       // sets the rebalance lock (a concurrent withdraw reverts E32), and pays the deposit bounty.
-      // The first-ever mint remains the protocol bot's job. After that bootstrap, a community keeper
-      // can recreate a position removed by a full withdrawal through this same bounded path.
+      // Keepers can process the first mint and later restarts through the same bounded public FIFO path.
       if (!CHECK_ONLY && !inflowsPaused) {
         try {
-          const [pending, positions, isRebalancing, initialPositionEstablished] = await rpcPool.executeWithRetry(async (p) => {
+          const [pending, positions, isRebalancing] = await rpcPool.executeWithRetry(async (p) => {
             const v = vault.connect(p);
             const rm = rangeManager.connect(p);
             return await Promise.all([
               v.getPendingDepositsCount(),
               rm.getOwnerPositions(),
               v.isRebalancing(),
-              v.initialPositionEstablished(),
             ]);
           });
           if (pending === 0n) {
@@ -367,10 +409,6 @@ async function main() {
               'mint',
               positions.length > 0 ? 'Initial position is available' : 'No queued deposit requires an initial mint'
             );
-          } else if (positions.length === 0 && !initialPositionEstablished) {
-            const message = `${pending} queued deposit(s) waiting for the main bot initial mint`;
-            console.log(`  Deposit deferred: ${message}`);
-            await trackAction(actionAlerts, 'failure', 'mint', message);
           } else if (strategyAction === STRATEGY_ACTION.RANGE_REBALANCE) {
             await trackAction(actionAlerts, 'success', 'mint', positions.length > 0
               ? 'Initial position is available'
@@ -403,7 +441,7 @@ async function main() {
       }
 
       // Public keepers execute only the action authorized by the canonical on-chain enum.
-      // Only the one-time deployment bootstrap remains protocol-bot-only.
+      // Deployment is separate; operational mints and FIFO processing are public.
       if (strategyAction !== STRATEGY_ACTION.RANGE_REBALANCE) {
         console.log('  -> No rebalance needed\n');
         await trackAction(actionAlerts, 'success', 'rebalance', 'Rebalance completed elsewhere or no longer required');

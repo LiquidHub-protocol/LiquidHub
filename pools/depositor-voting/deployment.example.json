@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "chainId": 42161,
+  "registry": "0x0000000000000000000000000000000000000000",
+  "depositorVoting": "0x0000000000000000000000000000000000000000",
+  "deploymentTransaction": null,
+  "pools": []
+}

@@ -1,0 +1,19 @@
+{
+  "name": "liquid-hub-keeper-stable",
+  "version": "1.0.0",
+  "description": "Public keeper for Liquid Hub STABLE USDC/USDT0 on Uniswap V3 Arbitrum",
+  "main": "src/keeper.js",
+  "scripts": {
+    "start": "node src/keeper.js",
+    "check": "node src/keeper.js --check-only",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ethers": "^6.9.0",
+    "dotenv": "^16.3.1"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27"
+  }
+}

@@ -7,12 +7,23 @@ const os = require('node:os');
 const path = require('node:path');
 const { ethers } = require('ethers');
 const { RPCPool } = require('../src/utils/rpc');
-const { checkBountyFunding, assertKeeperTopology } = require('../src/utils/contracts');
+const { checkpointRequired, checkBountyFunding, assertKeeperTopology } = require('../src/utils/contracts');
 const { acquireSignerFileLock } = require('../src/utils/signer-file-lock');
 const IS_DN = false;
 const address = n => `0x${n.toString(16).padStart(40, '0')}`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const connectable = values => ({ connect() { return this; }, ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, async () => v])) });
+
+test('only the terminal lifecycle skips a due checkpoint, even when the deposit gate is closed', async () => {
+  let state = 0, reads = 0;
+  const controller = { connect: () => ({ lifecycle: async () => state }) };
+  const rpc = { executePublicRead: callback => { reads++; return callback({}); } };
+  assert.equal(await checkpointRequired(false, true, controller, rpc), false);
+  assert.equal(await checkpointRequired(true, false, controller, rpc), true);
+  assert.equal(reads, 0);
+  for (state of [0, 1, 2]) assert.equal(await checkpointRequired(true, true, controller, rpc), state !== 2);
+  assert.equal(await checkpointRequired(true, true, controller, { executePublicRead: async () => { throw Error('offline'); } }), true);
+});
 
 test('both supported decision modes retain topology admission and unknown modes remain rejected', async () => {
   const env = { STRATEGY_PROFILE: IS_DN ? 'DELTA_NEUTRAL' : 'EXPOSED', RANGEMANAGER_ADDRESS: address(1), VAULT_ADDRESS: address(2),

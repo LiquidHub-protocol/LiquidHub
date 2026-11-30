@@ -1,31 +1,39 @@
 # Protocol architecture
 
-Liquid Hub is an **autonomous-execution protocol**. Its on-chain strategy computes decisions; public contracts enforce eligibility and execution. The company installs new pools and performs the first LP mint. Keepers and the principal bot then execute ordinary operations without company approval. Each existing pool seals its strategy, commission rate, contract bindings and asset destinations before public deposits open. There is no protocol token, staking programme, DAO, Governor, timelock or later governance phase.
+Liquid Hub uses autonomous execution for EXPOSED, delta-neutral (DN) and STABLE liquidity pools. Contracts determine eligible strategy actions, and public keepers or the principal bot execute them under the same on-chain protections. The first mint is also public once installation and sealing are complete.
 
-## Pool flows
+## Pool operation
 
-The exposed/stable implementation queues token0/token1 deposits. The delta-neutral implementation queues token1 collateral and coordinates its LP position with Aave V3 collateral and volatile debt. Shares represent the user's actual post-action NAV entitlement. Deposit processing, canonical checkpoints, eligible rebalances, progressive continuations, fee crystallisation and compounding are guarded public operations. Withdrawal and queued-deposit refund belong to the beneficiary; public callers cannot redirect an entitlement.
+Each pool seals its code, asset bindings, commission basis, accounting destinations and execution graph. The four-layer `RangeStrategyEngine` computes canonical decisions; pool contracts validate the live oracle/TWAP limits, exact ticks, spending and postconditions. Public execution does not grant arbitrary borrowing, swap calldata or recipient selection.
 
-The immutable four-layer `RangeStrategyEngine` combines the analytical controller, fixed multi-scenario optimiser, bounded online adaptation and false-start protection. It holds no funds and exposes canonical action identifiers, reason codes, validity and exact target ticks. `RangeManager` checks that decision and the live oracle/TWAP limits. Atomic execution either completes or reverts. Progressive execution retains a vault lock and a cumulative oracle-USD budget; each continuation revalidates the remaining plan. Arbitrary caller-selected ranges, recipients, routers or borrowing plans are excluded.
+Queued-deposit processing, checkpoints, eligible rebalances, progressive continuations, fee collection and compounding are public. DN also exposes ordinary hedge adjustment and urgent health-factor repair. The principal bot respects the installed keeper-priority windows for ordinary work, then supplies the fallback. Urgent repair does not wait for those windows.
 
-Keepers have the installed one-minute priority window for eligible checkpoints/rebalances and ordinary hedge corrections; the principal bot supplies the fallback. Existing longer bridge priority windows remain. Critical health-factor repair is immediate and does not wait for an ordinary keeper window. Deposits and compounding receive no new artificial waiting period.
+Users control their own withdrawals and refunds under the contract's accounting and safety checks. A caller cannot redirect another user's entitlement. Explorers and public command-line tooling provide access independently of the frontend. Operators use their own RPCs and gas; fresh oracles, external liquidity and chain availability remain execution prerequisites.
 
-## Delta-neutral operation
+## Technical governance and depositor votes
 
-Ordinary over- and under-hedge correction follows the sealed strategy, cooldown and confirmation rules. Critical drift and health-factor repair bypass ordinary delays. Installed HF target, buffer and repair-trigger floors cannot be lowered by the Safe. Incident adjustments remain within published limits and cannot change the strategy, loan token, collateral token or receivers. Public debt settlement and health-factor repair remain available during bounded opening pauses.
+Technical governance decides within a fixed action vocabulary: advisory direction, feasible accepted and funded technical work, reviewed catalogue/network publications, exact pool configurations and security-motivated retirement. Admissions and exclusions follow objective contract criteria, without admission votes. Governance opens from three eligible seats; binding technical decisions need 100 eligible seats and both the seat and matured-capital majorities and quorums. The founder has one permanent seat and one vote, without a casting vote or a required signature for collective execution. Governance cannot change company economic rights, withdraw user principal or set bounty amounts and daily limits. A governed pool proposal remains discussable before review, but its ballot cannot open until the founding Safe approves the exact published external-address configuration for that instance and model. This review is a real company-controlled dependency, not a certification of third-party services.
 
-A terminal incident can burn the LP position and close or settle the hedge only through fixed pool receivers. It enters irreversible exit-only mode: users recover their own entitlements under existing accounting, the Safe cannot reopen the pool or move user principal into company remuneration. New strategies use new pools.
+Approved factories deploy only received templates and exact configurations authorized by a valid decision. Any public executor can install, resume and complete that suite; governance membership is not required to execute it. New code families and integrations require their own validation and admission.
 
-## Commission settlement
+Depositor voting is separate. One local voting contract per blockchain gives each eligible wallet one voice in the relevant pool, independent of its invested amount. Votes can change only the installed parameter domains; execution is public after the required notices. DN's repair threshold remains fixed at HF 1.40, outside votes and Safe setters.
 
-Only earned LP fees incur the installed commission, never deposited principal. The remaining fees compound for users. Pool commissions are transferred through registered revenue sources into the chain's shared Treasury; swap partner fees use a separate SwapTreasury. WETH, USDC, native fees and future WBTC/USDT or other installed fee assets use sealed conversion policies.
+A governance retirement or reduction in a voted deposit ceiling requires five other pools on that blockchain that are active, unreserved and able to take their minimum deposit. The Safe can close a dangerous pool below that floor for a documented safety reason. Retirement prevents new investment, preserves maintenance and exits, and completes after users have withdrawn. It does not rewrite pool contracts.
 
-Public conversion uses a fixed V3 router/fee route, an oracle-derived minimum, exact actual spending/output checks and a per-source input-volume window. Smaller safe tranches keep partial execution possible. Native wrapping handles only actual Treasury revenue. Proceeds stay in Treasury. Public Stargate bridging or same-chain forwarding goes to one sealed destination; callers fund native transaction/bridge fees and cannot choose the recipient.
+## Bounded Safe protection
 
-See [Treasury accounting](TREASURY.md), [security controls](SECURITY.md) and the complete [operating specification](AUTONOMOUS-PROTOCOL.md), including numerical bounds and installation order.
+The Safe has explicit emergency, protection and bounty-policy permissions, constrained by on-chain bounds. It cannot arbitrarily change a sealed strategy, seize user principal, redirect asset destinations or override depositor voting.
 
-## Company and discovery
+The local Safe can block all new deposits and deposit processing without an expiry until it explicitly resumes them. The App hides the investment offer while retaining position tracking, refunds and exits for existing users. This independent safeguard covers missed bugs, malicious activity and compromised governance; it applies to launch pools and all official factory instances. An optional timed inflow pause remains separate. Withdrawal pauses last at most 48 hours and require at least 24 hours of normal withdrawals before reuse; withdrawal resumption never lifts the persistent deposit block. Terminal exit-only mode permanently prevents new investment while preserving beneficiary recovery and the required maintenance. Emergency DN controls retain the fixed repayment and HF protections.
 
-The company may create an unlimited number of new pools with new strategies and assets. Installation seals each new pool and each revenue source's actor permissions. An existing sealed asset route or pool cannot be rewritten. Discovery metadata does not govern execution and holds no funds. Revenue collection does not give the company an ordinary operational control over existing pools.
+## Commissions and local Treasury settlement
 
-Statistics describe observed fees and performance, without a pool recommendation or investment advice. Autonomous execution and transparent remuneration do not establish a legal exemption or regulatory authorisation; MiCA's decentralisation discussion is in recital 22.
+The protocol commission applies to earned LP fees, never deposited principal. Commissions settle into one shared pool Treasury per blockchain; swap partner fees use a separate SwapTreasury on that blockchain. Public conversions use sealed direct/two-hop V3 routes, oracle-derived output floors and actual balance checks. USDC remains in the Treasury on its own blockchain.
+
+Useful conversions and eligible maintenance can receive best-effort bounties. Reserves, per-action checks, cooldowns and spending windows limit payment; an empty budget or failed reward transfer does not block useful execution. Only the bounded Safe policy can adjust bounty amounts and daily limits.
+
+The company can withdraw available USDC surplus without a monthly or lifetime cap, after protected bounty reserves and accrued rebate obligations. Pool principal is outside these commission Treasuries. Receipts, conversions, bounties and withdrawals emit events displayed in the public Treasury histories.
+
+See the [operating specification](AUTONOMOUS-PROTOCOL.md), [Treasury accounting](TREASURY.md), [security controls](SECURITY.md), [governance guide](GOVERNANCE-PUBLIC-GUIDE.md) and [source validation](AUTONOMOUS-TRANSITION-VALIDATION.md).
+
+See [Permanent external dependency approvals](GOVERNANCE-PUBLIC-GUIDE.md#permanent-external-dependency-approvals): approvals are permanent per chain and role, reused across pool instances; live safety checks and Safe emergency powers remain.

@@ -2,10 +2,13 @@
 
 const { markDepositSimulationError, processDepositWithRecovery, readRecoverySnapshot, readBlockedMatureHead, sendDepositRefund } = require('./utils/deposit-refund-recovery');
 
+const { tryProgressiveResidual, tryProgressiveLargeDirect, tryProgressivePriceReserve, isLiquidityRouteError, isFinalizationWaitError } = require('./utils/liquidity-routing');
+
 const USD_SCALE = 100_000_000n;
 const PARTIAL_FILL_SELECTOR = '0xd964f528';
 
 function isProgressiveChunkLimitError(error) {
+    if (isLiquidityRouteError(error)) return true;
   const pending = [error];
   const seen = new Set();
   let inspected = 0;
@@ -519,11 +522,28 @@ class Rebalancer {
     return true;
   }
 
+  async _awaitProgressiveBlock(lastBlock) {
+      if (lastBlock === null || lastBlock === undefined) return;
+      for (let attempt = 0; attempt < 40; attempt++) {
+          const current = await this.rpcPool.executeWithRetry(
+              async (provider) => provider.getBlockNumber(),
+              'Wait for next progressive block'
+          );
+          if (Number(current) > Number(lastBlock)) return;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      throw new Error('Next progressive block unavailable; on-chain cycle remains resumable');
+  }
+
   async _runProgressiveRebalance(expectedDecisionHash = null) {
     const txHashes = [];
     const receipts = [];
     let swapsExecuted = 0;
     let completedElsewhere = false;
+      let lastStepBlock = null;
+      let lowLiquidityBlocks = 0;
+    let deferred = false;
+    let finalizationDeferred = false;
     await this._maybeRefreshProgressiveTarget(txHashes);
     let status = await this.getProgressiveRebalanceStatus();
 
@@ -536,6 +556,7 @@ class Rebalancer {
       if (receipt) {
         receipts.push(receipt);
         txHashes.push(receipt.hash || receipt.transactionHash);
+        lastStepBlock = receipt.blockNumber;
       }
       status = await this.getProgressiveRebalanceStatus();
     }
@@ -545,6 +566,9 @@ class Rebalancer {
     let staleRetries = 0;
     let hfRepairRetries = 0;
     while (!completedElsewhere) {
+      if (swapsExecuted >= 24) { deferred = true; break; }
+      await this._awaitProgressiveBlock(lastStepBlock);
+      lastStepBlock = null;
       if (this.beforeProgressiveStep) await this.beforeProgressiveStep();
       await this._maybeRefreshProgressiveTarget(txHashes);
       const state = await this._readProgressivePlan();
@@ -558,9 +582,14 @@ class Rebalancer {
       const planAmount = BigInt(state.plan.amountIn);
       const tokenInIsToken0 = Boolean(state.plan.zeroForOne);
       if (!swapNeeded || planAmount === 0n) {
-        const receipt = await this._sendProgressiveTransaction(
+        let receipt;
+        try { receipt = await this._sendProgressiveTransaction(
           'finalizeProgressiveRebalance', [0n, 0n], 'finalizeProgressiveRebalance'
-        );
+        ); }
+        catch(error) {
+          if(!isFinalizationWaitError(error))throw error;
+          deferred=true;finalizationDeferred=true;break;
+        }
         if (receipt) {
           receipts.push(receipt);
           txHashes.push(receipt.hash || receipt.transactionHash);
@@ -577,8 +606,27 @@ class Rebalancer {
       let finalize = planAmount <= capRaw;
       let receipt = null;
       let refreshRequested = false;
+      if (planAmount > capRaw) {
+          try { receipt = await tryProgressiveLargeDirect(this, state); }
+          catch (error) {
+              if (error?.code === 'PROGRESSIVE_STATE_REFRESH_REQUIRED' && ++staleRetries <= 2) continue;
+              if (['SAFE_BROADCAST_AMBIGUOUS','KEEPER_STATE_REFRESH_REQUIRED'].includes(error?.code) || /\bhf\b|health.factor/i.test(error?.message || '')) throw error;
+              console.warn(`External large tranche unavailable: ${error.message}`);
+          }
+          if (receipt) finalize = false;
+                if (!receipt) {
+                    try { receipt = await tryProgressivePriceReserve(this, state, amountIn); }
+                    catch (error) {
+                        if (error?.code === 'PROGRESSIVE_STATE_REFRESH_REQUIRED' && ++staleRetries <= 2) continue;
+                        if (['SAFE_BROADCAST_AMBIGUOUS','KEEPER_STATE_REFRESH_REQUIRED'].includes(error?.code)
+                            || /\bhf\b|health.factor/i.test(error?.message || '')) throw error;
+                        console.warn(`Price-margin route unavailable: ${error.message}`);
+                    }
+                    if (receipt) finalize = false;
+                }
+      }
 
-      for (let shrink = 0; shrink < 256 && amountIn > 0n; shrink++) {
+      for (let shrink = 0; !receipt && shrink < 12 && amountIn > 0n; shrink++) {
         const minOut = this._oracleMinOut(
           tokenInIsToken0,
           amountIn,
@@ -595,12 +643,25 @@ class Rebalancer {
           }
           break;
         } catch (error) {
+                    if(finalize&&isFinalizationWaitError(error)){deferred=true;finalizationDeferred=true;break;}
           const text = this._errorText(error).toLowerCase();
           if (text.includes('hf repair') && this.beforeProgressiveStep) {
             if (++hfRepairRetries > 2) throw error;
             await this.beforeProgressiveStep();
             refreshRequested = true;
             break;
+          }
+          if (error?.code === 'PROGRESSIVE_STATE_REFRESH_REQUIRED' && ++staleRetries <= 2) continue;
+              if (['SAFE_BROADCAST_AMBIGUOUS','KEEPER_STATE_REFRESH_REQUIRED'].includes(error?.code) || /\bhf\b|health.factor/i.test(error?.message || '')) throw error;
+          if (shrink === 0 && isLiquidityRouteError(error)) {
+            try {
+              receipt = await tryProgressiveResidual(this, state, amountIn, minOut);
+              if (receipt) { finalize = false; break; }
+            } catch (routeError) {
+                            if (routeError?.code === 'PROGRESSIVE_STATE_REFRESH_REQUIRED' && ++staleRetries <= 2) { refreshRequested = true; break; }
+              if (['SAFE_BROADCAST_AMBIGUOUS','KEEPER_STATE_REFRESH_REQUIRED'].includes(routeError?.code)) throw routeError;
+              console.warn(`Residual liquidity unavailable: ${routeError.message}`);
+            }
           }
           if (isProgressiveChunkLimitError(error) && amountIn > 1n) {
             amountIn /= 2n;
@@ -618,21 +679,33 @@ class Rebalancer {
         }
       }
 
-      if (!receipt) {
+      if(finalizationDeferred)break;
+            if (!receipt) {
         if (completedElsewhere) break;
         if (refreshRequested) continue;
-        throw new Error('unable to produce an executable progressive DN chunk');
+        if (lowLiquidityBlocks++ < 2) {
+          lastStepBlock = await this.rpcPool.executeWithRetry(
+            async (provider) => provider.getBlockNumber()
+          );
+          continue;
+        }
+        deferred = true;
+        break;
       }
       staleRetries = 0;
       hfRepairRetries = 0;
       receipts.push(receipt);
       txHashes.push(receipt.hash || receipt.transactionHash);
+      lastStepBlock = receipt.blockNumber;
+      lowLiquidityBlocks = 0;
       swapsExecuted += 1;
       if (finalize) break;
     }
 
     return {
-      success: true,
+      success: !deferred,
+      deferred,
+      finalizationDeferred,
       progressive: true,
       txHashes,
       receipts,
@@ -648,7 +721,61 @@ class Rebalancer {
       if (!locked) return null;
     }
     console.log('  Active progressive DN rebalance detected; resuming it before ordinary actions.');
-    return await this._runProgressiveRebalance();
+    try {
+      const result = await this._runProgressiveRebalance();
+            if (result.finalizationDeferred) {
+                const recovered = await this._recoverExpiredProgressive();
+                if (recovered) return recovered;
+            }
+            return result;
+    } catch (error) {
+      if (error?.code === 'KEEPER_STATE_REFRESH_REQUIRED') throw error;
+      const recovered = await this._recoverExpiredProgressive().catch((recoveryError) => {
+        console.warn(`  Progressive DN recovery unavailable: ${recoveryError.message}`);
+        return null;
+      });
+      if (recovered) return recovered;
+      throw error;
+    }
+  }
+
+  async _recoverExpiredProgressive() {
+    const due = await this.rpcPool.executeWithRetry(async (provider) => {
+      const vault = this.vault.connect(provider);
+      const [locked, startedAt] = await vault.getRebalanceLockStatus();
+      if (!locked || BigInt(startedAt) === 0n) return false;
+      const block = await provider.getBlock('latest');
+      return block && BigInt(block.timestamp) >= BigInt(startedAt) + 3600n;
+    });
+    if (!due) return null;
+    if (this.beforeProgressiveStep) await this.beforeProgressiveStep();
+    const receipt = await this._sendProgressiveTransaction('recoverProgressiveToIdle', [], 'recoverProgressiveToIdle');
+    return { success: true, recoveredToIdle: true, swapsExecuted: 0,
+      txHashes: [receipt.hash || receipt.transactionHash], finalReceipt: receipt };
+  }
+
+  async mintIdlePositionIfNeeded() {
+    const eligible = await this.rpcPool.executeWithRetry(async (provider) => {
+      const rm = this.rangeManager.connect(provider);
+      const vault = this.vault.connect(provider);
+      const [positions, locked, balances, established] = await Promise.all([
+        rm.getOwnerPositions(), vault.isRebalancing(), rm.getCurrentBalances(), vault.initialPositionEstablished()
+      ]);
+      return established && positions.length === 0 && !locked
+        && (BigInt(balances[0]) > 0n || BigInt(balances[1]) > 0n);
+    });
+    if (!eligible) return null;
+    try {
+      if (this.beforeProgressiveStep) await this.beforeProgressiveStep();
+      await this.rpcPool.executeWithRetry(async (provider) =>
+        this._requireProgressiveModule().connect(provider).mintIdlePosition.staticCall({ from: this.wallet.address })
+      );
+    } catch (error) {
+      if (error?.code === 'KEEPER_STATE_REFRESH_REQUIRED') throw error;
+      return null;
+    }
+    const receipt = await this._sendProgressiveTransaction('mintIdlePosition', [], 'mintIdlePosition');
+    return { success: true, idleRemint: true, txHashes: [receipt.hash || receipt.transactionHash] };
   }
 
   async _simulateDeposit(plan) {

@@ -1,0 +1,21 @@
+{
+  "name": "@liquidhub/public-calibration",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Public reproducible pre-vote calibration and unsigned Liquid Hub pool dossiers",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test lib/model.test.js lib/public-calibration.test.js lib/public-rpc.test.js lib/public-execution.test.js",
+    "calibrate": "node lib/public-calibration.js"
+  },
+  "dependencies": {
+    "ethers": "6.16.0",
+    "dotenv": "17.4.2"
+  },
+  "overrides": {
+    "ws": "8.21.3"
+  }
+}

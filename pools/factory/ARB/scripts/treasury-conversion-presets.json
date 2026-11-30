@@ -1,0 +1,19 @@
+[
+  {
+    "chainId": 42161,
+    "usdc": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+    "assets": [
+      { "symbol": "WETH", "token": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", "usdFeed": "0x197225B3B017eb9b72Ac356D6B3c267d0c04c57c", "router": "0x8A21F6768C1f8075791D08546Dadf6daA0bE820c", "fee": 500 },
+      { "symbol": "USDC", "token": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", "usdFeed": "0x4BAD96DD1C7D541270a0C92e1D4e5f12EEEA7a57" },
+      { "symbol": "USD₮0", "token": "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", "usdFeed": "treasury-stable-market-feed", "router": "0x8A21F6768C1f8075791D08546Dadf6daA0bE820c", "fee": 100 }
+    ]
+  },
+  {
+    "chainId": 8453,
+    "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "assets": [
+      { "symbol": "WETH", "token": "0x4200000000000000000000000000000000000006", "usdFeed": "0xe8D9FbC10e00ecc9f0694617075fDAF657a76FB2", "router": "0x1b81D678ffb9C0263b24A97847620C99d213eB14", "fee": 100 },
+      { "symbol": "USDC", "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "usdFeed": "0xDd87FD0FD6F68AcB6897d05fCf31F3AB1165a49F" }
+    ]
+  }
+]

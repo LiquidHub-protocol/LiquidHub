@@ -1,0 +1,30 @@
+{
+  "schema": "liquidhub.public-calibration-input.v1",
+  "profile": "./exposed-profile.json",
+  "model": "./received-model/model.json",
+  "manifest": "./received-model/manifest.json",
+  "configuration": "./base-config.json",
+  "template": "./template.json",
+  "installer": "../pools/factory/ARB/out/PoolSuiteInstaller.sol/PoolSuiteInstaller.json",
+  "operationalPlan": "./operational-plan.json",
+  "dnContext": "./dn-context.json",
+  "workers": 2,
+  "windows": [
+    {
+      "from": "2025-07-01T00:00:00Z",
+      "to": "2025-10-01T00:00:00Z"
+    },
+    {
+      "from": "2025-10-01T00:00:00Z",
+      "to": "2026-01-01T00:00:00Z"
+    },
+    {
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2026-04-01T00:00:00Z"
+    },
+    {
+      "from": "2026-04-01T00:00:00Z",
+      "to": "2026-07-01T00:00:00Z"
+    }
+  ]
+}

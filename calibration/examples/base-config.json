@@ -1,0 +1,72 @@
+{
+  "instanceId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "modelId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "token0": "0x0000000000000000000000000000000000000000",
+  "token1": "0x0000000000000000000000000000000000000000",
+  "dexPool": "0x0000000000000000000000000000000000000000",
+  "feed0": "0x0000000000000000000000000000000000000000",
+  "feed1": "0x0000000000000000000000000000000000000000",
+  "maxAge0": 172800,
+  "maxAge1": 172800,
+  "fee": 500,
+  "decimals0": 18,
+  "decimals1": 6,
+  "depositCooldown": 14400,
+  "depositMaxCacheAge": 900,
+  "refundDelay": 86400,
+  "dailyBotLimit": 200,
+  "minDepositUsdE8": "1000000000",
+  "maxDepositUsdE8": "10000000000",
+  "initMultiSwapTvl": 10000,
+  "commissionBps": 1000,
+  "botOperator": "0x0000000000000000000000000000000000000000",
+  "strategyConfig": "0x",
+  "stableVotingBounds": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "aavePool": "0x0000000000000000000000000000000000000000",
+  "aTokenCollateral": "0x0000000000000000000000000000000000000000",
+  "variableDebtVolatile": "0x0000000000000000000000000000000000000000",
+  "hedgeParameters": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "hedgeCriticalBps": 0,
+  "hedgeAdjustCooldown": 0,
+  "token0Route": "0x",
+  "token1Route": "0x",
+  "conversionMaxInput": [
+    "0",
+    "0"
+  ],
+  "conversionMinUsdc": [
+    "0",
+    "0"
+  ],
+  "conversionCooldown": [
+    0,
+    0
+  ],
+  "conversionSlippageBps": [
+    0,
+    0
+  ],
+  "feed0Proof": [],
+  "feed1Proof": [],
+  "stablePairProof": [],
+  "calibrationDigest": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "operationalEvidenceDigest": "0x0000000000000000000000000000000000000000000000000000000000000000"
+}

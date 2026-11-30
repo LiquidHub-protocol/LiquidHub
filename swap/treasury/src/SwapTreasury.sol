@@ -32,9 +32,9 @@ interface IFeeConversionFactory { function getPool(address, address, uint24) ext
 contract SwapTreasury is Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
-    error BridgeBountyCooldownZero();
-    error BridgeBountyMinRatioZero();
-    error BridgeTransferMismatch();
+    error ConversionBountyCooldownZero();
+    error ConversionBountyMinRatioZero();
+
 
     /// @dev Canonical native-token placeholder used by the Velora API.
     address public constant NATIVE_TOKEN = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
@@ -42,13 +42,13 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
     IERC20 public immutable usdc;
     uint8 public immutable usdcDecimals;
     address public immutable veloraRouter;
-    IRevenueStargate public immutable stargatePool;
+
 
     AutonomousRevenueLib.State private _revenue;
     uint16 public constant BOUNTY_RESERVE_BPS = 500;
     bool public configurationSealed;
     mapping(address => bool) public assetSealed;
-    address public revenueDestination;
+
     address public company;
     uint64 public nextDistributionPauseAt;
     event ConfigurationSealed();
@@ -71,40 +71,48 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
     mapping(address => uint32) public swapFeedMaxAges;
     mapping(address => uint16) public swapSlippageBps;
 
-    bool public bridgeEnabled;
-    uint32 public bridgeDestinationEid;
-    address public bridgeDestinationAddress;
-    uint16 public bridgeMinReceivedBps;
 
-    bool public bridgeBountyEnabled;
-    uint256 public bridgeBountyAmount;
-    uint64 public bridgeBountyCooldown;
-    uint64 public lastBridgeBountyAt;
-    uint16 public bridgeBountyMinRatio;
+
+
+
+
+    bool public conversionBountyEnabled;
+    uint256 public conversionBountyAmount;
+    uint256 public conversionBountyDailyCap;
+    uint64 private conversionRewardDay;
+    uint256 private conversionRewardSpent;
+    uint64[4] private conversionRewardTimes;
+    uint256[4] private conversionRewardAmounts;
+    uint8 private conversionRewardIndex;
+    event ConversionBountySkipped(address indexed keeper, string reason);
+    uint64 public conversionBountyCooldown;
+    uint64 public lastConversionBountyAt;
+    uint16 public conversionBountyMinRatio;
 
     event AdminWithdrawal(uint256 amount, address indexed to);
     event DistributionsPauseUpdated(bool paused, address indexed caller);
     event RescueSafeUpdated(address indexed oldSafe, address indexed newSafe);
-    event FeesDistributed(uint256 amount);
+
     event SwapFeedConfigured(address indexed token, address feed, uint16 swapSlippageBps, uint32 maxAge);
     event SwappedToUSDC(address indexed tokenIn, uint256 amountIn, uint256 usdcOut);
-    event BridgeConfigured(bool enabled, uint32 dstEid, address destination);
-    event BridgeMinReceivedConfigured(uint16 minReceivedBps);
-    event BridgeBountyConfigured(bool enabled, uint256 amount);
-    event BridgeBountyCooldownConfigured(uint64 cooldown, uint16 minRatio);
-    event BridgeBountyPaid(address indexed keeper, uint256 amount);
-    event RevenueBridged(uint256 amountSent, uint256 amountReceived, uint32 dstEid, bytes32 guid);
+
+
+    event ConversionBountyConfigured(bool enabled, uint256 amount);
+    event ConversionBountyCooldownConfigured(uint64 cooldown, uint16 minRatio);
+    event ConversionBountyPaid(address indexed keeper, uint256 amount);
+
     event TokenRescued(address indexed token, address indexed to, uint256 amount);
     event ETHRescued(address indexed to, uint256 amount);
 
-    constructor(address _usdc, address _veloraRouter, uint256 _initialBountyDailyCap, address _stargatePool) {
-        require(_usdc != address(0) && _veloraRouter.code.length > 0 && _stargatePool != address(0), AutonomousCheck(0x4c9bb549));
+    constructor(address _usdc, address _veloraRouter, uint256 _initialBountyDailyCap) {
+        require(_usdc != address(0) && _veloraRouter.code.length > 0, AutonomousCheck(0x4c9bb549));
         usdc = IERC20(_usdc);
         usdcDecimals = IERC20Metadata(_usdc).decimals();
         require(usdcDecimals <= 18, AutonomousCheck(0x8a0ba966));
-        require(_validBountyCap(_initialBountyDailyCap), AutonomousCheck(0xdc524c4e));
+        require(_initialBountyDailyCap >= (10 ** usdcDecimals) / 2 && _initialBountyDailyCap <= 8 * (10 ** usdcDecimals), AutonomousCheck(0xdc524c4e));
         veloraRouter = _veloraRouter;
-        stargatePool = IRevenueStargate(_stargatePool);
+
+        conversionBountyDailyCap = _initialBountyDailyCap;
         rescueSafe = msg.sender;
         company = msg.sender;
     }
@@ -178,8 +186,9 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
         require(amountIn > 0, AutonomousCheck(0xb9913616)); _syncUsdc();
         AutonomousRevenueLib.consumeConversion(_revenue, address(this), token, amountIn, conversionMaxInput[token], conversionCooldown[token]);
         amountOut = _convertFixedRoute(token, amountIn, minOut);
-        // Fixed routes send all outputs here. Sync credits exactly the actual received USDC delta.
+        // Fixed routes send all outputs here. Credit only actual received USDC.
         _syncUsdc();
+        _payConversionBounty(msg.sender, amountOut);
     }
 
     function convertFeeChunk(address token, uint256 amountIn) external nonReentrant returns (uint256 amountOut) {
@@ -189,6 +198,7 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
         require(minOut >= conversionMinUsdc[token], AutonomousCheck(0xd34f8e6b));
         _syncUsdc(); AutonomousRevenueLib.consumeConversion(_revenue, address(this), token, amountIn, conversionMaxInput[token], conversionCooldown[token]);
         amountOut = _convertFixedRoute(token, amountIn, minOut); _syncUsdc();
+        _payConversionBounty(msg.sender, amountOut);
     }
     /// @notice Public execution uses a fixed V3 route, never arbitrary Augustus calldata.
     function setPublicConversionRoute(address token, address router, uint24 fee) external onlyInstaller {
@@ -230,7 +240,7 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
         emit SwappedToUSDC(tokenIn, amountIn, amountOut);
     }
 
-    function bridgeableUsdc() public view returns (uint256) {
+    function distributableUsdc() public view returns (uint256) {
         uint256 balance = usdc.balanceOf(address(this));
         uint256 reserve = _bountyReserveUsdc();
         return balance > reserve ? balance - reserve : 0;
@@ -242,19 +252,9 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
     ///      Exact input spending and the oracle-bounded USDC balance delta are enforced on-chain.
 
 
-    function bridgeRevenue(uint256 amount) external payable nonReentrant {
-        require(!distributionsPaused() && bridgeEnabled, AutonomousCheck(0x7b886e9d));
-        _syncUsdc(); _requireDistributableUsdc(amount);
-        AutonomousRevenueLib.debit(_revenue, address(usdc), amount);
-        (uint256 received, bytes32 guid, uint256 nativeFee) = AutonomousRevenueLib.send(
-            address(stargatePool), address(usdc), bridgeDestinationEid, bridgeDestinationAddress, amount, bridgeMinReceivedBps);
-        emit RevenueBridged(amount, received, bridgeDestinationEid, guid);
-        _payBridgeBounty(msg.sender, amount); _refundNativeSurplus(nativeFee);
-    }
 
-    function estimateBridgeFee(uint256 amount) external view returns (uint256 nativeFee, uint256 amountReceived) {
-        return AutonomousRevenueLib.quote(address(stargatePool), bridgeDestinationEid, bridgeDestinationAddress, amount);
-    }
+
+
 
     function adminWithdraw(uint256 amount, address to) external nonReentrant {
         require(msg.sender == company, AutonomousCheck(0x2027c175));
@@ -304,15 +304,9 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
 
     function rescueETH(address payable, uint256) external pure { revert AutonomousCheck(0x04d6d5a4); }
 
-    function setRevenueDestination(address destination) external onlyOwner {
-        require(!configurationSealed && destination != address(0), AutonomousCheck(0x9a247fa1)); revenueDestination = destination;
-    }
 
-    function forwardRevenue(uint256 amount) external nonReentrant {
-        require(!distributionsPaused() && revenueDestination != address(0), AutonomousCheck(0x94eb4862));
-        _syncUsdc(); _requireDistributableUsdc(amount); AutonomousRevenueLib.debit(_revenue, address(usdc), amount);
-        usdc.safeTransfer(revenueDestination, amount); emit FeesDistributed(amount);
-    }
+
+
 
     function setSwapFeed(address token, address feed, uint16 slippageBps, uint32 maxAge) external onlyInstaller {
         require(!assetSealed[token] || (feed != address(0) && address(swapFeeds[token]) == feed), AutonomousCheck(0x61ac430d));
@@ -334,47 +328,31 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
         emit SwapFeedConfigured(token, feed, slippageBps, maxAge);
     }
 
-    function setBridgeConfig(bool _enabled, uint32 _dstEid, address _destination) external onlyOwner {
+
+
+
+
+    function setConversionBounty(bool _enabled, uint256 _amount) external onlyOwner {
         require(!configurationSealed, AutonomousCheck(0x9a247fa1));
         if (_enabled) {
-            require(_dstEid != 0, AutonomousCheck(0xe741cf47));
-            require(_destination != address(0), AutonomousCheck(0x14f03ffa));
-            require(bridgeMinReceivedBps >= 9500, AutonomousCheck(0x6767d579));
+            require(_amount >= (10 ** usdcDecimals) / 10 && _amount <= 2 * (10 ** usdcDecimals) && _amount <= conversionBountyDailyCap, AutonomousCheck(0x5b636e99));
+            if (conversionBountyCooldown == 0) revert ConversionBountyCooldownZero();
+            if (conversionBountyMinRatio == 0) revert ConversionBountyMinRatioZero();
         }
-        bridgeEnabled = _enabled;
-        bridgeDestinationEid = _dstEid;
-        bridgeDestinationAddress = _destination;
-        emit BridgeConfigured(_enabled, _dstEid, _destination);
+        conversionBountyEnabled = _enabled;
+        conversionBountyAmount = _amount;
+        emit ConversionBountyConfigured(_enabled, _amount);
     }
 
-    function setBridgeMinReceivedBps(uint16 _minReceivedBps) external onlyOwner {
-        require(_minReceivedBps == 0 || (_minReceivedBps >= 9500 && _minReceivedBps <= 10000), AutonomousCheck(0xa29f8fbd));
-        if (bridgeEnabled) require(_minReceivedBps >= 9500, AutonomousCheck(0x5d2c86a7));
-        bridgeMinReceivedBps = _minReceivedBps;
-        emit BridgeMinReceivedConfigured(_minReceivedBps);
-    }
-
-    function setBridgeBounty(bool _enabled, uint256 _amount) external onlyOwner {
+    function setConversionBountyCooldown(uint64 _cooldown, uint16 _minRatio) external onlyOwner {
         require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        if (_enabled) {
-            require(_amount > 0 && _validBountyCap(_amount), AutonomousCheck(0x5b636e99));
-            if (bridgeBountyCooldown == 0) revert BridgeBountyCooldownZero();
-            if (bridgeBountyMinRatio == 0) revert BridgeBountyMinRatioZero();
-        }
-        bridgeBountyEnabled = _enabled;
-        bridgeBountyAmount = _amount;
-        emit BridgeBountyConfigured(_enabled, _amount);
-    }
-
-    function setBridgeBountyCooldown(uint64 _cooldown, uint16 _minRatio) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        require(_cooldown == 0 || (_cooldown >= 1 hours && _cooldown <= 30 days), AutonomousCheck(0x434192e9));
-        require(_minRatio == 0 || (_minRatio >= 10 && _minRatio <= 10000), AutonomousCheck(0x5e8a51e0));
-        if (bridgeBountyEnabled && bridgeBountyAmount > 0 && _cooldown == 0) revert BridgeBountyCooldownZero();
-        if (bridgeBountyEnabled && bridgeBountyAmount > 0 && _minRatio == 0) revert BridgeBountyMinRatioZero();
-        bridgeBountyCooldown = _cooldown;
-        bridgeBountyMinRatio = _minRatio;
-        emit BridgeBountyCooldownConfigured(_cooldown, _minRatio);
+        require(_cooldown == 0 || (_cooldown >= 6 hours && _cooldown <= 30 days), AutonomousCheck(0x434192e9));
+        require(_minRatio >= 100 && _minRatio <= 10000, AutonomousCheck(0x5e8a51e0));
+        if (conversionBountyEnabled && conversionBountyAmount > 0 && _cooldown == 0) revert ConversionBountyCooldownZero();
+        if (conversionBountyEnabled && conversionBountyAmount > 0 && _minRatio == 0) revert ConversionBountyMinRatioZero();
+        conversionBountyCooldown = _cooldown;
+        conversionBountyMinRatio = _minRatio;
+        emit ConversionBountyCooldownConfigured(_cooldown, _minRatio);
     }
 
 
@@ -421,7 +399,7 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
 
 
     function _requireDistributableUsdc(uint256 amount) internal view {
-        require(amount > 0 && amount <= bridgeableUsdc(), AutonomousCheck(0xbac20538));
+        require(amount > 0 && amount <= distributableUsdc(), AutonomousCheck(0xbac20538));
     }
 
     function _bountyReserveUsdc() internal view returns (uint256) {
@@ -430,23 +408,44 @@ contract SwapTreasury is Ownable2Step, ReentrancyGuard {
 
 
 
-    function _payBridgeBounty(address keeper, uint256 bridgedAmount) internal {
-        if (!bridgeBountyEnabled || bridgeBountyAmount == 0) return;
-        if (block.timestamp < uint256(lastBridgeBountyAt) + uint256(bridgeBountyCooldown)) return;
-        uint256 ratio = uint256(bridgeBountyMinRatio);
-        if (bridgeBountyCooldown == 0 || ratio == 0) return;
-        if (bridgedAmount < bridgeBountyAmount * ratio) return;
-        if (_revenue.reserve[address(this)] < bridgeBountyAmount) return;
-        lastBridgeBountyAt = uint64(block.timestamp);
-        AutonomousRevenueLib.spend(_revenue, address(this), bridgeBountyAmount);
-        AutonomousRevenueLib.debit(_revenue, address(usdc), bridgeBountyAmount);
-        usdc.safeTransfer(keeper, bridgeBountyAmount);
-        emit BridgeBountyPaid(keeper, bridgeBountyAmount);
+    function _payConversionBounty(address keeper, uint256 convertedAmount) internal {
+        try this.performConversionBountyTransfer(keeper, convertedAmount) returns (uint256) {} catch {
+            emit ConversionBountySkipped(keeper, "payment");
+        }
     }
 
-    function _refundNativeSurplus(uint256 usedNativeFee) internal {
-        if (msg.value <= usedNativeFee) return;
-        (bool ok,) = msg.sender.call{value: msg.value - usedNativeFee}("");
-        require(ok, AutonomousCheck(0xcef6850b));
+    function performConversionBountyTransfer(address keeper, uint256 convertedAmount) external returns(uint256 amount) {
+        require(msg.sender == address(this));
+        amount = conversionBountyAmount;
+        if (!configurationSealed || !conversionBountyEnabled || amount == 0
+            || conversionBountyCooldown < 6 hours || conversionBountyMinRatio < 100
+            || block.timestamp < uint256(lastConversionBountyAt) + conversionBountyCooldown
+            || convertedAmount < amount * conversionBountyMinRatio
+            || _revenue.reserve[address(this)] < amount) return 0;
+        uint64 day = uint64(block.timestamp / 1 days);
+        uint256 spent = day == conversionRewardDay ? conversionRewardSpent : 0;
+        if (spent + amount > conversionBountyDailyCap) return 0;
+        uint256 rolling;
+        for (uint256 i; i < 4; ++i) if (conversionRewardTimes[i] != 0 && block.timestamp < uint256(conversionRewardTimes[i]) + 1 days) rolling += conversionRewardAmounts[i];
+        if (rolling + amount > conversionBountyDailyCap) return 0;
+        conversionRewardDay = day; conversionRewardSpent = spent + amount;
+        conversionRewardTimes[conversionRewardIndex] = uint64(block.timestamp);
+        conversionRewardAmounts[conversionRewardIndex] = amount;
+        conversionRewardIndex = (conversionRewardIndex + 1) % 4;
+        lastConversionBountyAt = uint64(block.timestamp);
+        AutonomousRevenueLib.spend(_revenue, address(this), amount);
+        AutonomousRevenueLib.debit(_revenue, address(usdc), amount);
+        usdc.safeTransfer(keeper, amount);
+        emit ConversionBountyPaid(keeper, amount);
     }
+
+    function setConversionBountyLimits(uint256 amount, uint256 cap) external {
+        require(msg.sender == rescueSafe);
+        uint256 u = 10 ** uint256(usdcDecimals);
+        require(amount >= u / 10 && amount <= 2 * u && cap >= u / 2 && cap <= 8 * u && amount <= cap);
+        conversionBountyAmount = amount; conversionBountyDailyCap = cap;
+        // Existing spend and rolling windows survive every Safe change.
+    }
+
+
 }

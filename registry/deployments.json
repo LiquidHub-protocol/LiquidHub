@@ -6,7 +6,7 @@
       "chainId": 42161,
       "registryAddress": null,
       "explorerUrl": "https://arbiscan.io",
-      "registryVersion": 1,
+      "registryVersion": 2,
       "status": "pending"
     },
     {

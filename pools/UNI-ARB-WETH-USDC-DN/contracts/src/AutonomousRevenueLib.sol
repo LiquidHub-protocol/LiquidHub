@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
+import "v3-periphery/contracts/interfaces/ISwapRouter.sol";
+import {RangeOperations} from "./RangeOperations.sol";
+import {TreasurySettlementLib, ISettlementRoutes} from "./TreasurySettlementLib.sol";
+import {TreasuryConversionFallback} from "./TreasuryConversionFallback.sol";
+import "./interfaces/ILiquidityRoutes.sol";
 
 import "chainlink-brownie-contracts/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
-import "openzeppelin-contracts/contracts/utils/math/Math.sol";
+import {IERC20Metadata} from "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import "./AutonomousErrors.sol";
+import {TreasuryPolicyLib, ISourceInstallation} from "./TreasuryPolicyLib.sol";
 import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 
 /// @notice Fixed revenue and settlement rules. Linked delegatecalls retain the calling contract and never custody funds elsewhere.
 /// @dev Each source owns its bounty budget; installing a new source grants no budget from existing pools.
@@ -14,60 +19,16 @@ interface IRevenueRecorder {
     function recordRevenue(address token, uint256 amount) external;
 }
 
-struct RevenueSendParam {
-    uint32 dstEid;
-    bytes32 to;
-    uint256 amountLD;
-    uint256 minAmountLD;
-    bytes extraOptions;
-    bytes composeMsg;
-    bytes oftCmd;
-}
-
-struct RevenueMessagingFee {
-    uint256 nativeFee;
-    uint256 lzTokenFee;
-}
-
-struct RevenueMessagingReceipt {
-    bytes32 guid;
-    uint64 nonce;
-    RevenueMessagingFee fee;
-}
-
-struct RevenueOFTReceipt {
-    uint256 amountSentLD;
-    uint256 amountReceivedLD;
-}
-
-struct RevenueOFTLimit {
-    uint256 minAmountLD;
-    uint256 maxAmountLD;
-}
-
-struct RevenueOFTFeeDetail {
-    int256 feeAmountLD;
-    string description;
-}
-
-struct RevenueTicket {
-    uint72 ticketId;
-    bytes passengerBytes;
-}
-
-interface IRevenueStargate {
-    function quoteSend(RevenueSendParam calldata, bool) external view returns (RevenueMessagingFee memory);
-    function quoteOFT(RevenueSendParam calldata)
-        external
-        view
-        returns (RevenueOFTLimit memory, RevenueOFTFeeDetail[] memory, RevenueOFTReceipt memory);
-    function sendToken(RevenueSendParam calldata, RevenueMessagingFee calldata, address)
-        external
-        payable
-        returns (RevenueMessagingReceipt memory, RevenueOFTReceipt memory, RevenueTicket memory);
-}
-
 interface IFeeSwapRouter {
+    struct ExactInputParams {
+        bytes path;
+        address recipient;
+        uint256 deadline;
+        uint256 amountIn;
+        uint256 amountOutMinimum;
+    }
+    function exactInput(ExactInputParams calldata params) external payable returns (uint256);
+
     struct ExactInputSingleParams {
         address tokenIn;
         address tokenOut;
@@ -90,11 +51,14 @@ interface IRevenueConversionPolicy {
     function conversionMaxInput(address) external view returns (uint256);
     function conversionCooldown(address) external view returns (uint64);
     function conversionMinUsdc(address) external view returns (uint256);
+    function conversionFallback() external view returns (TreasuryConversionFallback);
+    function effectiveConversionFeed(address token) external view returns (address);
     function swapFeeds(address) external view returns (address);
     function swapFeedMaxAges(address) external view returns (uint32);
     function swapFeedSlippageBps(address) external view returns (uint16);
     function swapPoolFees(address) external view returns (uint24);
     function conversionRouters(address) external view returns (address);
+    function conversionPath(address) external view returns (bytes memory);
     function swapRouter() external view returns (address);
 }
 
@@ -108,7 +72,87 @@ interface IDirectSettlementPool {
     function withdraw(address, uint256, address) external returns (uint256);
 }
 
+
+
+interface IHedgeRouteContext { function rangeManager() external view returns(address); }
+
 library AutonomousRevenueLib {
+    /// @dev Optional metadata must never disable debt settlement or emergency HF repair. A typed
+    /// call's ABI-decoding failure can escape try/catch; inspect bounded raw responses instead.
+    function liquidityHedgeFees() public view returns(uint24 preferred,uint24 alternate) {
+        (bool ok,bytes memory context)=address(this).staticcall{gas:10000}(abi.encodeWithSignature("rangeManager()"));
+        if(!ok||context.length!=32)return (0,0);
+        address rm;assembly("memory-safe"){rm:=mload(add(context,32))}
+        (ok,context)=rm.staticcall{gas:50000}(abi.encodeWithSelector(ILiquidityRange.liquidityRoutes.selector));
+        if(!ok||context.length<224)return (0,0);
+        uint256 lp;uint256 hedge;
+        assembly("memory-safe"){lp:=mload(add(context,160))}
+        if(context.length>=320)assembly("memory-safe"){hedge:=mload(add(context,320))}
+        if(lp==100||lp==500||lp==3000||lp==10000)alternate=uint24(lp);
+        if(hedge==100||hedge==500||hedge==3000||hedge==10000)preferred=uint24(hedge);
+        else preferred=alternate;
+    }
+    function hedgeAlternativeFee() public view returns(uint24 preferred) { (preferred,)=liquidityHedgeFees(); }
+    /// @dev implementation is address(RangeOperations) from fixed linked caller code.
+    /// Failed/partial optional fills roll back; the final canonical venue keeps its price limit and full gas.
+    function hedgeInventoryInput(address implementation,address router,address input,address output,uint24 fee,uint256 amount,uint256 minimum,uint160 limit)
+        external returns(uint256)
+    {
+        (uint24 preferred,uint24 alternate)=liquidityHedgeFees();uint24[3] memory venues=[preferred,alternate,fee];
+        for(uint256 i;i<3;++i){uint24 candidate=venues[i];
+            if(i<2&&(candidate==0||candidate==fee||(i==1&&candidate==preferred)))continue;
+            (bool ok,bytes memory ret)=implementation.delegatecall{gas:i==2?gasleft():gasleft()/2}(abi.encodeWithSelector(
+                bytes4(keccak256("hedgeInventorySwap(address,address,address,uint24,uint256,uint256,uint160)")),router,input,output,candidate,amount,minimum,i==2?limit:0));
+            if(ok)return abi.decode(ret,(uint256));
+            if(i==2)assembly("memory-safe"){revert(add(ret,32),mload(ret))}
+        }
+        revert HedgeCheck(46);
+    }
+    function aaveExactOutput(
+        address router,
+        address tokenIn,
+        address tokenOut,
+        uint24 fee,
+        uint256 amountOut,
+        uint256 amountInMaximum,
+        uint160 sqrtPriceLimitX96
+    ) external returns (uint256 received) {
+        uint256 beforeBalance = IERC20(tokenOut).balanceOf(address(this));
+        // Alternate fixed V3 tier from the installed RangeManager. A failed read must never disable HF repair.
+        (uint24 preferred,uint24 alternate)=liquidityHedgeFees();
+        uint24[2] memory candidates=[preferred,alternate];
+        for(uint256 i;i<2;++i) {
+            uint24 candidate=candidates[i];
+            if(candidate==0||candidate==fee||(i==1&&candidate==preferred))continue;
+            // No fixed gas ceiling on an HF venue: reserve half for the next/canonical route.
+            // The transaction estimator may provide more gas; no gas-price cap is introduced.
+            uint256 routeGas=gasleft()/2;
+            try ISwapRouter(router).exactOutputSingle{gas:routeGas}(ISwapRouter.ExactOutputSingleParams({
+                tokenIn:tokenIn,tokenOut:tokenOut,fee:candidate,recipient:address(this),deadline:block.timestamp,
+                amountOut:amountOut,amountInMaximum:amountInMaximum,sqrtPriceLimitX96:0
+            })) returns (uint256) {
+                return IERC20(tokenOut).balanceOf(address(this))-beforeBalance;
+            } catch {}
+        }
+        ISwapRouter(router)
+            .exactOutputSingle(
+                ISwapRouter.ExactOutputSingleParams({
+                    tokenIn: tokenIn,
+                    tokenOut: tokenOut,
+                    fee: fee,
+                    recipient: address(this),
+                    deadline: block.timestamp,
+                    amountOut: amountOut,
+                    amountInMaximum: amountInMaximum,
+                    sqrtPriceLimitX96: sqrtPriceLimitX96
+                })
+            );
+        received = IERC20(tokenOut).balanceOf(address(this)) - beforeBalance;
+    }
+
+
+
+
     event TokenRescued(address indexed token, address indexed to, uint256 amount);
     event SwappedToUSDC(address indexed tokenIn, uint24 fee, uint256 amountIn, uint256 usdcOut);
     uint256 private constant BPS = 10000;
@@ -118,8 +162,6 @@ library AutonomousRevenueLib {
     error HedgeCheck(uint8 code);
     event HedgeInventoryNormalized(uint256 amount0, uint256 amount1, bool complete);
     event RepayDebt(uint256 wethRepaid);
-    uint256 private constant MIN_SQRT_RATIO = 4295128739;
-    uint256 private constant MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342;
 
     function sendCommission(address treasury, address token, uint256 amount) external {
         if (amount == 0) return;
@@ -137,7 +179,30 @@ library AutonomousRevenueLib {
         uint256 spent;
     }
 
+    struct LegacyBounties {
+        bool keeperBountyEnabled;
+        uint256 keeperBountyAmount;
+        uint256 keeperBountyDailyCap;
+        bool strategyCheckpointBountyEnabled;
+        uint256 strategyCheckpointBountyAmount;
+        uint256 strategyCheckpointBountyDailyCap;
+        bool hedgeBountyEnabled;
+        uint256 hedgeBountyAmount;
+        uint256 hedgeBountyDailyCap;
+        bool depositBountyEnabled;
+        uint256 depositBountyAmount;
+        uint64 depositBountyCooldown;
+        uint64 depositBountyKeeperCooldown;
+        uint256 depositBountyDailyCap;
+        bool conversionBountyEnabled;
+        uint256 conversionBountyAmount;
+        uint64 conversionBountyCooldown;
+        uint64 lastConversionBountyAt;
+        uint16 conversionBountyMinRatio;
+    }
+
     struct State {
+        LegacyBounties legacy;
         mapping(address => mapping(address => ConversionWindow)) conversions;
         mapping(address => address) sourceOf;
         mapping(address => bool) sourceInstalled;
@@ -152,8 +217,9 @@ library AutonomousRevenueLib {
         mapping(address => uint256) reserve;
         mapping(address => uint256) revenue;
         mapping(address => uint256) remainder;
-        mapping(address => uint256) bridgeRemainder;
+        mapping(address => uint256) conversionRemainder;
         uint256 totalReserve;
+        TreasuryPolicyLib.Policy policy;
     }
     event SourceInstalled(address indexed source, address indexed actor);
     event RevenueRecorded(address indexed source, address indexed token, uint256 amount);
@@ -161,66 +227,10 @@ library AutonomousRevenueLib {
     event BountyReserveSpent(address indexed source, uint256 amount);
     event BountyFunded(address indexed source, uint256 amount);
 
-    function install(State storage s, address source, address[] calldata actors) external {
-        require(
-            source != address(0) && source != address(this) && !s.sourceInstalled[source] && actors.length > 0,
-            AutonomousCheck(0x16001604)
-        );
-        s.sourceInstalled[source] = true;
-        for (uint256 i; i < actors.length; ++i) {
-            address actor = actors[i];
-            require(actor.code.length > 0 && s.sourceOf[actor] == address(0), AutonomousCheck(0x280035fb));
-            s.sourceOf[actor] = source;
-            emit SourceInstalled(source, actor);
-        }
-    }
-
-    function authorize(State storage s, address actor, bool allowed, uint8 role) external {
-        require(!s.sourceSealed[s.sourceOf[actor]], AutonomousCheck(0x9a247fa1));
-        require(allowed && s.sourceOf[actor] != address(0), AutonomousCheck(0x7ea92fcb));
-        require(actor.code.length > 0, AutonomousCheck(0x2c7a47d0));
-        s.roles[actor] |= role;
-    }
     event SourceSealed(address indexed source);
 
-    function sealSource(State storage s, address source) external {
-        require(s.sourceInstalled[source] && !s.sourceSealed[source], AutonomousCheck(0x16001604));
-        s.sourceSealed[source] = true;
-        emit SourceSealed(source);
-    }
-
-    function record(State storage s, address usdc, address token, uint256 amount) external {
-        address source = s.sourceOf[msg.sender];
-        require(source != address(0) && amount > 0, AutonomousCheck(0xdd62405b));
-        _sync(s, usdc, token);
-        uint256 beforeBalance = IERC20(token).balanceOf(address(this));
-        IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
-        require(IERC20(token).balanceOf(address(this)) - beforeBalance == amount, AutonomousCheck(0xcfa42862));
-        s.accounted[token] += amount;
-        if (token == usdc) _credit(s, source, amount);
-        else s.pending[source][token] += amount;
-        emit RevenueRecorded(source, token, amount);
-    }
-
-    /// @dev Direct donations and Stargate receipts are attributed to the Treasury's own bridge budget.
-    function sync(State storage s, address usdc, address token) external returns (uint256 amount) {
-        return _sync(s, usdc, token);
-    }
-
-    function _sync(State storage s, address usdc, address token) private returns (uint256 amount) {
-        uint256 balance = IERC20(token).balanceOf(address(this));
-        require(balance >= s.accounted[token], AutonomousCheck(0x05435e06));
-        amount = balance - s.accounted[token];
-        s.accounted[token] = balance;
-        if (amount != 0) {
-            if (token == usdc) _credit(s, address(this), amount);
-            else s.pending[address(this)][token] += amount;
-            emit RevenueRecorded(address(this), token, amount);
-        }
-    }
-
-    function conversionRemaining(State storage s, address source, address token, uint256 cap, uint64 cooldown)
-        public
+    function _conversionRemaining(State storage s, address source, address token, uint256 cap, uint64 cooldown)
+        private
         view
         returns (uint256 remaining, uint64 nextAt)
     {
@@ -229,14 +239,14 @@ library AutonomousRevenueLib {
         remaining = block.timestamp >= nextAt ? cap : cap > w.spent ? cap - w.spent : 0;
     }
 
-    function consumeConversion(
+    function _consumeConversion(
         State storage s,
         address source,
         address token,
         uint256 amount,
         uint256 cap,
         uint64 cooldown
-    ) external {
+    ) private {
         ConversionWindow storage w = s.conversions[source][token];
         if (block.timestamp >= w.started + cooldown) {
             w.started = uint64(block.timestamp);
@@ -244,56 +254,6 @@ library AutonomousRevenueLib {
         }
         require(amount > 0 && amount <= cap - w.spent, AutonomousCheck(0xc62ba7de));
         w.spent += amount;
-    }
-
-    function converted(
-        State storage s,
-        address usdc,
-        address source,
-        address token,
-        uint256 amountIn,
-        uint256 amountOut
-    ) external {
-        require(amountIn <= s.pending[source][token], AutonomousCheck(0x3f381c16));
-        s.pending[source][token] -= amountIn;
-        s.accounted[token] -= amountIn;
-        s.accounted[usdc] += amountOut;
-        _credit(s, source, amountOut);
-    }
-
-    function fund(State storage s, address usdc, address source, uint256 amount) external {
-        require((source == address(this) || s.sourceInstalled[source]) && amount > 0, AutonomousCheck(0xcb003268));
-        _sync(s, usdc, usdc);
-        uint256 beforeBalance = IERC20(usdc).balanceOf(address(this));
-        IERC20(usdc).safeTransferFrom(msg.sender, address(this), amount);
-        require(IERC20(usdc).balanceOf(address(this)) - beforeBalance == amount, AutonomousCheck(0xbd973d7e));
-        s.accounted[usdc] += amount;
-        s.reserve[source] += amount;
-        s.totalReserve += amount;
-        emit BountyFunded(source, amount);
-    }
-
-    function withdraw(State storage s, address usdc, address to, uint256 amount) external {
-        require(to != address(0) && amount > 0, AutonomousCheck(0x92d7cfce));
-        _sync(s, usdc, usdc);
-        require(
-            s.accounted[usdc] >= s.totalReserve && amount <= s.accounted[usdc] - s.totalReserve,
-            AutonomousCheck(0xbac20538)
-        );
-        s.accounted[usdc] -= amount;
-        IERC20(usdc).safeTransfer(to, amount);
-    }
-
-    function spend(State storage s, address actor, uint256 amount) external {
-        _spend(s, actor, amount);
-    }
-
-    function _spend(State storage s, address actor, uint256 amount) private {
-        address source = actor == address(this) ? address(this) : s.sourceOf[actor];
-        require(source != address(0) && amount > 0 && s.reserve[source] >= amount, AutonomousCheck(0x933c73ff));
-        s.reserve[source] -= amount;
-        s.totalReserve -= amount;
-        emit BountyReserveSpent(source, amount);
     }
 
     struct DepositPolicy {
@@ -306,16 +266,29 @@ library AutonomousRevenueLib {
     }
     event DepositBountyPaid(address indexed keeper, uint256 amount);
 
-    function payDeposit(
-        State storage s,
-        address usdc,
-        address keeper,
-        address depositor,
-        uint256 valueUsd,
-        DepositPolicy calldata policy
-    ) external {
+    function payConfiguredDeposit(State storage s, address usdc, address keeper, address depositor, uint256 valueUsd)
+        external
+    {
+        DepositPolicy memory policy = DepositPolicy(
+            s.legacy.depositBountyEnabled,
+            s.legacy.depositBountyAmount,
+            s.legacy.depositBountyDailyCap,
+            s.legacy.depositBountyCooldown,
+            s.legacy.depositBountyKeeperCooldown,
+            IERC20Metadata(usdc).decimals()
+        );
         require(keeper != address(0) && depositor != address(0) && keeper != depositor, AutonomousCheck(0x77390cd7));
         require((s.roles[msg.sender] & 8) != 0, AutonomousCheck(0x52c79c7b));
+        if (s.policy.governance != address(0)) {
+            require(
+                s.sourceSealed[s.sourceOf[msg.sender]]
+                    && ISourceInstallation(s.sourceOf[msg.sender]).installationSealed(),
+                AutonomousCheck(0x52c79c7b)
+            );
+            policy.enabled = true;
+            (policy.amount, policy.cap) = TreasuryPolicyLib.sourceBounty(s, s.sourceOf[msg.sender], 2);
+            if (policy.cooldown == 0 || policy.keeperCooldown == 0) revert AutonomousCheck(0xc5640d54);
+        }
         require(policy.enabled, AutonomousCheck(0xb897c761));
         require(policy.amount > 0, AutonomousCheck(0x2567641d));
         require(valueUsd >= (policy.amount * 1e8 / (10 ** policy.decimals)) * 100, AutonomousCheck(0x40b07ae4));
@@ -339,89 +312,15 @@ library AutonomousRevenueLib {
         s.depositAt[msg.sender] = uint64(block.timestamp);
         s.depositKeeperAt[msg.sender][keeper] = uint64(block.timestamp);
         s.depositSpent[msg.sender] = spent;
-        _sync(s, usdc, usdc);
-        _spend(s, msg.sender, policy.amount);
+        TreasuryPolicyLib.sync(s, usdc, usdc);
+        TreasuryPolicyLib.spend(s, msg.sender, policy.amount);
         require(policy.amount <= s.accounted[usdc], AutonomousCheck(0x34be11f1));
         s.accounted[usdc] -= policy.amount;
         IERC20(usdc).safeTransfer(keeper, policy.amount);
         emit DepositBountyPaid(keeper, policy.amount);
     }
 
-    function debit(State storage s, address usdc, uint256 amount) external {
-        require(amount <= s.accounted[usdc], AutonomousCheck(0x34be11f1));
-        s.accounted[usdc] -= amount;
-    }
-
-    function protectedBalance(State storage s, address usdc) public view returns (uint256) {
-        uint256 balance = IERC20(usdc).balanceOf(address(this));
-        require(balance >= s.accounted[usdc], AutonomousCheck(0x05435e06));
-        return s.totalReserve + ((balance - s.accounted[usdc]) * RESERVE_BPS + s.remainder[address(this)]) / 10000;
-    }
-
-    function _credit(State storage s, address source, uint256 amount) private {
-        // Carry survives every inflow and every bounty payment; splitting receipts cannot evade the 5% allocation.
-        uint256 numerator = amount * RESERVE_BPS + s.remainder[source];
-        uint256 reserved = numerator / 10000;
-        s.remainder[source] = numerator % 10000;
-        if (source == address(this)) {
-            s.reserve[source] += reserved;
-        } else {
-            // One fifth of the protected budget pays canonical Treasury bridge work; four fifths remain source-isolated.
-            uint256 split = reserved + s.bridgeRemainder[source];
-            uint256 bridgePart = split / 5;
-            s.bridgeRemainder[source] = split % 5;
-            s.reserve[address(this)] += bridgePart;
-            s.reserve[source] += reserved - bridgePart;
-        }
-        s.totalReserve += reserved;
-        s.revenue[source] += amount;
-        emit BountyReserveCredited(source, amount, reserved);
-    }
-
     using SafeERC20 for IERC20;
-    error BridgeTransferMismatch();
-
-    function quote(address stargate, uint32 eid, address destination, uint256 amount)
-        external
-        view
-        returns (uint256 nativeFee, uint256 received)
-    {
-        RevenueSendParam memory param = _param(eid, destination, amount);
-        (,, RevenueOFTReceipt memory receipt) = IRevenueStargate(stargate).quoteOFT(param);
-        param.minAmountLD = receipt.amountReceivedLD;
-        nativeFee = IRevenueStargate(stargate).quoteSend(param, false).nativeFee;
-        received = receipt.amountReceivedLD;
-    }
-
-    function send(address stargate, address token, uint32 eid, address destination, uint256 amount, uint16 minBps)
-        external
-        returns (uint256 received, bytes32 guid, uint256 nativeFee)
-    {
-        require(destination != address(0) && eid != 0 && amount > 0 && minBps >= 9000, AutonomousCheck(0x3542e7f4));
-        RevenueSendParam memory param = _param(eid, destination, amount);
-        (,, RevenueOFTReceipt memory quoted) = IRevenueStargate(stargate).quoteOFT(param);
-        require(quoted.amountReceivedLD * 10000 >= amount * minBps, AutonomousCheck(0x88795128));
-        param.minAmountLD = quoted.amountReceivedLD;
-        RevenueMessagingFee memory fee = IRevenueStargate(stargate).quoteSend(param, false);
-        require(msg.value >= fee.nativeFee && fee.lzTokenFee == 0, AutonomousCheck(0x2f450712));
-        IERC20 usdc = IERC20(token);
-        uint256 beforeBalance = usdc.balanceOf(address(this));
-        usdc.safeApprove(stargate, 0);
-        usdc.safeApprove(stargate, amount);
-        (RevenueMessagingReceipt memory receipt, RevenueOFTReceipt memory oft,) =
-            IRevenueStargate(stargate).sendToken{value: fee.nativeFee}(param, fee, msg.sender);
-        usdc.safeApprove(stargate, 0);
-        uint256 afterBalance = usdc.balanceOf(address(this));
-        if (
-            afterBalance > beforeBalance || beforeBalance - afterBalance != amount || oft.amountSentLD != amount
-                || oft.amountReceivedLD < param.minAmountLD
-        ) revert BridgeTransferMismatch();
-        return (oft.amountReceivedLD, receipt.guid, fee.nativeFee);
-    }
-
-    function _param(uint32 eid, address destination, uint256 amount) private pure returns (RevenueSendParam memory) {
-        return RevenueSendParam(eid, bytes32(uint256(uint160(destination))), amount, 0, new bytes(0), new bytes(0), "");
-    }
 
     function bounds(
         address tokenIn,
@@ -455,24 +354,10 @@ library AutonomousRevenueLib {
         uint8 usdcDec = IERC20Metadata(address(usdc)).decimals();
         uint8 usdcFeedDec = usdcFeed.decimals();
         require(tokenDec <= 18 && feedDec <= 18 && usdcDec <= 18 && usdcFeedDec <= 18, AutonomousCheck(0xea6042f8));
-        uint256 normalizedUsdcPx = uint256(usdcPx);
-        if (usdcFeedDec < feedDec) normalizedUsdcPx *= 10 ** (feedDec - usdcFeedDec);
-        else if (usdcFeedDec > feedDec) normalizedUsdcPx /= 10 ** (usdcFeedDec - feedDec);
-        require(normalizedUsdcPx > 0, AutonomousCheck(0xd0847386));
-        uint256 usdValue = Math.mulDiv(amountIn, uint256(px), 10 ** tokenDec);
-        uint256 theo = Math.mulDiv(usdValue, 10 ** usdcDec, normalizedUsdcPx);
-        minUsdcOut = (theo * (10000 - slippageBps)) / 10000;
-
-        bool zeroForOne = tokenIn < address(usdc);
-        uint256 numerator = zeroForOne ? uint256(px) * (10 ** usdcDec) : normalizedUsdcPx * (10 ** tokenDec);
-        uint256 denominator = zeroForOne ? normalizedUsdcPx * (10 ** tokenDec) : uint256(px) * (10 ** usdcDec);
-        uint256 oracleSqrtPriceX96 = Math.sqrt(Math.mulDiv(numerator, uint256(1) << 192, denominator));
-        require(oracleSqrtPriceX96 > MIN_SQRT_RATIO && oracleSqrtPriceX96 < MAX_SQRT_RATIO, AutonomousCheck(0xc7ac5ffd));
-        uint256 factor = zeroForOne ? 20000 - slippageBps : 20000 + slippageBps;
-        uint256 limit = (oracleSqrtPriceX96 * factor) / 20000;
-        if (limit <= MIN_SQRT_RATIO) limit = MIN_SQRT_RATIO + 1;
-        if (limit >= MAX_SQRT_RATIO) limit = MAX_SQRT_RATIO - 1;
-        sqrtPriceLimitX96 = uint160(limit);
+        return TreasurySettlementLib.quoteConversionBounds(
+            amountIn, uint256(px), uint256(usdcPx), usdcFeedDec + usdcDec, feedDec + tokenDec,
+            slippageBps, tokenIn < usdc
+        );
     }
 
     function swap(
@@ -484,89 +369,118 @@ library AutonomousRevenueLib {
         uint256 minOut,
         uint160 priceLimit
     ) public returns (uint256 out) {
-        IERC20 token = IERC20(tokenIn);
-        uint256 beforeIn = token.balanceOf(address(this));
-        uint256 beforeOut = IERC20(usdc).balanceOf(address(this));
-        require(amountIn > 0 && minOut > 0 && fee > 0 && beforeIn >= amountIn, AutonomousCheck(0xf58e91a9));
-        token.safeApprove(router, 0);
-        token.safeApprove(router, amountIn);
-        IFeeSwapRouter(router)
-            .exactInputSingle(
-                IFeeSwapRouter.ExactInputSingleParams({
-                    tokenIn: tokenIn,
-                    tokenOut: usdc,
-                    fee: fee,
-                    recipient: address(this),
-                    deadline: block.timestamp,
-                    amountIn: amountIn,
-                    amountOutMinimum: minOut,
-                    sqrtPriceLimitX96: priceLimit
-                })
-            );
-        require(beforeIn - token.balanceOf(address(this)) == amountIn, AutonomousCheck(0x4d8d39b2));
-        out = IERC20(usdc).balanceOf(address(this)) - beforeOut;
-        require(out >= minOut, AutonomousCheck(0x5814aad6));
-        token.safeApprove(router, 0);
+        return TreasurySettlementLib.fill(
+            TreasurySettlementLib.Order(tokenIn, usdc, amountIn, minOut, priceLimit), router, fee, bytes("")
+        );
     }
 
-    function previewConversion(State storage s, address source, address token)
+    function createStableComposite() external returns (address) {
+        return TreasurySettlementLib.createStableComposite();
+    }
+
+    function previewConversion(State storage s, address source, address token, uint256 requested)
         external
         view
-        returns (uint256 amountIn, uint256 minOut, uint64 nextAt)
+        returns (uint256 amountIn, uint256 minOut, uint64 nextAt, uint160 priceLimit)
     {
         IRevenueConversionPolicy policy = IRevenueConversionPolicy(address(this));
         uint256 remaining;
-        (remaining, nextAt) =
-            conversionRemaining(s, source, token, policy.conversionMaxInput(token), policy.conversionCooldown(token));
-        if (!policy.assetSealed(token) || remaining == 0 || policy.distributionsPaused()) return (0, 0, nextAt);
+        TreasuryPolicyLib.ConversionLimits memory limits = TreasuryPolicyLib.effectiveLimits(s.policy,source,token);
+        (remaining, nextAt) = _conversionRemaining(s, source, token, limits.maxInput, limits.cooldown);
+        if (!s.policy.assets[token].installed || remaining == 0 || policy.distributionsPaused()) return (0, 0, nextAt, 0);
         amountIn = s.pending[source][token];
         if (source == address(this)) {
             uint256 balance = IERC20(token).balanceOf(address(this));
             if (balance > s.accounted[token]) amountIn += balance - s.accounted[token];
         }
         if (amountIn > remaining) amountIn = remaining;
-        if (amountIn == 0) return (0, 0, nextAt);
-        (minOut,) = conversionBounds(policy, token, amountIn);
-        if (minOut < policy.conversionMinUsdc(token)) return (0, 0, nextAt);
+        if (amountIn == 0) return (0, 0, nextAt, 0);
+        amountIn=policy.conversionFallback().previewLimit(token,amountIn);
+        if (requested!=0) {
+            require(requested<=amountIn,AutonomousCheck(0xd6a70ccf));
+            amountIn=requested;
+        }
+        (minOut,priceLimit) = conversionBounds(s.policy, policy.usdc(), token, amountIn);
+        if (minOut < limits.minUsdc) return (0, 0, nextAt, 0);
     }
 
-    function executeFeeSwap(address tokenIn, uint24 fee, uint256 amountIn, uint256 minAmountOut)
-        external
-        returns (uint256 amountOut)
-    {
-        IRevenueConversionPolicy policy = IRevenueConversionPolicy(address(this));
-        address usdc = policy.usdc();
-        require(tokenIn != address(usdc), AutonomousCheck(0x02ff93bd));
-        require(fee == policy.swapPoolFees(tokenIn) && fee != 0, AutonomousCheck(0xd8bea72e));
-        (uint256 floor, uint160 limit) = conversionBounds(policy, tokenIn, amountIn);
-        amountOut = swap(
-            tokenIn,
-            address(usdc),
-            policy.conversionRouters(tokenIn) == address(0) ? policy.swapRouter() : policy.conversionRouters(tokenIn),
-            fee,
-            amountIn,
-            minAmountOut > floor ? minAmountOut : floor,
-            limit
+    function convertSource(
+        State storage s, address stable, address source, address token, uint256 amountIn, uint256 minOut, uint160 priceLimit
+    ) external returns (uint256 amountOut) {
+        TreasuryPolicyLib.sync(s, stable, stable);
+        TreasuryPolicyLib.ConversionLimits memory limits = TreasuryPolicyLib.effectiveLimits(s.policy, source, token);
+        _consumeConversion(s, source, token, amountIn, limits.maxInput, limits.cooldown);
+        amountOut = _executeFeeSwap(stable, source, token, amountIn, minOut,priceLimit);
+        TreasuryPolicyLib.converted(s, stable, source, token, amountIn, amountOut);
+    }
+
+    function _executeFeeSwap(
+        address usdc, address source, address tokenIn, uint256 amountIn, uint256 minimum, uint160 limit
+    ) private returns (uint256 amountOut) {
+        uint24 fee;
+        ISettlementRoutes routes = ISettlementRoutes(address(IRevenueConversionPolicy(address(this)).conversionFallback()));
+        (fee, amountOut) = TreasurySettlementLib.settle(
+            address(TreasurySettlementLib), routes, source, TreasurySettlementLib.Order(tokenIn, usdc, amountIn, minimum, limit)
         );
         emit SwappedToUSDC(tokenIn, fee, amountIn, amountOut);
     }
 
-    function conversionBounds(IRevenueConversionPolicy policy, address token, uint256 amount)
-        private
-        view
-        returns (uint256, uint160)
+    error UnreachableConversionMinimum(address token);
+
+    function installApprovedSource(State storage s, bytes32 id, address factory, address[2] memory newAssets) external {
+        address source = TreasuryPolicyLib.installApprovedSource(s, id, factory);
+        if (source != address(0)) _checkNewConversions(s, source, newAssets, true);
+    }
+
+    function installCompanySource(State storage s, address[6] calldata actors,
+        TreasuryPolicyLib.CompanyAsset[2] calldata assets, address[2] memory newAssets) external {
+        TreasuryPolicyLib.installCompanySource(s, actors, assets);
+        _checkNewConversions(s, actors[0], newAssets, false);
+    }
+
+    // Both policies are installed, so either token order sees the final settlement feed.
+    function _checkNewConversions(State storage s, address source, address[2] memory assets, bool governed) private {
+        IRevenueConversionPolicy treasury = IRevenueConversionPolicy(address(this));
+        address stable = treasury.usdc();
+        TreasuryConversionFallback policy = treasury.conversionFallback();
+        if (s.policy.assets[stable].installed) policy.recordPrimaryMarket(stable);
+        for (uint256 i; i < assets.length; ++i) {
+            address token = assets[i];
+            if (token == address(0)) continue;
+            policy.recordPrimaryMarket(token);
+            TreasuryPolicyLib.ConversionLimits storage asset = s.policy.sourceLimits[source][token];
+            (uint256 floor,) = conversionBounds(s.policy, stable, token, asset.maxInput);
+            if (floor < asset.minUsdc) revert UnreachableConversionMinimum(token);
+            if (governed) {
+                uint256 unit = 10 ** uint256(IERC20Metadata(stable).decimals());
+                if (asset.minUsdc != unit || asset.cooldown != 1 hours || floor < 25 * unit) {
+                    revert UnreachableConversionMinimum(token);
+                }
+                _initializeTreasuryConversion(s.policy, token, unit);
+            }
+        }
+    }
+
+    /// @dev Size a newly admitted asset's unattributed tranche at 100 USDC before slippage.
+    /// The caller has checked both fresh feeds, their decimal bounds and the source's tranche.
+    function _initializeTreasuryConversion(
+        TreasuryPolicyLib.Policy storage p, address token, uint256 unit
+    ) private {
+        TreasuryPolicyLib.Asset storage asset = p.assets[token];
+        if (asset.maxInput != 0) return;
+        asset.maxInput = IRevenueConversionPolicy(address(this)).conversionFallback().initialDirectLimit(token);
+        asset.minUsdc = unit;
+        asset.cooldown = 1 hours;
+    }
+
+    /// @dev Installation, previews and swaps price the exact policy recorded by the calling Treasury.
+    function conversionBounds(TreasuryPolicyLib.Policy storage policy, address stable, address token, uint256 amount)
+        public view returns (uint256, uint160)
     {
-        address usdc = policy.usdc();
-        return bounds(
-            token,
-            usdc,
-            amount,
-            policy.swapFeeds(token),
-            policy.swapFeeds(usdc),
-            policy.swapFeedMaxAges(token),
-            policy.swapFeedMaxAges(usdc),
-            policy.swapFeedSlippageBps(token)
-        );
+        TreasuryPolicyLib.Asset storage asset = policy.assets[token];
+        TreasuryPolicyLib.Asset storage settlement = policy.assets[stable];
+        IRevenueConversionPolicy t=IRevenueConversionPolicy(address(this));
+        return bounds(token,stable,amount,t.effectiveConversionFeed(token),t.effectiveConversionFeed(stable),asset.maxAge,settlement.maxAge,asset.slippageBps);
     }
 
     function increaseEffectiveShort(
@@ -577,7 +491,8 @@ library AutonomousRevenueLib {
         uint24 swapPoolFee,
         uint256 amount0,
         uint256 minOut,
-        uint160 sqrtLimit
+        uint160 sqrtLimit,
+        bytes calldata path
     ) external {
         IRevenueBorrowPool pool = IRevenueBorrowPool(poolAddress);
         IERC20 weth = IERC20(token0);
@@ -587,7 +502,9 @@ library AutonomousRevenueLib {
         if (idle > 0) pool.supply(address(usdc), idle, address(this), 0);
         uint256 token0Before = weth.balanceOf(address(this));
         pool.borrow(address(weth), amount0, 2, 0, address(this));
-        uint256 amount1 = swapRouter.exactInputSingle(
+        uint256 before1=usdc.balanceOf(address(this));
+        if(path.length==0){
+            swapRouter.exactInputSingle(
             IFeeSwapRouter.ExactInputSingleParams({
                 tokenIn: address(weth),
                 tokenOut: address(usdc),
@@ -599,6 +516,9 @@ library AutonomousRevenueLib {
                 sqrtPriceLimitX96: sqrtLimit
             })
         );
+        }else swapRouter.exactInput(IFeeSwapRouter.ExactInputParams(path,address(this),block.timestamp,amount0,minOut));
+        uint256 amount1=usdc.balanceOf(address(this))-before1;
+        if(amount1<minOut)revert HedgeCheck(46);
         if (weth.balanceOf(address(this)) != token0Before) revert HedgeCheck(46);
         if (amount1 > 0) pool.supply(address(usdc), amount1, address(this), 0);
     }
@@ -689,11 +609,7 @@ library AutonomousRevenueLib {
         spent[actor] = next;
     }
 
-    function refundNativeSurplus(uint256 usedNativeFee) external {
-        if (msg.value <= usedNativeFee) return;
-        (bool ok,) = msg.sender.call{value: msg.value - usedNativeFee}("");
-        require(ok, AutonomousCheck(0xcef6850b));
-    }
+
 
     function validateSwapFeed(
         bool isSealed,
@@ -716,6 +632,12 @@ library AutonomousRevenueLib {
         );
     }
 
+    function validatePoolFee(bool isSealed, address token, address stable, uint24 fee) external pure {
+        require(!isSealed, AutonomousCheck(0xd3f8500a));
+        require(token != address(0) && token != stable, AutonomousCheck(0x086efea7));
+        require(fee == 100 || fee == 500 || fee == 3000 || fee == 10000, AutonomousCheck(0x6d94368d));
+    }
+
     function validatePublicConversion(
         bool isSealed,
         address token,
@@ -732,19 +654,6 @@ library AutonomousRevenueLib {
             require(cooldown >= 1 hours && cooldown <= 30 days, AutonomousCheck(0x2af0853b));
         }
     }
-
-    function validatePoolFee(bool isSealed, address token, address stable, uint24 fee) external pure {
-        require(!isSealed, AutonomousCheck(0xd3f8500a));
-        require(token != address(0) && token != stable, AutonomousCheck(0x086efea7));
-        require(fee == 100 || fee == 500 || fee == 3000 || fee == 10000, AutonomousCheck(0x6d94368d));
-    }
-
-    function distributable(State storage s, address stable) external view returns (uint256) {
-        uint256 balance = IERC20(stable).balanceOf(address(this));
-        uint256 reserve = protectedBalance(s, stable);
-        return balance > reserve ? balance - reserve : 0;
-    }
-
     function rescueToken(State storage s, address tokenAddr, address to, uint256 amount) external {
         IRevenueConversionPolicy policy = IRevenueConversionPolicy(address(this));
         require(!policy.configurationSealed() || policy.distributionsPaused(), AutonomousCheck(0x1d45e305));
@@ -756,5 +665,130 @@ library AutonomousRevenueLib {
         require(tokenAddr != policy.usdc(), AutonomousCheck(0xb6c29bb8));
         IERC20(tokenAddr).safeTransfer(to, amount);
         emit TokenRescued(tokenAddr, to, amount);
+    }
+    error ConversionBountyCooldownZero();
+    error ConversionBountyMinRatioZero();
+
+    function _validLegacyBountyCap(uint256 cap) private view returns (bool) {
+        return
+            cap > 0
+                && cap
+                    <= 1000000
+                        * (10 ** uint256(IERC20Metadata(IRevenueConversionPolicy(address(this)).usdc()).decimals()));
+    }
+    event KeeperBountyConfigured(bool enabled, uint256 amount);
+    event KeeperBountyDailyCapConfigured(uint256 cap);
+    event StrategyCheckpointBountyConfigured(bool enabled, uint256 amount);
+    event StrategyCheckpointBountyDailyCapConfigured(uint256 cap);
+    event HedgeBountyConfigured(bool enabled, uint256 amount);
+    event HedgeBountyDailyCapConfigured(uint256 cap);
+    event DepositBountyConfigured(bool enabled, uint256 amount);
+    event DepositBountyLimitsConfigured(uint64 vaultCooldown, uint64 keeperCooldown, uint256 cap);
+    event ConversionBountyConfigured(bool enabled, uint256 amount);
+    event ConversionBountyCooldownConfigured(uint64 cooldown, uint16 ratio);
+
+    function setDepositBounty(State storage s, bool _enabled, uint256 _amount) external {
+        require(!IRevenueConversionPolicy(address(this)).configurationSealed(), AutonomousCheck(0x9a247fa1));
+        if (_enabled) {
+            require(_amount > 0, AutonomousCheck(0x2567641d));
+            require(
+                s.legacy.depositBountyCooldown > 0 && s.legacy.depositBountyKeeperCooldown > 0,
+                AutonomousCheck(0xc5640d54)
+            );
+            require(_amount <= s.legacy.depositBountyDailyCap, AutonomousCheck(0x26bf5266));
+        }
+        s.legacy.depositBountyEnabled = _enabled;
+        s.legacy.depositBountyAmount = _amount;
+        emit DepositBountyConfigured(_enabled, _amount);
+    }
+
+    function setDepositBountyLimits(State storage s, uint64 _vaultCooldown, uint64 _keeperCooldown, uint256 _dailyCap)
+        external
+    {
+        require(!IRevenueConversionPolicy(address(this)).configurationSealed(), AutonomousCheck(0x9a247fa1));
+        require(_vaultCooldown <= 1 days && _keeperCooldown <= 7 days, AutonomousCheck(0x06463f6b));
+        if (s.legacy.depositBountyEnabled) {
+            require(_vaultCooldown > 0 && _keeperCooldown > 0, AutonomousCheck(0xc5640d54));
+        }
+        require(_dailyCap == 0 || _validLegacyBountyCap(_dailyCap), AutonomousCheck(0xdc524c4e));
+        if (s.legacy.depositBountyEnabled) {
+            require(_dailyCap >= s.legacy.depositBountyAmount, AutonomousCheck(0xb5e14be5));
+        }
+        s.legacy.depositBountyCooldown = _vaultCooldown;
+        s.legacy.depositBountyKeeperCooldown = _keeperCooldown;
+        s.legacy.depositBountyDailyCap = _dailyCap;
+        emit DepositBountyLimitsConfigured(_vaultCooldown, _keeperCooldown, _dailyCap);
+    }
+
+    function setConversionBounty(State storage s, bool _enabled, uint256 _amount) external {
+        require(!IRevenueConversionPolicy(address(this)).configurationSealed(), AutonomousCheck(0x9a247fa1));
+        if (_enabled && _amount > 0 && s.legacy.conversionBountyCooldown == 0) revert ConversionBountyCooldownZero();
+        if (_enabled && _amount > 0 && s.legacy.conversionBountyMinRatio == 0) revert ConversionBountyMinRatioZero();
+        if (_enabled) require(_amount > 0 && _validLegacyBountyCap(_amount), AutonomousCheck(0xa540b0da));
+        s.legacy.conversionBountyEnabled = _enabled;
+        s.legacy.conversionBountyAmount = _amount;
+        emit ConversionBountyConfigured(_enabled, _amount);
+    }
+
+    function setConversionBountyCooldown(State storage s, uint64 _cooldown, uint16 _minRatio) external {
+        require(!IRevenueConversionPolicy(address(this)).configurationSealed(), AutonomousCheck(0x9a247fa1));
+        require(_cooldown == 0 || (_cooldown >= 6 hours && _cooldown <= 30 days), AutonomousCheck(0x08938d78));
+        require(_minRatio == 0 || (_minRatio >= 100 && _minRatio <= 10000), AutonomousCheck(0x77b24299));
+        if (s.legacy.conversionBountyEnabled && s.legacy.conversionBountyAmount > 0 && _cooldown == 0) {
+            revert ConversionBountyCooldownZero();
+        }
+        if (s.legacy.conversionBountyEnabled && s.legacy.conversionBountyAmount > 0 && _minRatio == 0) {
+            revert ConversionBountyMinRatioZero();
+        }
+        s.legacy.conversionBountyCooldown = _cooldown;
+        s.legacy.conversionBountyMinRatio = _minRatio;
+        emit ConversionBountyCooldownConfigured(_cooldown, _minRatio);
+    }
+
+    function setLegacyBounty(State storage s, uint8 kind, bool enabled, uint256 amount) external {
+        require(!IRevenueConversionPolicy(address(this)).configurationSealed(), AutonomousCheck(0x9a247fa1));
+        uint256 cap = kind == 0
+            ? s.legacy.keeperBountyDailyCap
+            : kind == 1 ? s.legacy.strategyCheckpointBountyDailyCap : s.legacy.hedgeBountyDailyCap;
+        if (enabled) {
+            require(amount > 0 && cap >= amount, AutonomousCheck(kind == 1 ? bytes4(0xac880810) : bytes4(0x341d3670)));
+        }
+        if (kind == 0) {
+            s.legacy.keeperBountyEnabled = enabled;
+            s.legacy.keeperBountyAmount = amount;
+            emit KeeperBountyConfigured(enabled, amount);
+        } else if (kind == 1) {
+            s.legacy.strategyCheckpointBountyEnabled = enabled;
+            s.legacy.strategyCheckpointBountyAmount = amount;
+            emit StrategyCheckpointBountyConfigured(enabled, amount);
+        } else {
+            require(kind == 3);
+            s.legacy.hedgeBountyEnabled = enabled;
+            s.legacy.hedgeBountyAmount = amount;
+            emit HedgeBountyConfigured(enabled, amount);
+        }
+    }
+
+    function setLegacyBountyCap(State storage s, uint8 kind, uint256 cap) external {
+        require(!IRevenueConversionPolicy(address(this)).configurationSealed(), AutonomousCheck(0x9a247fa1));
+        require(cap == 0 || _validLegacyBountyCap(cap), AutonomousCheck(0xdc524c4e));
+        bool enabled = kind == 0
+            ? s.legacy.keeperBountyEnabled
+            : kind == 1 ? s.legacy.strategyCheckpointBountyEnabled : s.legacy.hedgeBountyEnabled;
+        uint256 amount = kind == 0
+            ? s.legacy.keeperBountyAmount
+            : kind == 1 ? s.legacy.strategyCheckpointBountyAmount : s.legacy.hedgeBountyAmount;
+        if (enabled || (kind == 1 && cap > 0)) require(cap >= amount, AutonomousCheck(0xb5e14be5));
+        if (kind == 0) {
+            s.legacy.keeperBountyDailyCap = cap;
+            emit KeeperBountyDailyCapConfigured(cap);
+        } else if (kind == 1) {
+            s.legacy.strategyCheckpointBountyDailyCap = cap;
+            emit StrategyCheckpointBountyDailyCapConfigured(cap);
+        } else {
+            require(kind == 3);
+            s.legacy.hedgeBountyDailyCap = cap;
+            emit HedgeBountyDailyCapConfigured(cap);
+        }
     }
 }

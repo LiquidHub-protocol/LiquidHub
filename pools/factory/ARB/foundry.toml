@@ -1,0 +1,40 @@
+[profile.default]
+src = "src"
+allow_paths = ["../../.."]
+test = "test"
+script = "script"
+out = "out"
+libs = ["../../../registry/contracts/lib", "../../UNI-ARB-WETH-USDC/lib"]
+solc = "0.8.38"
+via_ir = true
+optimizer = true
+optimizer_runs = 1
+evm_version = "paris"
+bytecode_hash = "none"
+cbor_metadata = false
+deny = "warnings"
+# Compiler warnings, including dependencies, are errors. Only oversized test/script
+# harnesses use the size exceptions; production size limits are checked separately
+# by scripts/solidity-validation.cjs. No source path is exempt from warning checks.
+ignored_error_codes = ["code-size", "init-code-size"]
+dynamic_test_linking = false
+# The historical-source scale test aggregates1000 separate native workflows.
+# Each real capacity view is independently bounded by an explicit gas assertion.
+gas_limit = 4294967295
+fs_permissions = [{ access = "read", path = "../../.." }]
+remappings = ["governance-shared/=../../governance/ARB/src/", "@openzeppelin/contracts/token/ERC721/IERC721Metadata.sol=../../UNI-ARB-WETH-USDC/lib/openzeppelin-contracts/contracts/token/ERC721/IERC721Metadata.sol", "@openzeppelin/contracts/token/ERC721/IERC721Enumerable.sol=../../UNI-ARB-WETH-USDC/lib/openzeppelin-contracts/contracts/token/ERC721/IERC721Enumerable.sol", "standard/=../../UNI-ARB-WETH-USDC/contracts/src/", "dn/=../../UNI-ARB-WETH-USDC-DN/contracts/src/", "stable/=../../UNI-ARB-USDC-USDT0/contracts/src/", "registry/=../../../registry/contracts/src/", "depositor/=../../depositor-voting/src/", "liquidhub-governance/=../../governance/ARB/src/", "forge-std/=../../../registry/contracts/lib/forge-std/src/", "openzeppelin-contracts/=../../../registry/contracts/lib/openzeppelin-contracts/", "v3-core/=../../UNI-ARB-WETH-USDC/lib/v3-core/", "v3-periphery/=../../UNI-ARB-WETH-USDC/lib/v3-periphery/", "chainlink-brownie-contracts/=../../UNI-ARB-WETH-USDC/lib/chainlink-brownie-contracts/", "@uniswap/v3-core/=../../UNI-ARB-WETH-USDC/lib/v3-core/", "@uniswap/v3-periphery/=../../UNI-ARB-WETH-USDC/lib/v3-periphery/", "@openzeppelin/contracts/=../../../registry/contracts/lib/openzeppelin-contracts/contracts/"]
+
+[profile.default.fuzz]
+runs = 256
+
+[profile.default.invariant]
+runs = 128
+depth = 128
+fail_on_revert = true
+
+[profile.default.lint]
+lint_on_build = false
+
+# Full CI tests export local gas fixtures; production permissions remain read-only.
+[profile.ci-factory]
+fs_permissions = [{ access = "read", path = "../.." }, { access = "read-write", path = "./cache/ci-gas-fixtures" }]

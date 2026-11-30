@@ -1,0 +1,36 @@
+[profile.default]
+src = "src"
+allow_paths = ["../../.."]
+test = "test"
+script = "script"
+out = "out"
+libs = ["../../../registry/contracts/lib"]
+solc = "0.8.38"
+fs_permissions = [{ access = "read", path = "./test/fixtures" }]
+optimizer = true
+optimizer_runs = 1
+# Unit scale harness performs 1000 independent wallet workflows in one test.
+# Each actual paginated contract operation has its own 4.5M gas assertion.
+gas_limit = 4294967295
+via_ir = true
+evm_version = "paris"
+bytecode_hash = "none"
+cbor_metadata = false
+deny = "warnings"
+# Compiler warnings, including dependencies, are errors. Only oversized test/script
+# harnesses use the size exceptions; production size limits are checked separately
+# by scripts/solidity-validation.cjs. No source path is exempt from warning checks.
+ignored_error_codes = ["code-size", "init-code-size"]
+dynamic_test_linking = false
+remappings = ["registry/=../../../registry/contracts/src/", "forge-std/=../../../registry/contracts/lib/forge-std/src/", "openzeppelin-contracts/=../../../registry/contracts/lib/openzeppelin-contracts/"]
+
+[profile.default.fuzz]
+runs = 256
+
+[profile.default.invariant]
+runs = 128
+depth = 128
+fail_on_revert = true
+
+[profile.default.lint]
+lint_on_build = false

@@ -1,0 +1,9 @@
+{
+  "urls": [
+    "https://arb1.arbitrum.io/rpc"
+  ],
+  "maxRequests": 200000,
+  "confirmations": 20,
+  "cacheDirectory": "./rpc-cache",
+  "timeoutMs": 45000
+}

@@ -1,0 +1,49 @@
+[profile.default]
+# Preserve native test bytecode; nightly dynamic linking rejects vendor import aliases.
+dynamic_test_linking = false
+src = "contracts/src"
+out = "out"
+fs_permissions = [{ access = "read", path = "." }]
+libs = ["lib"]
+allow_paths = ["../governance/ARB/src", "../governance/ARB/vendor"]
+solc = "0.8.38"
+via_ir = true
+optimizer = true
+# RangeOperations standard est proche de la limite EIP-170 depuis l'ajout du guard TWAP.
+# Comme sur la pool DN, runs bas => bytecode plus compact ; le surcout gas reste secondaire
+# face au besoin de marge de securite avant deploiement, quel que soit le reseau du template.
+optimizer_runs = 1
+evm_version = "paris"
+bytecode_hash = "none"
+cbor_metadata = false
+# Compiler warnings, including dependencies, are errors. Only oversized test/script
+# harnesses use the size exceptions; production size limits are checked separately
+# by scripts/solidity-validation.cjs. No source path is exempt from warning checks.
+ignored_error_codes = ["code-size", "init-code-size"]
+deny = "warnings"
+
+remappings = [
+    "governance-shared/=../governance/ARB/src/",
+    "openzeppelin-contracts/=lib/openzeppelin-contracts/",
+    "v3-periphery/=lib/v3-periphery/",
+    "v3-core/=lib/v3-core/",
+    "chainlink-brownie-contracts/=lib/chainlink-brownie-contracts/",
+    "@chainlink/contracts/=lib/chainlink-brownie-contracts/contracts/",
+    "@uniswap/v3-core/=lib/v3-core/",
+    "@uniswap/v3-periphery/=lib/v3-periphery/",
+    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"
+]
+
+# RPC, CHAINID and verification provider are supplied by the selected pool template
+# through the deployment command. No network alias is hardcoded here.
+
+# Keep replay evidence outside disposable compiler caches.
+[profile.default.invariant]
+runs = 256
+depth = 500
+failure_persist_dir = "test-counterexamples/current"
+
+# Lint is reviewed separately; keep compiler, size and test gates mandatory.
+# Foundry 07915e3 missing-events-arithmetic shows excessive memory growth here.
+[profile.default.lint]
+lint_on_build = false

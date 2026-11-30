@@ -21,6 +21,34 @@ const confirmedReceipt = (hash, blockNumber = 123) => ({
   blockNumber,
 });
 
+test('keeper can release a timed-out no-NFT progressive cycle and remint established idle assets', async () => {
+  const state = { locked: true, startedAt: 100n, now: 3699n, established: true, positions: [] };
+  const r = Object.create(Rebalancer.prototype);
+  r.wallet = { address: '0x0000000000000000000000000000000000000011' };
+  r.rpcPool = { executeWithRetry: async (read) => read({ getBlock: async () => ({ timestamp: state.now }) }) };
+  r.rangeManager = { connect: () => ({ getOwnerPositions: async () => state.positions,
+    getCurrentBalances: async () => [500n, 500n] }) };
+  r.vault = { connect: () => ({ getRebalanceLockStatus: async () => [state.locked, state.startedAt],
+    isRebalancing: async () => state.locked,
+    initialPositionEstablished: async () => state.established }) };
+  r.secureBotModule = { connect: () => ({ mintIdlePosition: { staticCall: async () => {} } }) };
+  const sent = [];
+  r._sendProgressiveTransaction = async (method, args) => {
+    sent.push({ method, args });
+    return confirmedReceipt('0x123');
+  };
+  assert.equal(await r._recoverExpiredProgressive(), null);
+  state.now = 3700n;
+  assert.equal((await r._recoverExpiredProgressive()).recoveredToIdle, true);
+  assert.equal(sent.at(-1).method, 'recoverProgressiveToIdle');
+  state.locked = false;
+  state.established = false;
+  assert.equal(await r.mintIdlePositionIfNeeded(), null);
+  state.established = true;
+  assert.equal((await r.mintIdlePositionIfNeeded()).idleRemint, true);
+  assert.equal(sent.at(-1).method, 'mintIdlePosition');
+});
+
 test('ordinary keeper reads cascade across public RPCs without spending the premium tier', async () => {
   const rpc = Object.assign(Object.create(RPCPool.prototype), {
     publicProviders: [{ provider: { id: 1 }, chainVerified: true },

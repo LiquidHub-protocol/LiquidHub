@@ -51,19 +51,19 @@ async function readRecoverySnapshot({ rpcPool, vaultAddress, pauseControllerAddr
     const snapshot = { key, user: head.user, now: Number(block.timestamp), eligible: false };
     // Ordinary young deposits do not need additional maintenance/governance reads.
     if (!head.exists || BigInt(delay) <= 0n || BigInt(block.timestamp) < BigInt(head.timestamp) + BigInt(delay)) return snapshot;
-    const [initialized, locked, paused, decision, due] = await Promise.all([
-      vault.initialPositionEstablished(at), vault.isRebalancing(at),
+    const [locked, paused, decision, due] = await Promise.all([
+      vault.isRebalancing(at),
       new Contract(pauseControllerAddress, PAUSE_ABI, provider).inflowsPaused(at),
       engine.previewDecision(at), engine.checkpointDue(at),
     ]);
-    snapshot.eligible = Boolean(initialized && !locked && !paused && decision.dataFresh && !due
+    snapshot.eligible = Boolean(!locked && !paused && decision.dataFresh && !due
       && [0, 1].includes(Number(decision.action)));
     return snapshot;
   });
 }
 
 // A matured head is refundable when the ordinary admission path is blocked by
-// pause, bootstrap or stale strategy data. Transport errors never count as a
+// pause or stale strategy data. Transport errors never count as a
 // stale decision. The Vault is simulated again immediately before signing.
 async function readBlockedMatureHead({ rpcPool, vaultAddress, pauseControllerAddress, strategyEngine, isDn }) {
   return rpcPool.executeWithRetry(async provider => {
@@ -75,12 +75,12 @@ async function readBlockedMatureHead({ rpcPool, vaultAddress, pauseControllerAdd
     ]);
     if (!head.exists || BigInt(delay) <= 0n || BigInt(block.timestamp) < BigInt(head.timestamp) + BigInt(delay)) return null;
     const key = [head.user.toLowerCase(), head.timestamp, head.amount0, head.amount1].map(String).join(':');
-    const [initialized, locked, paused] = await Promise.all([
-      vault.initialPositionEstablished(at), vault.isRebalancing(at),
+    const [locked, paused] = await Promise.all([
+      vault.isRebalancing(at),
       new Contract(pauseControllerAddress, PAUSE_ABI, provider).inflowsPaused(at),
     ]);
     if (locked) return null;
-    let blocked = paused || !initialized;
+    let blocked = paused;
     if (!blocked) {
       try {
         const decision = await strategyEngine.connect(provider).previewDecision(at);

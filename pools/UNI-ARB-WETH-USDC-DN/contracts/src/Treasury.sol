@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
 
+import {TreasuryConversionFallback} from "./TreasuryConversionFallback.sol";
 import "./AutonomousErrors.sol";
 
 import "./AutonomousRevenueLib.sol";
-import {AutonomousRevenueLib, IRevenueStargate} from "./AutonomousRevenueLib.sol";
+import {TreasuryPolicyLib, ITreasuryFactory} from "./TreasuryPolicyLib.sol";
 
 import "openzeppelin-contracts/contracts/access/Ownable2Step.sol";
 import "openzeppelin-contracts/contracts/security/ReentrancyGuard.sol";
 import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
-import "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+import {IERC20Metadata} from "openzeppelin-contracts/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
 import "openzeppelin-contracts/contracts/utils/math/Math.sol";
 import "v3-periphery/contracts/interfaces/ISwapRouter.sol";
 import "chainlink-brownie-contracts/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
-
-// --- Stargate v2 Interfaces ---
 
 contract Treasury is Ownable2Step, ReentrancyGuard {
     function rescueToken(address tokenAddr, address to, uint256 amount) external onlyRescueSafe nonReentrant {
@@ -27,60 +26,49 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
         onlyInstaller
     {
         AutonomousRevenueLib.validatePublicConversion(
-            assetSealed[token], token, address(usdc), usdcDecimals, maxInput, minUsdc, cooldown
+            _revenue.policy.assets[token].installed, token, address(usdc), usdcDecimals, maxInput, minUsdc, cooldown
         );
-        conversionMaxInput[token] = maxInput;
-        conversionMinUsdc[token] = minUsdc;
-        conversionCooldown[token] = cooldown;
+        _revenue.policy.assets[token].maxInput = maxInput;
+        _revenue.policy.assets[token].minUsdc = minUsdc;
+        _revenue.policy.assets[token].cooldown = cooldown;
         emit PublicConversionConfigured(token, maxInput, minUsdc, cooldown);
     }
 
     function setSwapPoolFee(address token, uint24 fee) external onlyInstaller {
-        AutonomousRevenueLib.validatePoolFee(assetSealed[token], token, address(usdc), fee);
-        swapPoolFees[token] = fee;
+        AutonomousRevenueLib.validatePoolFee(_revenue.policy.assets[token].installed, token, address(usdc), fee);
+        _revenue.policy.assets[token].fee = fee;
         emit SwapPoolFeeConfigured(token, fee);
     }
 
     function _distributableUsdc() internal view returns (uint256) {
-        return AutonomousRevenueLib.distributable(_revenue, address(usdc));
+        return TreasuryPolicyLib.distributable(_revenue, address(usdc));
     }
 
     function setSwapFeed(address token, address feed, uint16 _swapSlippageBps, uint32 _maxAge) external onlyInstaller {
-        AutonomousRevenueLib.validateSwapFeed(
-            assetSealed[token], address(swapFeeds[token]), token, feed, _swapSlippageBps, _maxAge, usdcDecimals
+        // Governance-bound assets are addition-only. Keep the standalone
+        // legacy safety envelope without reopening a sealed shared policy.
+        require(
+            _revenue.policy.governance == address(0) || !_revenue.policy.assets[token].installed,
+            AutonomousCheck(0x61ac430d)
         );
-        swapFeeds[token] = AggregatorV3Interface(feed);
-        swapFeedMaxAges[token] = _maxAge;
-        swapFeedSlippageBps[token] = _swapSlippageBps;
+        AutonomousRevenueLib.validateSwapFeed(
+            _revenue.policy.assets[token].installed,
+            address(_revenue.policy.assets[token].feed),
+            token,
+            feed,
+            _swapSlippageBps,
+            _maxAge,
+            usdcDecimals
+        );
+        _revenue.policy.assets[token].feed = feed;
+        _revenue.policy.assets[token].maxAge = _maxAge;
+        _revenue.policy.assets[token].slippageBps = _swapSlippageBps;
         emit SwapFeedConfigured(token, feed, _swapSlippageBps, _maxAge);
     }
 
-    function _refundNativeSurplus(uint256 fee) internal {
-        AutonomousRevenueLib.refundNativeSurplus(fee);
-    }
-
-    function _consumeStrategyCheckpointBountyLimit(address actor) internal {
-        AutonomousRevenueLib.consumeDailyLimit(
-            strategyCheckpointBountyDay,
-            strategyCheckpointBountyDailySpent,
-            actor,
-            strategyCheckpointBountyAmount,
-            strategyCheckpointBountyDailyCap,
-            false,
-            0xc5ba5b72
-        );
-    }
-
-    function _consumeHedgeBountyLimit(address actor) internal {
-        AutonomousRevenueLib.consumeDailyLimit(
-            hedgeBountyDay, hedgeBountyDailySpent, actor, hedgeBountyAmount, hedgeBountyDailyCap, true, 0xeca123c3
-        );
-    }
-
-    function _consumeKeeperBountyLimit(address actor) internal {
-        AutonomousRevenueLib.consumeDailyLimit(
-            keeperBountyDay, keeperBountyDailySpent, actor, keeperBountyAmount, keeperBountyDailyCap, true, 0xa92dbde6
-        );
+    function sourceConversionLimits(address source,address token) external view returns(uint256 maxInput,uint256 minUsdc,uint64 cooldown) {
+        TreasuryPolicyLib.ConversionLimits memory limits = TreasuryPolicyLib.effectiveLimits(_revenue.policy,source,token);
+        return (limits.maxInput,limits.minUsdc,limits.cooldown);
     }
 
     function previewSourceFeeConversion(address source, address token)
@@ -88,35 +76,39 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
         view
         returns (uint256 amountIn, uint256 minOut, uint64 nextAt)
     {
-        return AutonomousRevenueLib.previewConversion(_revenue, source, token);
-    }
-
-    function _executeFixedFeeSwap(address t, uint24 f, uint256 a, uint256 m) private returns (uint256) {
-        return AutonomousRevenueLib.executeFeeSwap(t, f, a, m);
+        (amountIn,minOut,nextAt,) = AutonomousRevenueLib.previewConversion(_revenue,source,token,0);
     }
 
     using SafeERC20 for IERC20;
     using Math for uint256;
 
-    error BridgeBountyCooldownZero();
-    error BridgeBountyMinRatioZero();
-    error BridgeTransferMismatch();
+    error ConversionBountyCooldownZero();
+    error ConversionBountyMinRatioZero();
 
     uint160 private constant MIN_SQRT_RATIO = 4295128739;
     uint160 private constant MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342;
 
     // --- Immutables ---
+    TreasuryConversionFallback public immutable conversionFallback;
+
+    function approveConversionFallback(address token,address usdFeed,address router,uint24 fee) external onlyRescueSafe {
+        require(configurationSealed && owner()==rescueSafe && company==rescueSafe, AutonomousCheck(0x2027c175));
+        conversionFallback.approve(token,usdFeed,router,fee);
+    }
+
+    function effectiveConversionFeed(address token) external view returns(address) {
+        return conversionFallback.feedFor(token);
+    }
+
     IERC20 public immutable usdc;
     uint8 public immutable usdcDecimals;
     ISwapRouter public immutable swapRouter;
-    IRevenueStargate public immutable stargatePool;
 
     // --- State ---
     AutonomousRevenueLib.State private _revenue;
     uint16 public constant BOUNTY_RESERVE_BPS = 500;
     bool public configurationSealed;
-    mapping(address => bool) public assetSealed;
-    address public revenueDestination;
+
     address public company;
     uint64 public nextDistributionPauseAt;
     event ConfigurationSealed();
@@ -126,11 +118,6 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     address public rescueSafe;
 
     // --- Keeper Bounty (rebalance) ---
-    bool public keeperBountyEnabled;
-    uint256 public keeperBountyAmount;
-    uint256 public keeperBountyDailyCap; // max rebalance bounties paid per UTC day per RangeManager
-    mapping(address => uint64) public keeperBountyDay;
-    mapping(address => uint256) public keeperBountyDailySpent;
 
     function authorizedRangeManagers(address actor) public view returns (bool) {
         return (_revenue.roles[actor] & 1) != 0;
@@ -139,11 +126,8 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     // SÉCURITÉ (audit V1) : plancher oracle anti-sandwich pour les swaps de la Treasury.
     // Le Treasury est PARTAGÉ par toutes les pools d'une même chaîne → il peut swapper des tokens
     // volatils variés (WETH, WBTC, ...). Un feed Chainlink par token est déclaré par la gouvernance.
-    // swapToUSDC impose amountOutMinimum >= prix oracle × (1 − swapFeedSlippageBps[token]),
+    // swapToUSDC impose amountOutMinimum >= prix oracle × (1 − _revenue.policy.assets[token].slippageBps),
     // et REVERT si aucun feed n'est configuré pour tokenIn (pas de swap d'un token non oraclé).
-    mapping(address => uint256) public conversionMaxInput;
-    mapping(address => uint256) public conversionMinUsdc;
-    mapping(address => uint64) public conversionCooldown;
 
     function lastConversionAt(address token) external view returns (uint64) {
         return _revenue.conversions[address(this)][token].started;
@@ -154,29 +138,12 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     }
     event PublicConversionConfigured(address indexed token, uint256 maxInput, uint256 minUsdc, uint64 cooldown);
 
-    mapping(address => AggregatorV3Interface) public swapFeeds; // tokenIn => feed Chainlink (prix en USD)
-    mapping(address => uint32) public swapFeedMaxAges; // tokenIn => heartbeat max accepte pour ce feed
-    mapping(address => uint16) public swapFeedSlippageBps; // tokenIn => slippage max tolere pour le floor oracle
-    mapping(address => address) public conversionRouters;
-    mapping(address => uint24) public swapPoolFees; // tokenIn => fee tier Uniswap autorise par le batch de pool
-
     // Anti-drain protections (configurable by multisig):
-    //  - cooldown:  bounty paid at most once per `bridgeBountyCooldown` seconds
-    //  - min ratio: bridged amount must be >= bridgeBountyAmount * BRIDGE_BOUNTY_MIN_RATIO
-    //               (default 50, ie. you must bridge >= 50× the bounty value to earn it)
-    bool public bridgeBountyEnabled;
-    uint256 public bridgeBountyAmount;
-    uint64 public bridgeBountyCooldown; // seconds between two bounty payments
-    uint64 public lastBridgeBountyAt; // unix timestamp of the last paid bounty
-    uint16 public bridgeBountyMinRatio; // bounty paid only if bridged >= bountyAmount * ratio
+    //  - cooldown:  bounty paid at most once per `_revenue.legacy.conversionBountyCooldown` seconds
+    //  - min ratio: converted USDC amount must be >= _revenue.legacy.conversionBountyAmount * CONVERSION_BOUNTY_MIN_RATIO
+    //               (minimum 100, ie. the conversion must produce >= 100× the bounty value to earn it)
 
     // --- Strategy checkpoint bounty ---
-    bool public strategyCheckpointBountyEnabled;
-    uint256 public strategyCheckpointBountyAmount;
-    uint256 public strategyCheckpointBountyDailyCap;
-    mapping(address => uint64) public strategyCheckpointBountyDay;
-    mapping(address => uint256) public strategyCheckpointBountyDailySpent;
-    mapping(address => uint64) public lastPaidStrategyCheckpointEpoch;
 
     function authorizedStrategyEngines(address actor) public view returns (bool) {
         return (_revenue.roles[actor] & 2) != 0;
@@ -186,11 +153,6 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     // Anti-drain: adjustHedge() est deja borne cote AaveHedgeManager par drift+cooldown, et le Treasury ajoute
     // un cap quotidien par HedgeManager. Si le cap est atteint, le caller AaveHedgeManager catch le revert et le
     // reajustement continue sans bounty.
-    bool public hedgeBountyEnabled;
-    uint256 public hedgeBountyAmount;
-    uint256 public hedgeBountyDailyCap; // max hedge bounties paid per UTC day per HedgeManager
-    mapping(address => uint64) public hedgeBountyDay;
-    mapping(address => uint256) public hedgeBountyDailySpent;
 
     function authorizedHedgeManagers(address actor) public view returns (bool) {
         return (_revenue.roles[actor] & 4) != 0;
@@ -201,11 +163,6 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     // Anti-drain: pas de paiement direct au deposant + ratio depot/bounty + cooldown/cap quotidien par Vault.
     // Une collusion Sybil reste inherente a une prime permissionless, mais son rendement est strictement borne.
     // Le traitement reste permissionless; si ces limites revert, le Vault saute seulement la prime.
-    bool public depositBountyEnabled;
-    uint256 public depositBountyAmount;
-    uint64 public depositBountyCooldown; // seconds between two paid deposit bounties per Vault
-    uint64 public depositBountyKeeperCooldown; // seconds between two paid deposit bounties for the same keeper per Vault
-    uint256 public depositBountyDailyCap; // max deposit bounties paid per UTC day per Vault, in reward token units
 
     function lastDepositBountyAt(address actor) external view returns (uint64) {
         return _revenue.depositAt[actor];
@@ -227,29 +184,47 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
         return (_revenue.roles[actor] & 8) != 0;
     }
 
-    // --- Bridge (Stargate v2) ---
-    bool public bridgeEnabled;
-    uint32 public bridgeDestinationEid; // LayerZero v2 endpoint ID (e.g. 30184 = Base)
-    address public bridgeDestinationAddress; // Recipient on destination chain (revenue Treasury)
-    uint16 public bridgeMinReceivedBps; // 0 = disabled, otherwise min received / sent ratio in bps
+    // Verified local conversion rewards
 
     // --- Events ---
+    event GovernancePolicyInstalled(address indexed governance, address indexed catalogue, address indexed registry);
+    event SourceBountyConfigured(
+        address indexed source,
+        uint8 indexed kind,
+        uint256 previousAmount,
+        uint256 previousCap,
+        uint256 amount,
+        uint256 dailyCap,
+        uint64 effectiveAt
+    );
+    event GovernanceBountiesConfigured(
+        uint256 previousControl,
+        uint256 previousAction,
+        uint256 previousGlobalCap,
+        uint256 previousAddressCap,
+        uint256 control,
+        uint256 action,
+        uint256 globalCap,
+        uint256 addressCap,
+        uint64 effectiveAt
+    );
+    event GovernanceBountySkipped(address indexed keeper, bytes32 indexed actionKey, uint8 category, uint8 reason);
+    event GovernanceBountyPaid(address indexed keeper, bytes32 indexed actionKey, uint8 category, uint256 amount);
+    event GovernanceReserveCredited(uint256 revenue, uint256 amount);
     event AdminWithdrawal(uint256 amount, address indexed to);
     event DistributionsPauseUpdated(bool paused, address indexed caller);
     event RescueSafeUpdated(address indexed oldSafe, address indexed newSafe);
-    event FeesDistributed(uint256 amount);
+
     event SwappedToUSDC(address indexed tokenIn, uint24 fee, uint256 amountIn, uint256 usdcOut);
     event KeeperBountyPaid(address indexed keeper, uint256 amount);
     event KeeperBountyConfigured(bool enabled, uint256 amount);
     event KeeperBountyDailyCapConfigured(uint256 dailyCap);
     event HedgeBountyDailyCapConfigured(uint256 dailyCap);
-    event BridgeBountyPaid(address indexed keeper, uint256 amount);
-    event BridgeBountySkipped(address indexed keeper, string reason);
-    event BridgeBountyConfigured(bool enabled, uint256 amount);
-    event BridgeBountyCooldownConfigured(uint64 cooldown, uint16 minRatio);
-    event BridgeMinReceivedConfigured(uint16 minReceivedBps);
-    event BridgeConfigured(bool enabled, uint32 dstEid, address destination);
-    event RevenueBridged(uint256 amountSent, uint256 amountReceived, uint32 dstEid, bytes32 guid);
+    event ConversionBountyPaid(address indexed keeper, uint256 amount);
+    event ConversionBountySkipped(address indexed keeper, string reason);
+    event ConversionBountyConfigured(bool enabled, uint256 amount);
+    event ConversionBountyCooldownConfigured(uint64 cooldown, uint16 minRatio);
+
     event RangeManagerAuthorized(address indexed rangeManager, bool authorized);
     event SwapFeedConfigured(address indexed token, address feed, uint16 swapSlippageBps, uint32 maxAge);
     event SwapPoolFeeConfigured(address indexed token, uint24 fee);
@@ -270,12 +245,10 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
         address _swapRouter,
         uint256 _initialBountyDailyCap,
         bool _keeperBountyEnabled,
-        uint256 _keeperBountyAmount,
-        address _stargatePool
+        uint256 _keeperBountyAmount
     ) {
-        require(
-            _usdc != address(0) && _swapRouter != address(0) && _stargatePool != address(0), AutonomousCheck(0x4c9bb549)
-        );
+        require(_usdc != address(0) && _swapRouter != address(0), AutonomousCheck(0x4c9bb549));
+        conversionFallback = new TreasuryConversionFallback(_usdc);
         usdc = IERC20(_usdc);
         usdcDecimals = IERC20Metadata(_usdc).decimals();
         require(usdcDecimals <= 18, AutonomousCheck(0x8a0ba966));
@@ -287,11 +260,10 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
             require(
                 _keeperBountyAmount > 0 && _keeperBountyAmount <= _initialBountyDailyCap, AutonomousCheck(0x5b636e99)
             );
-            keeperBountyDailyCap = _initialBountyDailyCap;
+            _revenue.legacy.keeperBountyDailyCap = _initialBountyDailyCap;
         }
-        keeperBountyEnabled = _keeperBountyEnabled;
-        keeperBountyAmount = _keeperBountyAmount;
-        stargatePool = IRevenueStargate(_stargatePool);
+        _revenue.legacy.keeperBountyEnabled = _keeperBountyEnabled;
+        _revenue.legacy.keeperBountyAmount = _keeperBountyAmount;
     }
 
     function renounceOwnership() public pure override {
@@ -310,10 +282,10 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
         super.transferOwnership(newOwner);
     }
 
-    /// @notice Fresh-source/asset installation belongs to the company after global sealing.
-    /// @dev Existing assets, actors, economics and settlement routes remain immutable.
+    /// @notice Generic bootstrap setters close permanently at global sealing.
+    /// New sources use installApprovedSource or installCompanySource afterwards.
     function installer() public view returns (address) {
-        return configurationSealed ? company : owner();
+        return configurationSealed ? address(0) : owner();
     }
     modifier onlyInstaller() {
         require(msg.sender == installer(), AutonomousCheck(0x2027c175));
@@ -325,27 +297,44 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
         company = admin;
     }
 
-    function sealConfiguration() external onlyOwner {
+    function sealConfiguration() external onlyOwner { _sealConfiguration(); }
+
+    /// @notice One-time public bootstrap completion, without a new Safe signature.
+    /// The temporary installer loses every owner right in the same transaction.
+    function finalizePublicBootstrap(address expectedSafe)external onlyOwner{
+        require(company==expectedSafe&&rescueSafe==expectedSafe&&expectedSafe!=address(0),AutonomousCheck(0x2027c175));
+        _sealConfiguration();_transferOwnership(expectedSafe);
+    }
+    function _sealConfiguration()private{
         require(!configurationSealed && pendingOwner() == address(0), AutonomousCheck(0x9a247fa1));
         configurationSealed = true;
         emit ConfigurationSealed();
     }
 
     function sealAsset(address token) external onlyInstaller {
-        require(!assetSealed[token] && address(swapFeeds[token]) != address(0), AutonomousCheck(0x4bb6522b));
+        require(
+            !_revenue.policy.assets[token].installed && address(_revenue.policy.assets[token].feed) != address(0),
+            AutonomousCheck(0x4bb6522b)
+        );
         if (token != address(usdc)) {
-            require(conversionMaxInput[token] > 0 && swapPoolFees[token] != 0, AutonomousCheck(0xadb5731e));
+            require(
+                _revenue.policy.assets[token].maxInput > 0 && _revenue.policy.assets[token].fee != 0,
+                AutonomousCheck(0xadb5731e)
+            );
         }
-        assetSealed[token] = true;
+        _revenue.policy.assets[token].installed = true;
+        conversionFallback.recordPrimaryMarket(token);
         emit AssetSealed(token);
     }
 
     function installRevenueSource(address source, address[] calldata actors) external onlyInstaller {
-        AutonomousRevenueLib.install(_revenue, source, actors);
+        // onlyInstaller is permanently closed after configurationSealed.
+        // New sealed sources use the two authenticated installation lanes.
+        TreasuryPolicyLib.install(_revenue, source, actors);
     }
 
     function sealRevenueSource(address source) external onlyInstaller {
-        AutonomousRevenueLib.sealSource(_revenue, source);
+        TreasuryPolicyLib.sealSource(_revenue, source);
     }
 
     function revenueSourceSealed(address source) external view returns (bool) {
@@ -353,13 +342,13 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     }
 
     function recordRevenue(address token, uint256 amount) external nonReentrant {
-        require(assetSealed[token], AutonomousCheck(0x82570cf2));
-        AutonomousRevenueLib.record(_revenue, address(usdc), token, amount);
+        require(_revenue.policy.assets[token].installed, AutonomousCheck(0x82570cf2));
+        TreasuryPolicyLib.record(_revenue, address(usdc), token, amount);
     }
 
     function syncRevenue(address token) external nonReentrant {
-        require(assetSealed[token], AutonomousCheck(0x82570cf2));
-        AutonomousRevenueLib.sync(_revenue, address(usdc), token);
+        require(_revenue.policy.assets[token].installed, AutonomousCheck(0x82570cf2));
+        TreasuryPolicyLib.sync(_revenue, address(usdc), token);
     }
 
     function sourceOf(address actor) external view returns (address) {
@@ -383,17 +372,17 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     }
 
     function fundBounties(address source, uint256 amount) external nonReentrant {
-        AutonomousRevenueLib.fund(_revenue, address(usdc), source, amount);
+        TreasuryPolicyLib.fund(_revenue, address(usdc), source, amount);
     }
 
     function _syncUsdc() private {
-        AutonomousRevenueLib.sync(_revenue, address(usdc), address(usdc));
+        TreasuryPolicyLib.sync(_revenue, address(usdc), address(usdc));
     }
 
     function _spendBounty(address actor, uint256 amount) private {
         _syncUsdc();
-        AutonomousRevenueLib.spend(_revenue, actor, amount);
-        AutonomousRevenueLib.debit(_revenue, address(usdc), amount);
+        TreasuryPolicyLib.spend(_revenue, actor, amount);
+        TreasuryPolicyLib.debit(_revenue, address(usdc), amount);
     }
     address public wrappedNative;
 
@@ -405,9 +394,11 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     }
 
     function wrapNativeFees() external nonReentrant {
-        require(wrappedNative != address(0) && assetSealed[wrappedNative], AutonomousCheck(0x1740b452));
+        require(
+            wrappedNative != address(0) && _revenue.policy.assets[wrappedNative].installed, AutonomousCheck(0x1740b452)
+        );
         AutonomousRevenueLib.wrapNative(wrappedNative);
-        AutonomousRevenueLib.sync(_revenue, address(usdc), wrappedNative);
+        TreasuryPolicyLib.sync(_revenue, address(usdc), wrappedNative);
     }
 
     // --- Public Functions ---
@@ -417,54 +408,15 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
 
     // is a separate deterministic entry point with capped input, cooldown and fixed route.
 
-    /// @dev Uses Taxi mode (immediate delivery). Caller pays native gas for cross-chain fees via msg.value.
-    function bridgeRevenue(uint256 amount) external payable nonReentrant {
-        require(!distributionsPaused() && bridgeEnabled, AutonomousCheck(0x7b886e9d));
-        _syncUsdc();
-        _requireDistributableUsdc(amount);
-        AutonomousRevenueLib.debit(_revenue, address(usdc), amount);
-        (uint256 received, bytes32 guid, uint256 nativeFee) = AutonomousRevenueLib.send(
-            address(stargatePool),
-            address(usdc),
-            bridgeDestinationEid,
-            bridgeDestinationAddress,
-            amount,
-            bridgeMinReceivedBps
-        );
-        emit RevenueBridged(amount, received, bridgeDestinationEid, guid);
-        _payBridgeBounty(msg.sender, amount);
-        _refundNativeSurplus(nativeFee);
-    }
-
-    /// @dev Pays the bridge bounty to `keeper` if enabled, the treasury holds enough USDC,
-    ///      the cooldown has passed, and `bridgedAmount` is large enough to justify the bounty.
-    ///      Explicit no-op otherwise — never blocks the bridge itself.
-    function _payBridgeBounty(address keeper, uint256 bridgedAmount) internal {
-        if (!bridgeBountyEnabled || bridgeBountyAmount == 0) {
-            emit BridgeBountySkipped(keeper, "disabled");
-            return;
+    /// @dev Pays the conversion bounty to `keeper` if enabled, the treasury holds enough USDC,
+    ///      the cooldown has passed, and `convertedAmount` is large enough to justify the bounty.
+    ///      Explicit no-op otherwise — never blocks the conversion itself.
+    function _payConversionBounty(address keeper, uint256 convertedAmount) internal {
+        try this.performConversionBountyTransfer(keeper, convertedAmount) returns (uint256 paid) {
+            if (paid != 0) _revenue.legacy.lastConversionBountyAt = uint64(block.timestamp);
+        } catch {
+            emit ConversionBountySkipped(keeper, "payment");
         }
-        uint256 ratio = uint256(bridgeBountyMinRatio);
-        if (bridgeBountyCooldown == 0 || ratio == 0) {
-            emit BridgeBountySkipped(keeper, "unconfigured");
-            return;
-        }
-        if (block.timestamp < uint256(lastBridgeBountyAt) + uint256(bridgeBountyCooldown)) {
-            emit BridgeBountySkipped(keeper, "cooldown");
-            return;
-        }
-        if (bridgedAmount < bridgeBountyAmount * ratio) {
-            emit BridgeBountySkipped(keeper, "too-small");
-            return;
-        }
-        if (_revenue.reserve[address(this)] < bridgeBountyAmount) {
-            emit BridgeBountySkipped(keeper, "balance");
-            return;
-        }
-        lastBridgeBountyAt = uint64(block.timestamp);
-        _spendBounty(address(this), bridgeBountyAmount);
-        usdc.safeTransfer(keeper, bridgeBountyAmount);
-        emit BridgeBountyPaid(keeper, bridgeBountyAmount);
     }
 
     function _requireDistributableUsdc(uint256 amount) internal view {
@@ -480,61 +432,37 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     }
 
     function convertFeesToUSDC(address token) external nonReentrant returns (uint256 amountOut) {
-        AutonomousRevenueLib.sync(_revenue, address(usdc), token);
-        return _convertAvailable(address(this), token);
+        return _convertAvailable(address(this),token,0);
     }
 
     function convertSourceFeesToUSDC(address source, address token) external nonReentrant returns (uint256 amountOut) {
-        return _convertAvailable(source, token);
+        return _convertAvailable(source,token,0);
     }
 
-    function convertSourceFeeChunk(address source, address token, uint256 amountIn)
-        external
-        nonReentrant
-        returns (uint256)
-    {
-        if (source == address(this)) AutonomousRevenueLib.sync(_revenue, address(usdc), token);
-        (uint256 available,,) = previewSourceFeeConversion(source, token);
-        require(amountIn > 0 && amountIn <= available, AutonomousCheck(0xd6a70ccf));
-        (uint256 minOut,) = _oracleSwapBounds(token, amountIn);
-        require(minOut >= conversionMinUsdc[token], AutonomousCheck(0xd34f8e6b));
-        return _convertSource(source, token, amountIn, minOut);
+    function convertSourceFeeChunk(address source, address token, uint256 amountIn) external nonReentrant returns (uint256) {
+        require(amountIn>0,AutonomousCheck(0xd6a70ccf));
+        return _convertAvailable(source,token,amountIn);
     }
 
-    function _convertAvailable(address source, address token) private returns (uint256) {
-        (uint256 amountIn, uint256 minOut,) = previewSourceFeeConversion(source, token);
-        require(amountIn > 0, AutonomousCheck(0xb9913616));
-        return _convertSource(source, token, amountIn, minOut);
+    function _convertAvailable(address source,address token,uint256 requested) private returns(uint256 amountOut) {
+        if (source==address(this)) TreasuryPolicyLib.sync(_revenue,address(usdc),token);
+        (uint256 amount,uint256 minimum,,uint160 limit)=AutonomousRevenueLib.previewConversion(_revenue,source,token,requested);
+        require(amount>0,AutonomousCheck(0xb9913616));
+        amountOut=AutonomousRevenueLib.convertSource(_revenue,address(usdc),source,token,amount,minimum,limit);
+        _payConversionBounty(msg.sender, amountOut);
     }
 
-    function _convertSource(address source, address token, uint256 amountIn, uint256 minOut)
-        private
-        returns (uint256 amountOut)
-    {
-        _syncUsdc();
-        AutonomousRevenueLib.consumeConversion(
-            _revenue, source, token, amountIn, conversionMaxInput[token], conversionCooldown[token]
-        );
-        amountOut = _executeFixedFeeSwap(token, swapPoolFees[token], amountIn, minOut);
-        AutonomousRevenueLib.converted(_revenue, address(usdc), source, token, amountIn, amountOut);
-    }
-
-    function bridgeableUsdc() external view returns (uint256) {
+    function distributableUsdc() external view returns (uint256) {
         return _distributableUsdc();
     }
 
     function _bountyReserveUsdc() internal view returns (uint256) {
-        return AutonomousRevenueLib.protectedBalance(_revenue, address(usdc));
-    }
-
-    /// @notice Estimate bridge fee in native token (ETH/AVAX/MATIC/BNB)
-    function estimateBridgeFee(uint256 amount) external view returns (uint256 nativeFee, uint256 amountReceived) {
-        return AutonomousRevenueLib.quote(address(stargatePool), bridgeDestinationEid, bridgeDestinationAddress, amount);
+        return TreasuryPolicyLib.protectedBalance(_revenue, address(usdc));
     }
 
     function adminWithdraw(uint256 amount, address to) external nonReentrant {
         require(msg.sender == company, AutonomousCheck(0x2027c175));
-        AutonomousRevenueLib.withdraw(_revenue, address(usdc), to, amount);
+        TreasuryPolicyLib.withdraw(_revenue, address(usdc), to, amount);
         emit AdminWithdrawal(amount, to);
     }
 
@@ -588,114 +516,52 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     // --- Keeper Bounty Functions ---
 
     /// @notice Pay bounty to keeper who executed a rebalance. Called by authorized RangeManager.
-    function payKeeperBounty(address keeper) external {
-        require(keeper != address(0), AutonomousCheck(0x7245243a));
-        require(authorizedRangeManagers(msg.sender), AutonomousCheck(0x52c79c7b));
-        require(keeperBountyEnabled, AutonomousCheck(0xb897c761));
-        require(keeperBountyAmount > 0, AutonomousCheck(0x2567641d));
-        require(usdc.balanceOf(address(this)) >= keeperBountyAmount, AutonomousCheck(0x18ecfaa5));
-        _consumeKeeperBountyLimit(msg.sender);
-
-        _spendBounty(msg.sender, keeperBountyAmount);
-        usdc.safeTransfer(keeper, keeperBountyAmount);
-        emit KeeperBountyPaid(keeper, keeperBountyAmount);
+    function payKeeperBounty(address keeper) external nonReentrant {
+        TreasuryPolicyLib.payPoolBounty(_revenue, address(usdc), keeper, 0, 0);
     }
 
     function setKeeperBounty(bool _enabled, uint256 _amount) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        if (_enabled) {
-            require(_amount > 0 && keeperBountyDailyCap >= _amount, AutonomousCheck(0x341d3670));
-        }
-        keeperBountyEnabled = _enabled;
-        keeperBountyAmount = _amount;
-        emit KeeperBountyConfigured(_enabled, _amount);
+        AutonomousRevenueLib.setLegacyBounty(_revenue, 0, _enabled, _amount);
     }
 
     function setKeeperBountyDailyCap(uint256 _dailyCap) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        require(_dailyCap == 0 || _validBountyCap(_dailyCap), AutonomousCheck(0xdc524c4e));
-        if (keeperBountyEnabled) require(_dailyCap >= keeperBountyAmount, AutonomousCheck(0xb5e14be5));
-        keeperBountyDailyCap = _dailyCap;
-        emit KeeperBountyDailyCapConfigured(_dailyCap);
+        AutonomousRevenueLib.setLegacyBountyCap(_revenue, 0, _dailyCap);
     }
 
     // --- Strategy checkpoint bounty functions ---
 
     /// @notice Pays au plus un bounty par epoch canonique et par moteur autorise.
     /// @dev Le moteur fixe lui-meme l'epoch; le cap quotidien borne aussi un moteur compromis.
-    function payStrategyCheckpointBounty(address keeper, uint64 epoch) external {
-        require(
-            keeper != address(0) && epoch > lastPaidStrategyCheckpointEpoch[msg.sender], AutonomousCheck(0xca0ab3e3)
-        );
-        require(authorizedStrategyEngines(msg.sender), AutonomousCheck(0x52c79c7b));
-        require(strategyCheckpointBountyEnabled, AutonomousCheck(0xb897c761));
-        require(strategyCheckpointBountyAmount > 0, AutonomousCheck(0x2567641d));
-        require(usdc.balanceOf(address(this)) >= strategyCheckpointBountyAmount, AutonomousCheck(0x18ecfaa5));
-        _consumeStrategyCheckpointBountyLimit(msg.sender);
-        lastPaidStrategyCheckpointEpoch[msg.sender] = epoch;
-        _spendBounty(msg.sender, strategyCheckpointBountyAmount);
-        usdc.safeTransfer(keeper, strategyCheckpointBountyAmount);
-        emit StrategyCheckpointBountyPaid(keeper, msg.sender, epoch, strategyCheckpointBountyAmount);
+    function payStrategyCheckpointBounty(address keeper, uint64 epoch) external nonReentrant {
+        TreasuryPolicyLib.payPoolBounty(_revenue, address(usdc), keeper, 1, epoch);
     }
 
     function setStrategyCheckpointBounty(bool enabled, uint256 amount) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        if (enabled) {
-            require(amount > 0, AutonomousCheck(0x2567641d));
-            require(strategyCheckpointBountyDailyCap >= amount, AutonomousCheck(0xac880810));
-        }
-        strategyCheckpointBountyEnabled = enabled;
-        strategyCheckpointBountyAmount = amount;
-        emit StrategyCheckpointBountyConfigured(enabled, amount);
+        AutonomousRevenueLib.setLegacyBounty(_revenue, 1, enabled, amount);
     }
 
     function setStrategyCheckpointBountyDailyCap(uint256 dailyCap) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        require(dailyCap == 0 || _validBountyCap(dailyCap), AutonomousCheck(0xdc524c4e));
-        if (strategyCheckpointBountyEnabled || dailyCap > 0) {
-            require(dailyCap >= strategyCheckpointBountyAmount, AutonomousCheck(0xb5e14be5));
-        }
-        strategyCheckpointBountyDailyCap = dailyCap;
-        emit StrategyCheckpointBountyDailyCapConfigured(dailyCap);
+        AutonomousRevenueLib.setLegacyBountyCap(_revenue, 1, dailyCap);
     }
 
     // --- Hedge Bounty Functions (adjustHedge, pools DN) ---
 
     /// @notice Pay bounty to keeper who adjusted the hedge. Called by authorized AaveHedgeManager.
     /// @dev Appele en try/catch par AaveHedgeManager => le cap quotidien ne bloque jamais le reajustement.
-    function payHedgeBounty(address keeper) external {
-        require(keeper != address(0), AutonomousCheck(0x7245243a));
-        require(authorizedHedgeManagers(msg.sender), AutonomousCheck(0x52c79c7b));
-        require(hedgeBountyEnabled, AutonomousCheck(0xb897c761));
-        require(hedgeBountyAmount > 0, AutonomousCheck(0x2567641d));
-        require(usdc.balanceOf(address(this)) >= hedgeBountyAmount, AutonomousCheck(0x18ecfaa5));
-        _consumeHedgeBountyLimit(msg.sender);
-
-        _spendBounty(msg.sender, hedgeBountyAmount);
-        usdc.safeTransfer(keeper, hedgeBountyAmount);
-        emit HedgeBountyPaid(keeper, hedgeBountyAmount);
+    function payHedgeBounty(address keeper) external nonReentrant {
+        TreasuryPolicyLib.payPoolBounty(_revenue, address(usdc), keeper, 3, 0);
     }
 
     function setHedgeBounty(bool _enabled, uint256 _amount) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        if (_enabled) {
-            require(_amount > 0 && hedgeBountyDailyCap >= _amount, AutonomousCheck(0x341d3670));
-        }
-        hedgeBountyEnabled = _enabled;
-        hedgeBountyAmount = _amount;
-        emit HedgeBountyConfigured(_enabled, _amount);
+        AutonomousRevenueLib.setLegacyBounty(_revenue, 3, _enabled, _amount);
     }
 
     function setHedgeBountyDailyCap(uint256 _dailyCap) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        require(_dailyCap == 0 || _validBountyCap(_dailyCap), AutonomousCheck(0xdc524c4e));
-        if (hedgeBountyEnabled) require(_dailyCap >= hedgeBountyAmount, AutonomousCheck(0xb5e14be5));
-        hedgeBountyDailyCap = _dailyCap;
-        emit HedgeBountyDailyCapConfigured(_dailyCap);
+        AutonomousRevenueLib.setLegacyBountyCap(_revenue, 3, _dailyCap);
     }
 
     function authorizeHedgeManager(address _hedgeManager, bool _authorized) external onlyInstaller {
-        AutonomousRevenueLib.authorize(_revenue, _hedgeManager, _authorized, 4);
+        TreasuryPolicyLib.authorize(_revenue, _hedgeManager, _authorized, 4);
         emit HedgeManagerAuthorized(_hedgeManager, _authorized);
     }
 
@@ -704,100 +570,46 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     /// @notice Pay bounty to keeper who processed a queued user deposit. Called by authorized Vault.
     /// @dev Appele en try/catch depuis le Vault => ne bloque jamais le traitement du depot.
     ///      Anti-drain: le Vault revert si la file est vide, donc paye uniquement sur depot reel.
-    function payDepositBounty(address keeper, address depositor, uint256 depositValueUsd) external {
-        AutonomousRevenueLib.payDeposit(
-            _revenue,
-            address(usdc),
-            keeper,
-            depositor,
-            depositValueUsd,
-            AutonomousRevenueLib.DepositPolicy(
-                depositBountyEnabled,
-                depositBountyAmount,
-                depositBountyDailyCap,
-                depositBountyCooldown,
-                depositBountyKeeperCooldown,
-                usdcDecimals
-            )
-        );
+    function payDepositBounty(address keeper, address depositor, uint256 depositValueUsd) external nonReentrant {
+        AutonomousRevenueLib.payConfiguredDeposit(_revenue, address(usdc), keeper, depositor, depositValueUsd);
     }
 
     function setDepositBounty(bool _enabled, uint256 _amount) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        if (_enabled) {
-            require(_amount > 0, AutonomousCheck(0x2567641d));
-            require(depositBountyCooldown > 0 && depositBountyKeeperCooldown > 0, AutonomousCheck(0xc5640d54));
-            require(_amount <= depositBountyDailyCap, AutonomousCheck(0x26bf5266));
-        }
-        depositBountyEnabled = _enabled;
-        depositBountyAmount = _amount;
-        emit DepositBountyConfigured(_enabled, _amount);
+        AutonomousRevenueLib.setDepositBounty(_revenue, _enabled, _amount);
     }
 
     function setDepositBountyLimits(uint64 _vaultCooldown, uint64 _keeperCooldown, uint256 _dailyCap)
         external
         onlyOwner
     {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        require(_vaultCooldown <= 1 days && _keeperCooldown <= 7 days, AutonomousCheck(0x06463f6b));
-        if (depositBountyEnabled) require(_vaultCooldown > 0 && _keeperCooldown > 0, AutonomousCheck(0xc5640d54));
-        require(_dailyCap == 0 || _validBountyCap(_dailyCap), AutonomousCheck(0xdc524c4e));
-        if (depositBountyEnabled) require(_dailyCap >= depositBountyAmount, AutonomousCheck(0xb5e14be5));
-        depositBountyCooldown = _vaultCooldown;
-        depositBountyKeeperCooldown = _keeperCooldown;
-        depositBountyDailyCap = _dailyCap;
-        emit DepositBountyLimitsConfigured(_vaultCooldown, _keeperCooldown, _dailyCap);
+        AutonomousRevenueLib.setDepositBountyLimits(_revenue, _vaultCooldown, _keeperCooldown, _dailyCap);
     }
 
     function authorizeVault(address _vault, bool _authorized) external onlyInstaller {
-        AutonomousRevenueLib.authorize(_revenue, _vault, _authorized, 8);
+        TreasuryPolicyLib.authorize(_revenue, _vault, _authorized, 8);
         emit VaultAuthorized(_vault, _authorized);
     }
 
-    /// @notice Configure the bridge bounty (paid to whoever calls bridgeRevenue).
-    function setBridgeBounty(bool _enabled, uint256 _amount) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        if (_enabled && _amount > 0 && bridgeBountyCooldown == 0) revert BridgeBountyCooldownZero();
-        if (_enabled && _amount > 0 && bridgeBountyMinRatio == 0) revert BridgeBountyMinRatioZero();
-        if (_enabled) require(_amount > 0 && _validBountyCap(_amount), AutonomousCheck(0xa540b0da));
-        bridgeBountyEnabled = _enabled;
-        bridgeBountyAmount = _amount;
-        emit BridgeBountyConfigured(_enabled, _amount);
+    /// @notice Configure the conversion bounty (paid to the caller of a successful local USDC conversion).
+    function setConversionBounty(bool _enabled, uint256 _amount) external onlyOwner {
+        AutonomousRevenueLib.setConversionBounty(_revenue, _enabled, _amount);
     }
 
-    /// @notice Configure the anti-drain protections for the bridge bounty.
+    /// @notice Configure the anti-drain protections for the conversion bounty.
     /// @param _cooldown Minimum seconds between two paid bounties (e.g. 21600 = 6h).
-    /// @param _minRatio Minimum ratio of bridged amount over bounty amount (e.g. 50 means
-    ///        you must bridge at least 50× the bounty value to earn it). 0 disables bounty payment.
-    function setBridgeBountyCooldown(uint64 _cooldown, uint16 _minRatio) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        require(_cooldown == 0 || (_cooldown >= 1 hours && _cooldown <= 30 days), AutonomousCheck(0x08938d78));
-        require(_minRatio == 0 || (_minRatio >= 10 && _minRatio <= 10000), AutonomousCheck(0x77b24299));
-        if (bridgeBountyEnabled && bridgeBountyAmount > 0 && _cooldown == 0) revert BridgeBountyCooldownZero();
-        if (bridgeBountyEnabled && bridgeBountyAmount > 0 && _minRatio == 0) revert BridgeBountyMinRatioZero();
-        bridgeBountyCooldown = _cooldown;
-        bridgeBountyMinRatio = _minRatio;
-        emit BridgeBountyCooldownConfigured(_cooldown, _minRatio);
-    }
-
-    /// @notice Configure the minimum Stargate amount received ratio for bridge operations.
-    /// @dev 0 disables the check. Otherwise the value must stay in [9000, 10000] bps.
-    function setBridgeMinReceivedBps(uint16 _minReceivedBps) external onlyOwner {
-        require(
-            _minReceivedBps == 0 || (_minReceivedBps >= 9000 && _minReceivedBps <= 10000), AutonomousCheck(0x14dcfc69)
-        );
-        if (bridgeEnabled) require(_minReceivedBps >= 9000, AutonomousCheck(0x5d2c86a7));
-        bridgeMinReceivedBps = _minReceivedBps;
-        emit BridgeMinReceivedConfigured(_minReceivedBps);
+    /// @param _minRatio Minimum ratio of converted USDC amount over bounty amount (e.g. 50 means
+    ///        the conversion must produce at least 100× the bounty value to earn it). 0 disables bounty payment.
+    function setConversionBountyCooldown(uint64 _cooldown, uint16 _minRatio) external onlyOwner {
+        AutonomousRevenueLib.setConversionBountyCooldown(_revenue, _cooldown, _minRatio);
     }
 
     function authorizeRangeManager(address _rangeManager, bool _authorized) external onlyInstaller {
-        AutonomousRevenueLib.authorize(_revenue, _rangeManager, _authorized, 1);
+        TreasuryPolicyLib.authorize(_revenue, _rangeManager, _authorized, 1);
         emit RangeManagerAuthorized(_rangeManager, _authorized);
     }
 
     function authorizeStrategyEngine(address engine, bool authorized) external onlyInstaller {
-        AutonomousRevenueLib.authorize(_revenue, engine, authorized, 2);
+        TreasuryPolicyLib.authorize(_revenue, engine, authorized, 2);
         emit StrategyEngineAuthorized(engine, authorized);
     }
 
@@ -805,53 +617,278 @@ contract Treasury is Ownable2Step, ReentrancyGuard {
     /// @dev Utiliser removeSwapFeed(token) pour retirer explicitement une configuration. Slippage borné [10..1000] bps.
 
     function setConversionRouter(address token, address router) external onlyInstaller {
-        require(!assetSealed[token] && token != address(usdc) && router.code.length > 0, AutonomousCheck(0x771fd59c));
-        conversionRouters[token] = router;
+        require(
+            !_revenue.policy.assets[token].installed && token != address(usdc) && router.code.length > 0,
+            AutonomousCheck(0x771fd59c)
+        );
+        _revenue.policy.assets[token].router = router;
     }
 
-    /// @dev Plancher anti-sandwich : USDC minimum attendu pour `amountIn` de `tokenIn`, depuis l'oracle
-    ///      Chainlink (prix USD du token), minoré du slippage. Revert si aucun feed n'est configuré.
-    ///      Conversion générique des décimales (token volatil, feed, USDC) — pas de hard-code.
-    function _oracleSwapBounds(address token, uint256 amount) internal view returns (uint256, uint160) {
-        return AutonomousRevenueLib.bounds(
-            token,
-            address(usdc),
-            amount,
-            address(swapFeeds[token]),
-            address(swapFeeds[address(usdc)]),
-            swapFeedMaxAges[token],
-            swapFeedMaxAges[address(usdc)],
-            swapFeedSlippageBps[token]
-        );
-    }
 
     function _validBountyCap(uint256 cap) internal view returns (bool) {
         return cap > 0 && cap <= 1_000_000 * (10 ** uint256(usdcDecimals));
     }
 
-    function setBridgeConfig(bool _enabled, uint32 _dstEid, address _destination) external onlyOwner {
-        require(!configurationSealed, AutonomousCheck(0x9a247fa1));
-        if (_enabled) {
-            require(_dstEid != 0 && _destination != address(0), AutonomousCheck(0x0f0420b8));
-            require(bridgeMinReceivedBps >= 9000, AutonomousCheck(0x6767d579));
+    function assetSealed(address token) external view returns (bool) {
+        return _revenue.policy.assets[token].installed;
+    }
+
+    function conversionMaxInput(address token) external view returns (uint256) {
+        return _revenue.policy.assets[token].maxInput;
+    }
+
+    function conversionMinUsdc(address token) external view returns (uint256) {
+        return _revenue.policy.assets[token].minUsdc;
+    }
+
+    function conversionCooldown(address token) external view returns (uint64) {
+        return _revenue.policy.assets[token].cooldown;
+    }
+
+    function swapFeeds(address token) external view returns (address) {
+        return _revenue.policy.assets[token].feed;
+    }
+
+    function swapFeedMaxAges(address token) external view returns (uint32) {
+        return _revenue.policy.assets[token].maxAge;
+    }
+
+    function swapFeedSlippageBps(address token) external view returns (uint16) {
+        return _revenue.policy.assets[token].slippageBps;
+    }
+
+    function conversionRouters(address token) external view returns (address) {
+        return _revenue.policy.assets[token].router;
+    }
+
+    function swapPoolFees(address token) external view returns (uint24) {
+        return _revenue.policy.assets[token].fee;
+    }
+
+    function conversionPath(address token) external view returns (bytes memory) {
+        return _revenue.policy.assets[token].path;
+    }
+
+    function keeperBountyDay(address actor) external view returns (uint64 day) {
+        (day,) = TreasuryPolicyLib.sourceSpent(_revenue, actor, 0);
+    }
+
+    function keeperBountyDailySpent(address actor) external view returns (uint256 spent) {
+        (, spent) = TreasuryPolicyLib.sourceSpent(_revenue, actor, 0);
+    }
+
+    function strategyCheckpointBountyDay(address actor) external view returns (uint64 day) {
+        (day,) = TreasuryPolicyLib.sourceSpent(_revenue, actor, 1);
+    }
+
+    function strategyCheckpointBountyDailySpent(address actor) external view returns (uint256 spent) {
+        (, spent) = TreasuryPolicyLib.sourceSpent(_revenue, actor, 1);
+    }
+
+    function hedgeBountyDay(address actor) external view returns (uint64 day) {
+        (day,) = TreasuryPolicyLib.sourceSpent(_revenue, actor, 3);
+    }
+
+    function hedgeBountyDailySpent(address actor) external view returns (uint256 spent) {
+        (, spent) = TreasuryPolicyLib.sourceSpent(_revenue, actor, 3);
+    }
+
+    function lastPaidStrategyCheckpointEpoch(address actor) external view returns (uint64) {
+        return _revenue.policy.lastEpoch[actor];
+    }
+
+    function governancePolicy() external view returns (address governance, address catalogue, address registry) {
+        TreasuryPolicyLib.Policy storage p = _revenue.policy;
+        return (p.governance, p.catalogue, p.registry);
+    }
+
+    function installGovernancePolicy(address governance, address catalogue, address registry) external onlyOwner {
+        TreasuryPolicyLib.installGovernancePolicy(_revenue, governance, catalogue, registry);
+    }
+
+    function approvedSourceDigest(bytes32 id, address factory, address[6] calldata actors)
+        external
+        view
+        returns (bytes32 binding)
+    {
+        ITreasuryFactory f = ITreasuryFactory(factory);
+        binding = keccak256(abi.encode(block.chainid, address(this), id, factory, actors));
+        for (uint8 i; i < 6; ++i) {
+            binding = keccak256(abi.encode(binding, actors[i] == address(0) ? bytes32(0) : actors[i].codehash));
         }
-        bridgeEnabled = _enabled;
-        bridgeDestinationEid = _dstEid;
-        bridgeDestinationAddress = _destination;
-        emit BridgeConfigured(_enabled, _dstEid, _destination);
+        for (uint8 i; i < 2; ++i) {
+            (address token, address feed, uint32 age, bytes memory path) = f.sourceAsset(id, i);
+            (uint256 input, uint256 minimum, uint64 cooldown, uint16 slippage) = f.sourceAssetLimits(id, i);
+            binding = keccak256(abi.encode(binding, token, feed, age, path, input, minimum, cooldown, slippage));
+        }
+        return binding;
     }
 
-    function setRevenueDestination(address destination) external onlyOwner {
-        require(!configurationSealed && destination != address(0), AutonomousCheck(0x9a247fa1));
-        revenueDestination = destination;
+    function installApprovedSource(bytes32 instanceId, address factory) external nonReentrant {
+        ITreasuryFactory f=ITreasuryFactory(factory);
+        (address manager,address first,address second)=f.sourceInstallationAssets(instanceId);
+        address[2] memory newAssets = _installSourceRouter(manager, first, second);
+        AutonomousRevenueLib.installApprovedSource(_revenue, instanceId, factory, newAssets);
     }
 
-    function forwardRevenue(uint256 amount) external nonReentrant {
-        require(!distributionsPaused() && revenueDestination != address(0), AutonomousCheck(0x94eb4862));
-        _syncUsdc();
-        _requireDistributableUsdc(amount);
-        AutonomousRevenueLib.debit(_revenue, address(usdc), amount);
-        usdc.safeTransfer(revenueDestination, amount);
-        emit FeesDistributed(amount);
+    function installCompanySource(address[6] calldata actors, TreasuryPolicyLib.CompanyAsset[2] calldata assets)
+        external nonReentrant
+    {
+        address[2] memory newAssets = _installSourceRouter(actors[1], assets[0].token, assets[1].token);
+        AutonomousRevenueLib.installCompanySource(_revenue, actors, assets, newAssets);
+    }
+    error UnreachableConversionMinimum(address token);
+
+    function _installSourceRouter(address manager,address first,address second) private returns(address[2] memory newAssets){
+        address router;
+        assembly("memory-safe"){
+            mstore(0,shl(224,0xc31c9c07)) // swapRouter()
+            let ok:=staticcall(30000,manager,0,4,0,32)
+            if and(ok,eq(returndatasize(),32)){router:=mload(0)}
+        }
+        if(router==address(0))router=address(swapRouter);
+        require(router.code.length!=0,AutonomousCheck(0x2027c175));
+        // The following source validation and these writes are atomic. A fake
+        // source reverts everything; a later source cannot overwrite a route.
+        newAssets = [first, second];
+        for (uint256 i; i < newAssets.length; ++i) {
+            address token = newAssets[i];
+            TreasuryPolicyLib.Asset storage asset = _revenue.policy.assets[token];
+            if (!asset.installed) asset.router = router;
+            if (token == address(usdc)) newAssets[i] = address(0);
+        }
+    }
+
+    function sourceBounty(address source, uint8 kind) external view returns (uint256 amount, uint256 cap) {
+        return TreasuryPolicyLib.sourceBounty(_revenue, source, kind);
+    }
+
+    function bountyBounds(uint8 kind) external view returns (uint256, uint256, uint256, uint256, uint256, uint256) {
+        return TreasuryPolicyLib.bountyBounds(kind, usdcDecimals);
+    }
+
+    function setSourceBounty(address source, uint8 kind, uint256 amount, uint256 dailyCap) external {
+        TreasuryPolicyLib.setSourceBounty(_revenue, source, kind, amount, dailyCap);
+    }
+
+    function setGovernanceBounties(uint256 control, uint256 action, uint256 globalCap, uint256 addressCap) external {
+        TreasuryPolicyLib.setGovernanceBounties(_revenue, control, action, globalCap, addressCap);
+    }
+
+    function governanceBountyState(address keeper)
+        external
+        view
+        returns (TreasuryPolicyLib.GovSettings memory, uint256, uint256, uint256, uint256, uint256, uint64, uint256)
+    {
+        return TreasuryPolicyLib.governanceState(_revenue, keeper);
+    }
+
+    function governanceBountyKeyConsumed(bytes32 key) external view returns (bool) {
+        return _revenue.policy.consumed[key];
+    }
+
+    function pruneBountyWindows(address keeper, uint256 max) external {
+        TreasuryPolicyLib.pruneGovernance(_revenue, keeper, max);
+    }
+
+    function payGovernanceBounty(uint8 category, bytes32 actionKey, address executor)
+        external
+        nonReentrant
+        returns (uint256 paid)
+    {
+        return TreasuryPolicyLib.payGovernanceBounty(_revenue, category, actionKey, executor);
+    }
+
+    function performGovernanceBountyTransfer(address keeper, uint256 amount) external {
+        require(msg.sender == address(this));
+        usdc.safeTransfer(keeper, amount);
+    }
+
+    function performConversionBountyTransfer(address keeper, uint256 amount) external returns (uint256) {
+        return TreasuryPolicyLib.payConversionBounty(_revenue, address(usdc), keeper, amount);
+    }
+
+    function keeperBountyEnabled() external view returns (bool) {
+        return _revenue.legacy.keeperBountyEnabled;
+    }
+
+    function keeperBountyAmount() external view returns (uint256) {
+        return _revenue.legacy.keeperBountyAmount;
+    }
+
+    function keeperBountyDailyCap() external view returns (uint256) {
+        return _revenue.legacy.keeperBountyDailyCap;
+    }
+
+    function strategyCheckpointBountyEnabled() external view returns (bool) {
+        return _revenue.legacy.strategyCheckpointBountyEnabled;
+    }
+
+    function strategyCheckpointBountyAmount() external view returns (uint256) {
+        return _revenue.legacy.strategyCheckpointBountyAmount;
+    }
+
+    function strategyCheckpointBountyDailyCap() external view returns (uint256) {
+        return _revenue.legacy.strategyCheckpointBountyDailyCap;
+    }
+
+    function hedgeBountyEnabled() external view returns (bool) {
+        return _revenue.legacy.hedgeBountyEnabled;
+    }
+
+    function hedgeBountyAmount() external view returns (uint256) {
+        return _revenue.legacy.hedgeBountyAmount;
+    }
+
+    function hedgeBountyDailyCap() external view returns (uint256) {
+        return _revenue.legacy.hedgeBountyDailyCap;
+    }
+
+    function depositBountyEnabled() external view returns (bool) {
+        return _revenue.legacy.depositBountyEnabled;
+    }
+
+    function depositBountyAmount() external view returns (uint256) {
+        return _revenue.legacy.depositBountyAmount;
+    }
+
+    function depositBountyCooldown() external view returns (uint64) {
+        return _revenue.legacy.depositBountyCooldown;
+    }
+
+    function depositBountyKeeperCooldown() external view returns (uint64) {
+        return _revenue.legacy.depositBountyKeeperCooldown;
+    }
+
+    function depositBountyDailyCap() external view returns (uint256) {
+        return _revenue.legacy.depositBountyDailyCap;
+    }
+
+    function conversionBountyEnabled() external view returns (bool) {
+        return _revenue.legacy.conversionBountyEnabled;
+    }
+
+    function conversionBountyAmount() external view returns (uint256 amount) {
+        if (_revenue.policy.governance != address(0)) {
+            (amount,) = TreasuryPolicyLib.sourceBounty(_revenue, address(this), 4);
+        } else {
+            amount = _revenue.legacy.conversionBountyAmount;
+        }
+    }
+
+    function conversionBountyDailyCap() external view returns (uint256 cap) {
+        (, cap) = TreasuryPolicyLib.sourceBounty(_revenue, address(this), 4);
+    }
+
+    function conversionBountyCooldown() external view returns (uint64) {
+        return _revenue.legacy.conversionBountyCooldown;
+    }
+
+    function lastConversionBountyAt() external view returns (uint64) {
+        return _revenue.legacy.lastConversionBountyAt;
+    }
+
+    function conversionBountyMinRatio() external view returns (uint16) {
+        return _revenue.legacy.conversionBountyMinRatio;
     }
 }

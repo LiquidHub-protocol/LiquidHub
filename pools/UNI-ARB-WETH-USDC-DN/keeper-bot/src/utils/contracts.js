@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 const { ethers } = require('ethers');
+const {manifestAbi}=require('./public-pool-manifest');
 
 // RangeManager ABI (only functions needed by keeper)
 const RANGEMANAGER_ABI = [
@@ -20,8 +21,9 @@ const RANGEMANAGER_ABI = [
   "function positionManager() external view returns (address)",
   "function strategyEngine() external view returns (address)",
   "function protocolBotAddress() external view returns (address)",
-  // getOwnerPositions: confirme qu'un NFT existe (depot permissionless interdit si aucune position)
-  "function getOwnerPositions() external view returns (uint256[] memory)"
+  // getOwnerPositions also identifies the public first-mint/restart path
+  "function getOwnerPositions() external view returns (uint256[] memory)",
+  "function getCurrentBalances() external view returns (uint256 balance0,uint256 balance1)"
 ];
 
 const RANGE_STRATEGY_ENGINE_ABI = [
@@ -69,7 +71,7 @@ const VAULT_ABI = [
   // --- depot permissionless ---
   // processDepositPermissionless traite 1 depot de la file (atomique) : shares (oracle) -> swaps
   // bornes oracle -> addLiquidity -> deposit bounty. Verrou anti-withdraw concurrent. REVERT si file
-  // vide / bootstrap initial reserve au bot / cache prix perime / minOut < plancher oracle. Après le
+  // vide / installation non scellee / cache prix perime / minOut < plancher oracle. Après le
   // premier mint, un keeper peut recréer une position DN disparue à la suite d'un retrait intégral.
   // Le hedge DN est ouvert ATOMIQUEMENT on-chain dans processDepositPermissionless (DnDepositLib) +
   "function getPendingDepositsCount() external view returns (uint256)",
@@ -80,7 +82,8 @@ const VAULT_ABI = [
   // (PAS getOptimalSwapParams du RangeManager, qui reflète l état rebalance/post-burn).
   "function getDepositSwapParams() external view returns (bool zeroForOne, uint256 amountIn)",
   "function syncFeesForDeposits() external",
-  "function isRebalancing() external view returns (bool)"
+  "function isRebalancing() external view returns (bool)",
+  "function getRebalanceLockStatus() external view returns (bool locked,uint64 startedAt)"
 ];
 
 // Treasury ABI (for bounty info + USDC balance check)
@@ -93,6 +96,8 @@ const TREASURY_ABI = [
   "function hedgeBountyAmount() external view returns (uint256)",
   "function depositBountyEnabled() external view returns (bool)",
   "function depositBountyAmount() external view returns (uint256)",
+  "function sourceBounty(address source,uint8 kind) view returns(uint256 amount,uint256 cap)",
+  "function sourceBountyReserve(address source) view returns(uint256)",
   "function usdc() external view returns (address)"
 ];
 
@@ -103,6 +108,7 @@ const ERC20_ABI = [
 ];
 
 const PAUSE_CONTROLLER_ABI = [
+  "function lifecycle() external view returns (uint8)",
   "function inflowsPaused() external view returns (bool)",
   "function withdrawalsPaused() external view returns (bool)"
 ];
@@ -124,7 +130,10 @@ const SECURE_BOT_MODULE_ABI = [
   "function progressiveInitialZeroForOne() external view returns (bool)",
   "function beginProgressiveRebalance(bytes32 expectedDecisionHash) external",
   "function continueProgressiveRebalance(uint256 amountIn, uint256 minAmountOut) external",
+  "function continueProgressiveRebalanceWithRoute(uint256 amountIn, uint256 minAmountOut, uint8 route, bytes data) external",
   "function finalizeProgressiveRebalance(uint256 amountIn, uint256 minAmountOut) external",
+  "function recoverProgressiveToIdle() external",
+  "function mintIdlePosition() external",
   "function getProgressiveSwapParams() external view returns (tuple(bool swapNeeded, bool zeroForOne, uint256 amountIn, uint256 currentBalance0, uint256 currentBalance1, uint256 targetRatio0Bps, int24 tickLower, int24 tickUpper))"
 ];
 
@@ -156,22 +165,22 @@ const AAVE_HEDGE_ABI = [
 function createContracts(provider) {
   const rangeManager = new ethers.Contract(
     process.env.RANGEMANAGER_ADDRESS,
-    RANGEMANAGER_ABI,
+    manifestAbi('rangeManager',RANGEMANAGER_ABI),
     provider
   );
   const vault = new ethers.Contract(
     process.env.VAULT_ADDRESS,
-    VAULT_ABI,
+    manifestAbi('vault',VAULT_ABI),
     provider
   );
   const strategyEngine = new ethers.Contract(
     process.env.RANGE_STRATEGY_ENGINE_ADDRESS,
-    RANGE_STRATEGY_ENGINE_ABI,
+    manifestAbi('engine',RANGE_STRATEGY_ENGINE_ABI),
     provider
   );
   const secureBotModule = new ethers.Contract(
     process.env.SAFE_MODULE_ADDRESS,
-    SECURE_BOT_MODULE_ABI,
+    manifestAbi('module',SECURE_BOT_MODULE_ABI),
     provider
   );
   // hedgeManager is optional — only attached when AAVE_HEDGE_MANAGER_ADDRESS is configured.
@@ -179,7 +188,7 @@ function createContracts(provider) {
   if (process.env.AAVE_HEDGE_MANAGER_ADDRESS) {
     hedgeManager = new ethers.Contract(
       process.env.AAVE_HEDGE_MANAGER_ADDRESS,
-      AAVE_HEDGE_ABI,
+      manifestAbi('hedge',AAVE_HEDGE_ABI),
       provider
     );
   }
@@ -187,7 +196,7 @@ function createContracts(provider) {
   if (process.env.PAUSE_CONTROLLER_ADDRESS) {
     pauseController = new ethers.Contract(
       process.env.PAUSE_CONTROLLER_ADDRESS,
-      PAUSE_CONTROLLER_ABI,
+      manifestAbi('pause',PAUSE_CONTROLLER_ABI),
       provider
     );
   }
@@ -341,17 +350,37 @@ async function assertKeeperTopology(rpcPool, { rangeManager, vault, strategyEngi
  * Returns false for a known funding shortage, null for an unavailable read,
  * and true otherwise. Callers log this information and still run maintenance.
  */
+async function readBountyRate(rpcPool,treasury,source,kind,prefix){
+  return rpcPool.executePublicRead(async provider=>{
+    const c=treasury.connect(provider);
+    try{const [amount,cap]=await c.sourceBounty(source,kind);return{enabled:amount>0n,amount,cap,sourceSpecific:true};}
+    catch{const enabled=await c[`${prefix}BountyEnabled`](),amount=await c[`${prefix}BountyAmount`]();return{enabled,amount,cap:null,sourceSpecific:false};}
+  });
+}
+
+async function checkpointRequired(due, inflowsPaused, controller, rpcPool) {
+  if (!due || !inflowsPaused || !controller) return Boolean(due);
+  try {
+    const lifecycle = await rpcPool.executePublicRead(provider => controller.connect(provider).lifecycle());
+    return Number(lifecycle) !== 2;
+  } catch {
+    // Keep maintenance available during retirement when the status cannot be read.
+    return true;
+  }
+}
+
 async function checkBountyFunding(label, prefix, treasury, treasuryAddr, usdc, rpcPool) {
   if (!treasury || !treasuryAddr || !usdc) return true;
   try {
     return await rpcPool.executePublicRead(async (provider) => {
       const contract = treasury.connect(provider);
-      if (!await contract[`${prefix}BountyEnabled`]()) return true;
-      const amount = await contract[`${prefix}BountyAmount`]();
+      const kind={keeper:0,strategyCheckpoint:1,deposit:2,hedge:3}[prefix];
+      let amount,reserve;try{[amount]=await contract.sourceBounty(process.env.VAULT_ADDRESS,kind);reserve=await contract.sourceBountyReserve(process.env.VAULT_ADDRESS);}catch{if(!await contract[`${prefix}BountyEnabled`]())return true;amount=await contract[`${prefix}BountyAmount`]();}
       const balance = await usdc.connect(provider).balanceOf(treasuryAddr);
-      if (balance < amount) {
+      const available=reserve===undefined?balance:(balance<reserve?balance:reserve);
+      if (available < amount) {
         console.log(`  Treasury insufficiently funded for ${label} bounty (` +
-          `${ethers.formatUnits(balance, 6)} < ${ethers.formatUnits(amount, 6)} USDC) — action will execute without a bounty`);
+          `${ethers.formatUnits(available, 6)} < ${ethers.formatUnits(amount, 6)} USDC) — action will execute without a bounty`);
         return false;
       }
       return true;
@@ -363,6 +392,8 @@ async function checkBountyFunding(label, prefix, treasury, treasuryAddr, usdc, r
 }
 
 module.exports = {
+  checkpointRequired,
+  readBountyRate,
   checkBountyFunding,
   RANGEMANAGER_ABI,
   RANGE_STRATEGY_ENGINE_ABI,

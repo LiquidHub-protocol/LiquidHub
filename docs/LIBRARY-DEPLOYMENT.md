@@ -1,251 +1,148 @@
-# Bibliothèques et déploiement des pools LiquidHub
+# Native libraries and pool installation
 
-Le découpage comprend **4 bibliothèques pour une pool standard et 6 pour une pool DN**, Treasury comprise. Les contrats de pools conservent leurs permissions, leurs fonctions publiques et leurs règles scellées. Les calculs et vérifications sont répartis sans ajouter de pouvoir administratif.
+Additional internally approved contract families can be received after bootstrap without replacing the Arbitrum Governor, its network module or the existing Source coordinator. The Source Safe approves the exact model and actual chain bindings; an independently finalized storage proof authenticates that approval before the Arbitrum Safe receives and publishes its mirror. Existing models, pool Treasury and protected rights remain unchanged. See the [future-family reception workflow](GOVERNANCE-MULTICHAIN-OPERATIONS.md#company-approved-future-contract-families).
 
-| Bibliothèque | Rôle |
-| --- | --- |
-| AutonomousRevenueLib | Commissions, réserves de bounties, conversions USDC, Stargate et transferts déterministes. Identique en standard, DN et SwapTreasury ; la Treasury ne dépend que de cette bibliothèque. |
-| RangeOperations | Opérations LP, swaps et calculs de range. |
-| ProtocolAccountingLib | Valorisation, lectures oracle/TWAP, suivi des positions et règlement des retraits ; normalisation de l’inventaire en DN. |
-| ProtocolSafetyLib | Contrôles d’exécution canonique, installation, secours et paramètres bornés de la Safe ; contrôles HF en DN. |
-| DnDepositLib — DN uniquement | Planification des dépôts et interaction atomique LP/Aave. |
-| RangeStrategyDnLib — DN uniquement | Projections et décisions de stratégie DN. |
+The native suites contain **eight linked libraries in each Standard/STABLE suite and ten in DN, including the shared Treasury's dependencies**. A linked library executes in its caller's context; it is not another Treasury or administrative authority. TechnicalGovernance separately links GovernanceExecutionLib and GovernanceBallotLib once for shared governance. The ballot library and PoolCatalogue also link GovernanceExecutionLib; none is added to every pool.
 
-La compilation de production impose **au moins 2 048 octets de marge sous EIP-170 pour chaque contrat et chaque bibliothèque déployée**. Cette réserve sert aux futures versions des templates ; les pools scellées restent immuables. Le contrôle vérifie également que le catalogue respecte les dépendances réelles du bytecode. Le dashboard exécute les scripts de bibliothèques dans cet ordre et affiche chacune ; un script Forge individuel ne lance pas les autres scripts.
+Use the [governance installation guide](../pools/governance/ARB/README.md), [native factory guide](../pools/factory/ARB/README.md) and [depositor-voting guide](../pools/depositor-voting/README.md) for the public installation interfaces. A single Forge deployment command does not implicitly deploy every other library.
 
-Les commandes ci-dessous constituent le parcours manuel. Les transactions de déploiement et le batch Safe doivent être signés et exécutés par l’opérateur ; cette mise à jour du code n’en exécute aucune.
+## Responsibilities and order
 
-## Tailles de production vérifiées
-
-| Contrat ou bibliothèque | Standard : octets / marge | DN : octets / marge |
+| Library | Responsibility | Family |
 | --- | --- | --- |
-| MultiUserVault | 21 559 / 3 017 | 22 504 / 2 072 |
-| RangeManager | 21 678 / 2 898 | 22 520 / 2 056 |
-| RangeStrategyEngine | 21 970 / 2 606 | 22 274 / 2 302 |
-| SecureBotModule | 21 313 / 3 263 | 21 738 / 2 838 |
-| PauseController | 3 200 / 21 376 | 3 200 / 21 376 |
-| Treasury | 22 448 / 2 128 | 22 448 / 2 128 |
-| AutonomousRevenueLib | 21 376 / 3 200 | 21 376 / 3 200 |
-| RangeOperations | 20 826 / 3 750 | 21 482 / 3 094 |
-| ProtocolAccountingLib | 15 021 / 9 555 | 19 506 / 5 070 |
-| ProtocolSafetyLib | 16 625 / 7 951 | 21 942 / 2 634 |
-| AaveHedgeManager | — | 22 354 / 2 222 |
-| DnDepositLib | — | 21 906 / 2 670 |
-| RangeStrategyDnLib | — | 20 103 / 4 473 |
+| TreasurySettlementLib | Executes a protected sale and rolls back an unsuccessful route before a retry | All |
+| TreasuryPolicyLib | Treasury fees, distributions and bounty policy | All |
+| AutonomousRevenueLib | Revenue settlement and Aave settlement primitives | All |
+| RangeOperations | Liquidity math, mint, burn and bounded swaps | All |
+| StrategyStateLib | Strategy state, progressive execution and validated routes | All |
+| ProtocolAccountingLib | Position accounting and protected prices | All |
+| DnDepositLib | DN admission, oracle minima and hedge post-checks | DN |
+| RangeStrategyDnLib | DN projections, normalization and native hedge venue selection | DN |
+| ProtocolSafetyLib | Permissions, protections and HF repairs | All |
+| VaultAccountingLib | Shares, queues, exits, compound and accounting orchestration | All |
 
-Profil : Foundry 1.8.5, Solidity 0.8.36, via-IR, optimizer runs = 1, Paris, métadonnées de bytecode désactivées. Les bibliothèques de revenus sont identiques dans les deux pools et SwapTreasury.
+Standard order: **TreasurySettlementLib → TreasuryPolicyLib → AutonomousRevenueLib → RangeOperations → StrategyStateLib → ProtocolAccountingLib → ProtocolSafetyLib → VaultAccountingLib**. For DN, insert **DnDepositLib, then RangeStrategyDnLib after ProtocolAccountingLib and before ProtocolSafetyLib**. The order is not a claim that every library links every preceding library.
 
-## 🔴 1. Registre de la blockchain
+Link TreasuryPolicyLib to the received TreasurySettlementLib. Link AutonomousRevenueLib to both libraries. For a reused chain Treasury, verify and retain the library addresses in its existing bytecode.
 
-Un registre peut être partagé par toutes les pools d’une même blockchain. S’il est conservé, vérifier son adresse et son réseau et passer au point 2. Pour un nouveau registre, vider uniquement `REGISTRY_ADDRESS` dans son `.env`, renseigner la clé du wallet de déploiement, puis :
+Use the actual compiled linkReferences and the received [public runtime layout](../pools/factory/ARB/pool-layout.json) as the link inventory. A template commits exact linked creation code and constructor schemas. Standard/DN libraries are not interchangeable merely because their names match. A new suite may use a different deployment of a shared library while its common Treasury keeps its own previously received links.
 
-```bash
-cd /Users/ArnaudPerrot/RangeManager/app/pools/Registry/ARB
-set -a
-source .env
-set +a
-forge script script/DeployRegistry.s.sol:DeployRegistry --rpc-url "$RPC_URL" --chain "$CHAINID" --broadcast --verify --verifier "$FOUNDRY_VERIFIER"
+## Measured native bytecode
+
+The following measurements come from the native source compilation inventory dated **30 October 2026**. Runtime bytes are measured from deployedBytecode.object; margin is 24,576 minus that length. Link placeholders have the same width as their final addresses. This is compilation evidence, not a network deployment receipt.
+
+| Contract / library | EXPOSED: bytes / margin | STABLE: bytes / margin | DN: bytes / margin |
+| --- | --- | --- | --- |
+| MultiUserVault | 21 523 / 3 053 | 21 523 / 3 053 | 22 508 / 2 068 |
+| RangeManager | 21 739 / 2 837 | 21 824 / 2 752 | 22 265 / 2 311 |
+| RangeStrategyEngine | 21 026 / 3 550 | 21 026 / 3 550 | 20 638 / 3 938 |
+| SecureBotModule | 20 793 / 3 783 | 20 904 / 3 672 | 22 217 / 2 359 |
+| PauseController | 8 775 / 15 801 | 8 775 / 15 801 | 8 775 / 15 801 |
+| Treasury | 20 108 / 4 468 | 20 108 / 4 468 | 20 108 / 4 468 |
+| TreasuryPolicyLib | 21 943 / 2 633 | 21 943 / 2 633 | 21 943 / 2 633 |
+| AutonomousRevenueLib | 22 147 / 2 429 | 22 147 / 2 429 | 22 147 / 2 429 |
+| RangeOperations | 21 735 / 2 841 | 22 399 / 2 177 | 22 392 / 2 184 |
+| StrategyStateLib | 22 295 / 2 281 | 22 295 / 2 281 | 22 302 / 2 274 |
+| ProtocolAccountingLib | 17 940 / 6 636 | 18 047 / 6 529 | 22 401 / 2 175 |
+| ProtocolSafetyLib | 16 624 / 7 952 | 16 624 / 7 952 | 22 106 / 2 470 |
+| VaultAccountingLib | 20 010 / 4 566 | 20 220 / 4 356 | 22 182 / 2 394 |
+| AaveHedgeManager | — | — | 22 256 / 2 320 |
+| DnDepositLib | — | — | 21 614 / 2 962 |
+| RangeStrategyDnLib | — | — | 21 345 / 3 231 |
+
+Native compiler profile: Solidity 0.8.38, via-IR, optimizer one run, Paris, no CBOR/metadata hash. These measurements used a 2,048-byte EIP-170 margin. Current builds enforce the project’s component-specific size checks, including a 1,024-byte minimum runtime margin for the native Treasury. Recompute after any source or compiler change. Margin is for future versions, not an ability to rewrite sealed instances.
+
+## Warning-free pinned dependency preparation
+
+Solidity 0.8.38 builds reject compiler warnings in protocol sources **and dependencies**. No dependency directory is exempt. Keep the pinned versions: forge-std v1.16.1 for the Registry/governance/factory dependency tree, v1.9.7 for the native pool and swap test trees, and OpenZeppelin v4.8.3. After checking the upstream commit, apply the included idempotent compatibility overlay to each installed dependency copy, before checksum verification or compilation. From the public repository root:
+
+```sh
+node registry/contracts/ci-overrides/patch-solidity-compatibility.cjs registry/contracts/lib/forge-std/src forge-std
+node registry/contracts/ci-overrides/patch-solidity-compatibility.cjs registry/contracts/lib/openzeppelin-contracts/contracts openzeppelin
 ```
 
-Reporter l’adresse dans `REGISTRY_ADDRESS` du registre et des pools du même réseau. Supprimer ensuite la clé privée du `.env` du registre et exécuter `unset PRIVATE_KEY` dans le terminal. La transmission des adaptateurs aux wallets (MetaMask, Rabby, Zerion…) reste une démarche séparée du déploiement.
+Apply these two commands to the swap dependency root when it is installed independently. A shared dependency tree only needs one application. The native pools also require the four compatibility files listed below. The overlay modernizes the existing memory-safe assembly assertion without changing its body; forge-std also loses its redundant ABIEncoderV2 pragma and reserved `error` argument name. It does not upgrade a library, insert a new safety assertion, or deploy a contract. `foundry-dependencies.sha256` records the prepared dependency bytes. Oversized test/script harness diagnostics alone are exempted; production runtime and initcode limits remain independently enforced by the size gates.
 
-## 🔴 2. Configuration de la pool, compilation et wrappers oracle
+### Native pool dependencies for a clean checkout
 
-Depuis **le dossier de la pool choisie**, standard ou DN :
-
-```bash
-cd /Users/ArnaudPerrot/RangeManager/app/pools/UNI-ARB-WETH-USDC
-# Pour le DN, utiliser à la place :
-# cd /Users/ArnaudPerrot/RangeManager/app/pools/UNI-ARB-WETH-USDC-DN
-set -a
-source .env
-set +a
-forge build --sizes --skip test --skip script
-node ../check-library-layout.js .
-```
-
-Utiliser le profil Foundry épinglé dans le dépôt. Avant les signatures, rejouer les tests complets depuis la racine du dépôt :
+EXPOSED, DN and STABLE use the same five upstream revisions. Use Foundry 1.9.0 and the pool's pinned Solidity 0.8.38 configuration. The following commands run from the public repository root in Bash. Set `project` to the pool to prepare and start with an empty dependency directory.
 
 ```bash
-cd /Users/ArnaudPerrot/RangeManager
-LIQUIDHUB_TEST_RPC_TIER=premium node app/scripts/run-contract-tests.js app/pools/UNI-ARB-WETH-USDC full
-# Ou, pour la pool DN :
-LIQUIDHUB_TEST_RPC_TIER=premium node app/scripts/run-contract-tests.js app/pools/UNI-ARB-WETH-USDC-DN full
+(
+  set -eu
+  project=pools/UNI-ARB-WETH-USDC
+  lib="$project/lib"
+  fixes=registry/contracts/ci-overrides
+  mkdir "$lib"
+  fetch() {
+    git clone --quiet --depth 1 --branch "$3" "https://github.com/$2.git" "$lib/$1"
+    test "$(git -C "$lib/$1" rev-parse HEAD)" = "$4"
+  }
+  fetch forge-std foundry-rs/forge-std v1.9.7 77041d2ce690e692d6e03cc812b57d1ddaa4d505
+  fetch openzeppelin-contracts OpenZeppelin/openzeppelin-contracts v4.8.3 0a25c1940ca220686588c4af3ec526f725fe2582
+  fetch chainlink-brownie-contracts smartcontractkit/chainlink-brownie-contracts 1.3.0 5cb41fbc9b525338b6098da5ea7dd0b7e92f89e4
+  fetch v3-core Uniswap/v3-core v1.0.0 e3589b192d0be27e100cd0daaf6c97204fdb1899
+  fetch v3-periphery Uniswap/v3-periphery v1.0.0 464a8a49611272f7349c970e0fadb7ec1d3c1086
+
+  node "$fixes/patch-solidity-compatibility.cjs" "$lib/forge-std/src" forge-std
+  node "$fixes/patch-solidity-compatibility.cjs" "$lib/openzeppelin-contracts/contracts" openzeppelin
+  cp "$fixes/PoolAddress.sol" "$lib/v3-periphery/contracts/libraries/PoolAddress.sol"
+  for file in IERC721.sol IERC721Metadata.sol IERC721Enumerable.sol; do
+    cp "$fixes/$file" "$lib/openzeppelin-contracts/contracts/token/ERC721/$file"
+  done
+  cd "$project"
+  if command -v sha256sum >/dev/null; then
+    sha256sum --check foundry-dependencies.sha256
+  else
+    shasum -a 256 --check foundry-dependencies.sha256
+  fi
+  forge build
+)
 ```
 
-Revenir ensuite dans le dossier de la pool choisie et recharger sa configuration :
+Repeat with `pools/UNI-ARB-WETH-USDC-DN` and `pools/UNI-ARB-USDC-USDT0`, or copy the prepared `lib` into those fresh projects and verify their manifests before building. The four replacement files are included under [ci-overrides](../registry/contracts/ci-overrides). The manifest covers the expected pool address calculation and the ERC-721 interfaces used by the Uniswap imports.
 
-```bash
-cd /Users/ArnaudPerrot/RangeManager/app/pools/UNI-ARB-WETH-USDC
-# Pour le DN : cd /Users/ArnaudPerrot/RangeManager/app/pools/UNI-ARB-WETH-USDC-DN
-set -a
-source .env
-set +a
+After obtaining and preparing these separately licensed dependencies, compile from the public repository root:
+
+```sh
+forge build --root pools/UNI-ARB-WETH-USDC
+forge build --root pools/UNI-ARB-WETH-USDC-DN
+forge build --root pools/UNI-ARB-USDC-USDT0
+forge build --root pools/governance/ARB
+forge build --root pools/factory/ARB
+node pools/factory/ARB/export-abi.js
 ```
 
-Les forks et le proxy RPC de test ne transmettent aucune transaction réelle. Renseigner la Safe existante, le réseau et les politiques du template. Aucun contrôle du nombre de signataires ou du seuil de la Safe ne bloque cette installation ; les contrôles d’adresse, de réseau et de code restent actifs.
+The exporter produces abi.json, pool-abis.json and pool-layout.json. Runtime discovery uses those received public artifacts without needing compiler output. Native link references, code hashes, ABIs and normalized runtime checks identify every actually linked library, including qualified Treasury-only addresses when they differ from a new suite.
 
-Renseigner les vrais feeds Chainlink dans `TOKEN0_ORACLE_RAW`, `TOKEN1_ORACLE_RAW`, `NATIVE_ORACLE_RAW` et `TREASURY_USDC_ORACLE_RAW`. Si des wrappers compatibles sont déjà déployés, conserver leurs adresses et effectuer le preflight ci-dessous. Sinon :
+## Shared Treasury and sealed installation
 
-```bash
-forge script script/00_DeploySequencerWrappers.s.sol:DeploySequencerWrappers --rpc-url "$RPC_URL" --chain "$CHAINID" --broadcast --verify --verifier "$FOUNDRY_VERIFIER"
-```
+The shared governance components are Governor, Membership, ExposureJournal, Catalogue, snapshots, Registry and chain-local DepositorVoting. Each pool additionally has a GovernanceFeeRebate escrow for commission accounting. That escrow is a contract, not another library or company Treasury, and it cannot consume user principal.
 
-Reporter les quatre sorties dans `TOKEN0_ORACLE_ADDRESS`, `TOKEN1_ORACLE_ADDRESS`, `NATIVE_ORACLE_ADDRESS` et `TREASURY_USDC_ORACLE_ADDRESS`, puis recharger le fichier et vérifier :
+The three initial pool suites share one Arbitrum Treasury. Configure their sources, authentic actors, routes and protected reserves before sealing the shared Treasury once. Each pool then installs its typed authorities, voting, exposure and rebate bindings and seals its own suite. The Governor registers Registry, ExposureJournal and DepositorVoting before the first user share. Separate Safe and bootstrap receipts, when required, remain independently verified. The first mint is public, including for non-member keepers.
 
-```bash
-set -a
-source .env
-set +a
-forge script script/01b_PreflightWrappers.s.sol:PreflightWrappers --rpc-url "$RPC_URL" --chain "$CHAINID"
-```
+After governance policy sealing, unrestricted Treasury administration is closed. A factory-created source requires an adopted authorisation of the exact Catalogue instance and an active received factory through installApprovedSource. The founding Safe can publish through its independent manual lane. Only the founding Safe publishes internally approved DEX factories and models. Member ballots authorize exact pool instances from those active models, and may admit dependency configurations and supported EVM network packages under their fixed checks. Public factory finalization registers and connects each approved pool without a second registration ballot. The founding Safe also retains its separate authenticated, addition-only manual installation path for new pools. Existing sources, actors and routes cannot be rewritten. The Safe's bounded safety/bounty controls remain distinct from depositor settings and the immutable emergency HF threshold.
 
-## 🔴 3. Bibliothèques dans l’ordre des dépendances
+For an authorized factory instance, any public executor can start, resume and finish the staged native deployment without an additional company signature. Use the [factory guide](../pools/factory/ARB/README.md) for exact commands and received-prefix checks. Use the [standalone keeper guide](../governance/keeper-bot/README.md) for operator maintenance. No private AWS, database, hosting or PM2 runbook is needed by that public executor.
 
-Créer les bibliothèques de la nouvelle pool depuis son propre template. Les adresses standard et DN ne sont pas interchangeables, hormis le code commun d’AutonomousRevenueLib. Une reprise doit utiliser les bibliothèques et les liens exacts du même déploiement vérifié.
+Use the inventory alongside testing, economic calibration and verification of actual on-chain installation.
 
-Préparer les options de déploiement, puis déployer la bibliothèque de revenus indépendante :
+The initial EXPOSED, DN and STABLE suites each install their own source and rebate escrow into one Arbitrum Treasury before its one-time configuration seal. The STABLE suite is a received Standard source copy with a different engine profile and calibration; it introduces no extra library implementation.
 
-```bash
-DEPLOY_FLAGS=(--rpc-url "$RPC_URL" --chain "$CHAINID" --broadcast --verify --verifier "$FOUNDRY_VERIFIER")
-forge script script/00b_DeployAutonomousRevenueLib.s.sol:DeployAutonomousRevenueLib "${DEPLOY_FLAGS[@]}"
-```
+## Shared governance and Treasury update — 2 November 2026
 
-Reporter la sortie `AUTONOMOUS_REVENUE_LIB` dans le `.env`, recharger, puis :
+The fixed ballot/challenge/attendance state machine is separated into GovernanceBallotLib to keep deployment-size headroom. At that revision, pool library counts were seven/seven/nine. The contemporary compiler artifacts (Solidity0.8.38, optimizer1, viaIR, Paris, no metadata hash) give:
 
-```bash
-set -a
-source .env
-set +a
-LINK_FLAGS=(--libraries "src/AutonomousRevenueLib.sol:AutonomousRevenueLib:$AUTONOMOUS_REVENUE_LIB")
-forge script script/01_DeployLibrary.s.sol:DeployLibrary "${DEPLOY_FLAGS[@]}" "${LINK_FLAGS[@]}"
-```
+| Component | Runtime bytes | EIP-170 headroom |
+| --- | ---: | ---: |
+| TechnicalGovernance | 17,752 | 6,824 |
+| GovernanceBallotLib | 19,278 | 5,298 |
+| GovernanceExecutionLib | 16,676 | 7,900 |
+| PoolCatalogue | 22,156 | 2,420 |
+| GovernanceChainGateway | 12,280 | 12,296 |
+| Treasury | 21,963 | 2,613 |
+| TreasuryPolicyLib | 22,183 | 2,393 |
 
-Reporter `RANGE_OPERATIONS_LIB`, recharger, puis :
+All retain at least2,048 bytes below24,576. The older dated table above records its own source revision. These are compilation measurements, not network receipts.
 
-```bash
-set -a
-source .env
-set +a
-LINK_FLAGS+=(--libraries "src/RangeOperations.sol:RangeOperations:$RANGE_OPERATIONS_LIB")
-forge script script/01d_DeployProtocolAccountingLib.s.sol:DeployProtocolAccountingLib "${DEPLOY_FLAGS[@]}" "${LINK_FLAGS[@]}"
-```
-
-Reporter `PROTOCOL_ACCOUNTING_LIB`, recharger, puis ajouter le lien :
-
-```bash
-set -a
-source .env
-set +a
-LINK_FLAGS+=(--libraries "src/ProtocolAccountingLib.sol:ProtocolAccountingLib:$PROTOCOL_ACCOUNTING_LIB")
-```
-
-**DN uniquement :** déployer les deux bibliothèques DN avant la bibliothèque de sécurité :
-
-```bash
-forge script script/01b_DeployDnDepositLib.s.sol:DeployDnDepositLib "${DEPLOY_FLAGS[@]}" "${LINK_FLAGS[@]}"
-```
-
-Reporter `DN_DEPOSIT_LIB`, recharger, puis :
-
-```bash
-set -a
-source .env
-set +a
-LINK_FLAGS+=(--libraries "src/DnDepositLib.sol:DnDepositLib:$DN_DEPOSIT_LIB")
-forge script script/01c_DeployRangeStrategyDnLib.s.sol:DeployRangeStrategyDnLib "${DEPLOY_FLAGS[@]}" "${LINK_FLAGS[@]}"
-```
-
-Reporter `RANGE_STRATEGY_DN_LIB`, recharger, puis :
-
-```bash
-set -a
-source .env
-set +a
-LINK_FLAGS+=(--libraries "src/RangeStrategyDnLib.sol:RangeStrategyDnLib:$RANGE_STRATEGY_DN_LIB")
-```
-
-**Standard et DN :** terminer par ProtocolSafetyLib :
-
-```bash
-forge script script/00a_DeployProtocolSafetyLib.s.sol:DeployProtocolSafetyLib "${DEPLOY_FLAGS[@]}" "${LINK_FLAGS[@]}"
-```
-
-Reporter `PROTOCOL_SAFETY_LIB`, recharger et compléter les liens conservés pour le point 5 :
-
-```bash
-set -a
-source .env
-set +a
-LINK_FLAGS+=(--libraries "src/ProtocolSafetyLib.sol:ProtocolSafetyLib:$PROTOCOL_SAFETY_LIB")
-```
-
-## 🔴 4. Treasury, nouvelle ou partagée
-
-Une Treasury de commissions de pools peut servir plusieurs pools standard et DN sur la même blockchain et accueillir les actifs de nouvelles pools via leurs politiques d’installation scellées. SwapTreasury est distincte, à raison d’un projet de swap par blockchain. Les politiques et destinations d’une Treasury existante restent celles de son installation.
-
-Si une Treasury est conservée, renseigner son adresse dans `TREASURY_ADDRESS` et conserver son adresse de bibliothèque réelle dans `TREASURY_AUTONOMOUS_REVENUE_LIB`. Le wizard et le générateur de batch authentifient ses liens depuis le bytecode ; ne pas lui attribuer par défaut l’adresse de bibliothèque d’une nouvelle pool.
-
-Pour une nouvelle Treasury, vider `TREASURY_ADDRESS` dans le `.env`, recharger, puis :
-
-```bash
-set -a
-source .env
-set +a
-forge script script/Deploy_Treasury.s.sol:DeployTreasury "${DEPLOY_FLAGS[@]}" --libraries "src/AutonomousRevenueLib.sol:AutonomousRevenueLib:$AUTONOMOUS_REVENUE_LIB"
-```
-
-Reporter `TREASURY_ADDRESS` et `TREASURY_AUTONOMOUS_REVENUE_LIB` dans la configuration de chaque pool qui utilise cette Treasury. Pour cette nouvelle instance, `TREASURY_AUTONOMOUS_REVENUE_LIB` correspond à la bibliothèque passée à la commande ci-dessus. La propriété reste à accepter par la Safe au point 6.
-
-## 🔴 5. Contrats de la pool
-
-Régler `MIN_DEPOSIT_USD` avant la commande : `500000000` pour 5 USD en test, ou `10000000000` pour 100 USD en production. Recharger le fichier :
-
-```bash
-set -a
-source .env
-set +a
-```
-
-**Standard :** Vault, PauseController, RangeManager, RangeStrategyEngine et SecureBotModule :
-
-```bash
-forge script script/02_DeployContracts.s.sol:DeployContracts "${DEPLOY_FLAGS[@]}" "${LINK_FLAGS[@]}"
-```
-
-**DN :** les mêmes contrats, plus AaveHedgeManager :
-
-```bash
-forge script script/03_DeployAaveHedge.s.sol:DeployAaveHedge "${DEPLOY_FLAGS[@]}" "${LINK_FLAGS[@]}"
-```
-
-Ces commandes sont alternatives selon le template. Elles exigent les bibliothèques et la Treasury précédentes ; elles ne les déploient pas. Reporter `VAULT_ADDRESS`, `RANGEMANAGER_ADDRESS`, `SAFE_MODULE_ADDRESS`, `PAUSE_CONTROLLER_ADDRESS`, `RANGE_STRATEGY_ENGINE_ADDRESS` et, en DN, `AAVE_HEDGE_MANAGER_ADDRESS`. Conserver aussi le hash de transaction de déploiement du Vault. Vérifier les contrats et leur code dans l’explorateur du réseau.
-
-Supprimer `PRIVATE_KEY` du `.env` de la pool puis vider et vérifier l’environnement sans afficher la clé :
-
-```bash
-unset PRIVATE_KEY
-if [ -z "${PRIVATE_KEY-}" ]; then printf 'PRIVATE_KEY absent du terminal\n'; else printf 'PRIVATE_KEY encore présente\n'; fi
-```
-
-## 🔴 6. Batch Safe d’installation et vérification après exécution
-
-`ACCEPT_TREASURY_OWNERSHIP=true` si la Safe est encore `pendingOwner` de la Treasury, même si celle-ci a été déployée lors d’une étape précédente. Utiliser `false` lorsque la Safe en est déjà `owner`.
-
-Depuis le dossier de la pool :
-
-```bash
-node script/GenerateSafeBatch.js
-```
-
-Ce script vérifie les adresses, bibliothèques, routes, oracles et politiques avant de générer le JSON ; il ne déploie rien et ne signe pas. Il prépare les bindings, permissions publiques, bounties, destinations de conversion/bridge et verrous définitifs d’installation.
-
-Dans la Safe : **Transaction Builder → Upload batch → importer `script/safe-batch-<identifiant-de-pool-en-minuscules>.json` → Create Batch → signatures du multisig → Send Batch**.
-
-Après confirmation sur la blockchain :
-
-```bash
-node script/GenerateSafeBatch.js --verify-post-batch
-```
-
-Cette vérification est obligatoire avant le premier mint et l’ouverture aux utilisateurs. Conserver le JSON exécuté et son hash de transaction comme preuve d’installation. Le financement initial des bounties et du gas des opérateurs, le premier mint par la société, puis les mises à jour des adresses des bots/keepers restent nécessaires avant leur mise en service.
+See [Permanent external dependency approvals](GOVERNANCE-PUBLIC-GUIDE.md#permanent-external-dependency-approvals): approvals are permanent per chain and role, reused across pool instances; live safety checks and Safe emergency powers remain.
