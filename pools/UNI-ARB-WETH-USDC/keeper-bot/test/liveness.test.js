@@ -1084,3 +1084,32 @@ test('RPC error text cannot erase the journal; a corroborated mined revert can',
   const result=await pool._reconcilePendingSignedTxLocked();
   assert.equal(result.status,'failed');assert.equal(cleared,1);
 });
+
+test('missing public endpoints cannot consume critical RPC capacity', async () => {
+  const rpc = Object.assign(Object.create(RPCPool.prototype), {
+    publicProviders: [],
+    executeWithRetry() { assert.fail('Unexpected critical RPC access'); },
+  });
+  await assert.rejects(rpc.executePublicRead(() => 1), /Public RPC tier unavailable/);
+});
+
+test('keeper requires separate public and operational endpoints before startup', () => {
+  const names = ['RPC_URL', 'RPC_BACKUP_1', 'RPC_BACKUP_2'];
+  const keys = [...names, ...names.map(name => name + '_PUBLIC')];
+  const saved = new Map(keys.map(key => [key, process.env[key]]));
+  try {
+    names.forEach((name, i) => { process.env[name] = 'https://service' + i + '.example.org'; });
+    names.forEach((name, i) => { process.env[name + '_PUBLIC'] = 'https://public' + i + '.example.org'; });
+    delete process.env.RPC_BACKUP_2_PUBLIC;
+    assert.throws(() => new RPCPool(), /Three public RPC endpoints/);
+    process.env.RPC_BACKUP_2_PUBLIC = process.env.RPC_URL + '/';
+    assert.throws(() => new RPCPool(), /different endpoints/);
+    process.env.RPC_BACKUP_2_PUBLIC = process.env.RPC_URL_PUBLIC + '/rpc';
+    assert.throws(() => new RPCPool(), /distinct hosts/);
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});

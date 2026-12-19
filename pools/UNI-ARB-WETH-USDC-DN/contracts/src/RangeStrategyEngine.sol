@@ -7,6 +7,7 @@ import {StrategyStateLib} from "./StrategyStateLib.sol";
 import "./AutonomousPoolLib.sol";
 
 import "openzeppelin-contracts/contracts/access/Ownable.sol";
+import {Math} from "openzeppelin-contracts/contracts/utils/math/Math.sol";
 import "openzeppelin-contracts/contracts/security/ReentrancyGuard.sol";
 import "v3-core/contracts/interfaces/IUniswapV3Pool.sol";
 import "v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol";
@@ -341,6 +342,12 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
         revert InvalidConfiguration();
     }
 
+    /// Refresh the price-dependent decision without editing depositor votes or their revision.
+    function invalidateOracleDecision() external {
+        if (msg.sender != rangeManager) revert InvalidConfiguration();
+        _decisionConfigurationRevision = 0;
+    }
+
     function checkpointDue() public view override returns (bool) {
         return _configurationRevision != _decisionConfigurationRevision
             || uint64(block.timestamp / strategyConfig.epochSeconds) > _lastCheckpointEpoch;
@@ -459,7 +466,9 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
             decision.decisionHash
         );
 
-        if (!configurationOnly) {
+        if (msg.sender == _depositorPolicy.voting) {
+            if (!_liveDecision().dataFresh) revert StrategyDataUnavailable();
+        } else if (!configurationOnly) {
             KeeperWork.record(owner(), msg.sender);
             try IStrategyCheckpointTreasury(treasury).payStrategyCheckpointBounty(msg.sender, epoch) {} catch {}
         }
@@ -472,6 +481,17 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
     function validateDecision(bytes32 expectedHash) external view override returns (Decision memory decision) {
         decision = _liveDecision();
         if (decision.decisionHash != expectedHash || !decision.dataFresh) revert DecisionMismatch();
+    }
+
+    function validateMintRange(int24 lower, int24 upper, int24 liveTick) external view override {
+        if (_configurationRevision != _decisionConfigurationRevision || lower != _canonicalDecision.targetTickLower
+            || upper != _canonicalDecision.targetTickUpper || !_validMintRange(lower, upper, liveTick)) {
+            revert DecisionMismatch();
+        }
+    }
+
+    function _validMintRange(int24 lower, int24 upper, int24 liveTick) private view returns (bool) {
+        return RangeStrategyDnLib.rangeSkewWithinBounds(lower, upper, liveTick, _strategyTickSpacing, strategyConfig.maxSkewBps);
     }
 
     function _liveDecision() private view returns (Decision memory decision) {
@@ -489,16 +509,12 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
                 && (position.lower != decision.currentTickLower || position.upper != decision.currentTickUpper));
         uint256 maxExecutionDrift = _maxExecutionDrift();
         bool rangeAction = decision.action == Action.RANGE_AND_HEDGE;
-        bool strategyUnsafe =
-            (rangeAction
-                    && (!dn.configured
-                        || !RangeStrategyDnLib.rangeSkewWithinBounds(
-                            decision.targetTickLower,
-                            decision.targetTickUpper,
-                            liveTick,
-                            _strategyTickSpacing,
-                            strategyConfig.maxSkewBps
-                        ))) || (decision.action == Action.HEDGE_ONLY && !_hedgeControl(dn, position, liveTick).eligible);
+        bool rangeUnsafe = (rangeAction || decision.reason == ReasonCode.INITIAL_MINT_REQUIRED)
+            && !_validMintRange(decision.targetTickLower, decision.targetTickUpper, liveTick);
+        // A burned NFT makes the ordinary action stale. Its saved plan still has to respect the live skew.
+        if (rangeUnsafe) decision.decisionHash = bytes32(0);
+        bool strategyUnsafe = rangeUnsafe || (rangeAction && !dn.configured)
+            || (decision.action == Action.HEDGE_ONLY && !_hedgeControl(dn, position, liveTick).eligible);
         bool due = checkpointDue();
 
         if (
@@ -828,6 +844,34 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
 
     function currentTelemetry() external view override returns (Telemetry memory) {
         return _telemetry;
+    }
+
+    /// @notice A deposit collects V3 fees before its hedge check. Gross token0 fees bound the increase in
+    /// free token0 after commission and dust. The vault also checks the current drift, so both endpoints fit.
+    function depositFeesFitHedge(uint256 targetShort, uint256 effectiveShort, uint16 threshold) external view returns (bool) {
+        IRangeManagerStrategy manager = IRangeManagerStrategy(rangeManager);
+        uint256[] memory positions = manager.getOwnerPositions();
+        if (positions.length != 1) return false;
+        (,,,,, int24 lower, int24 upper, uint128 liquidity, uint256 last0,, uint128 owed0,) =
+            manager.positionManager().positions(positions[0]);
+        uint256 gross = owed0;
+        if (liquidity != 0) {
+            IUniswapV3Pool dex = IUniswapV3Pool(pool);
+            (, int24 tick,,,,,) = dex.slot0();
+            (,, uint256 outsideLow,,,,,) = dex.ticks(lower);
+            (,, uint256 outsideHigh,,,,,) = dex.ticks(upper);
+            uint256 global = dex.feeGrowthGlobal0X128();
+            // The V3 accumulators wrap modulo 2**256.
+            uint256 growth;
+            unchecked {
+                growth = global - (tick >= lower ? outsideLow : global - outsideLow)
+                    - (tick < upper ? outsideHigh : global - outsideHigh) - last0;
+            }
+            gross += Math.mulDiv(growth, liquidity, 1 << 128);
+        }
+        if (gross > effectiveShort) return false;
+        uint256 minimumShort = effectiveShort - gross;
+        return minimumShort >= targetShort || Math.mulDiv(targetShort - minimumShort, 10_000, targetShort) < threshold;
     }
 
     /// @notice Exact current DN hedge state used by public and administrative observability.

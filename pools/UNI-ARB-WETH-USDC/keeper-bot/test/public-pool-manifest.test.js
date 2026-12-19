@@ -15,8 +15,8 @@ function fixture(dn=false){
  const add=(to,abi,result)=>{interfaces[to]=new ethers.Interface(abi);values[to]=result;};
  add(contracts.vault.address,['function governanceRegistry() view returns(address)','function rangeManager() view returns(address)','function treasuryAddress() view returns(address)','function botModule() view returns(address)','function pauseController() view returns(address)','function feeRebate() view returns(address)','function commissionRate() view returns(uint256)'],{governanceRegistry:address(1),rangeManager:contracts.rangeManager.address,treasuryAddress:contracts.treasury.address,botModule:contracts.module.address,pauseController:contracts.pause.address,feeRebate:contracts.rebate.address,commissionRate:1000n});
  add(address(1),['function poolCatalogue() view returns(address)','function isDepositorVotingPool(address,address,address,bytes32) view returns(bool)'],{poolCatalogue:address(2),isDepositorVotingPool:true});
- const authorization=[[m.instanceId,m.modelId,m.configurationHash,hash(8),hash(9),hash(10),42161,500],hash(11),hash(12),contracts.vault.address,0,0,1,1,1,7,3];
- const canonicalAuthorization='function authorization(bytes32) view returns(((bytes32 instanceId,bytes32 modelId,bytes32 configurationHash,bytes32 economicHash,bytes32 installationHash,bytes32 evidenceDigest,uint256 chainId,uint24 dexFeePips) request,bytes32 decisionId,bytes32 suiteId,address vault,uint64 eta,uint64 startedAt,uint64 activatedAt,uint64 modelAdmission,uint64 factoryAdmission,uint64 receiverAdmission,uint8 state))';
+ const authorization=[[m.instanceId,m.modelId,m.configurationHash,hash(8),hash(9),hash(10),42161,500,hash(13)],hash(11),hash(12),contracts.vault.address,0,0,1,1,1,7,3];
+ const canonicalAuthorization='function authorization(bytes32) view returns(((bytes32 instanceId,bytes32 modelId,bytes32 configurationHash,bytes32 economicHash,bytes32 installationHash,bytes32 evidenceDigest,uint256 chainId,uint24 dexFeePips,bytes32 rpcReportDigest) request,bytes32 decisionId,bytes32 suiteId,address vault,uint64 eta,uint64 startedAt,uint64 activatedAt,uint64 modelAdmission,uint64 factoryAdmission,uint64 receiverAdmission,uint8 state))';
  // Encode the current catalogue independently: a receiver admission is not the state.
  add(address(2),[canonicalAuthorization],{authorization});
  add(contracts.rangeManager.address,['function token0() view returns(address)','function token1() view returns(address)','function pool() view returns(address)','function positionManager() view returns(address)','function factory() view returns(address)','function swapRouter() view returns(address)','function strategyEngine() view returns(address)','function oracleFeeds() view returns(address,address)','function config() view returns(uint24,uint8,uint8,uint16,uint24,uint64,bool,uint32)'],{token0:address(30),token1:address(31),pool:address(32),positionManager:address(33),factory:address(34),swapRouter:address(35),strategyEngine:contracts.engine.address,oracleFeeds:[address(36),address(37)],config:[500,18,6,50,100,0,true,32]});
@@ -90,3 +90,17 @@ test('company descriptor uses the frozen Governor receipt without catalogue admi
  assert.throws(()=>validateManifest({...f.m,companyInstallationHash:hash(0)},{REGISTRY_ADDRESS:address(1)}),/installation/);
 });
 for(const change of [f=>{f.values[address(50)].companyInstalled=false;},f=>{f.values[address(50)].companyInstallationHash=hash(501);},f=>{f.values[f.contracts.engine.address].profile=2;},f=>{f.contracts.module.codeHash=hash(2);},f=>{f.values[address(1)].isDepositorVotingPool=false;}])test('company descriptor rejects missing receipt, substituted runtime, profile or Registry',async()=>{const f=companyFixture();change(f);await assert.rejects(verifyManifestOnProvider(f.selection(),f.provider));});
+
+test('only a completed 48h rotation on the original validator explains a changed router',async()=>{
+ const f=fixture(),gate=address(123),moduleAddress=ethers.getCreateAddress({from:gate,nonce:1});
+ f.values[f.contracts.rangeManager.address].swapRouter=address(90);
+ f.add(f.contracts.pause.address,['function marketRiskGate() view returns(address)'],{marketRiskGate:gate});
+ f.add(gate,['function dependencyRotation() view returns(address)'],{dependencyRotation:moduleAddress});
+ f.add(moduleAddress,['function validator() view returns(address)','function NOTICE() view returns(uint64)','function changes(address,uint8) view returns(address,address)'],{validator:gate,NOTICE:172800,changes:[address(35),address(90)]});
+ assert.match(await verifyManifestOnProvider(f.selection(),f.provider),/SWAP_ROUTER_ADDRESS=/);
+ for(const invalid of [{NOTICE:0},{validator:address(8)},{changes:[address(35),address(89)]},{changes:[address(33),address(90)]}]){
+  const before=f.values[moduleAddress];f.values[moduleAddress]={...before,...invalid};
+  await assert.rejects(verifyManifestOnProvider(f.selection(),f.provider),/SWAP_ROUTER_ADDRESS/);
+  f.values[moduleAddress]=before;
+ }
+});

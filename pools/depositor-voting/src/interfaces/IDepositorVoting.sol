@@ -24,6 +24,9 @@ interface IDepositorStrategyTarget is IDepositorParameterTarget {
     function hedgeManager() external view returns (address);
     function profile() external view returns (uint8);
     function invalidateDepositorDecision(uint256 expectedRevision) external;
+    /// Recompute the decision for the applied revision. The voting caller does not collect a keeper bounty.
+    /// Each engine returns its native decision; the ballot only needs success or reversion.
+    function checkpointMarketState() external;
 }
 
 interface IDepositorPoolRegistry {

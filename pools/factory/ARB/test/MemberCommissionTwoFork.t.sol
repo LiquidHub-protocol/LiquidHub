@@ -161,6 +161,11 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
             catalogue.externalAddressReview()
                 .proveRemoteKeeper(d.request, a.state, a.storageProof, b.state, b.storageProof)
         );
+        G.InstanceRequest memory wrongReport = abi.decode(abi.encode(d.request), (G.InstanceRequest));
+        wrongReport.rpcReportDigest = keccak256("different report at the same block");
+        PoolExternalAddressReview review = catalogue.externalAddressReview();
+        vm.expectRevert(PoolAuthorTerms.KeeperNotReady.selector);
+        review.assertBallotDependencies(wrongReport, true, alice);
         bytes32 instance = d.request.instanceId;
         assertEq(catalogue.authorization(instance).decisionId, 0);
         vm.expectRevert();
@@ -347,8 +352,14 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
     function _attestPoolKeeper() internal override {
         bytes memory raw = _encodedConfig();
         vm.deal(keeper, 1 ether);
+        if (factory.installers(config.instanceId) != address(0)) {
+            vm.prank(keeper);
+            factory.attestKeeper(raw, "different report after the vote", 2);
+            vm.expectRevert(PoolAuthorTerms.KeeperNotReady.selector);
+            factory.finish(config.instanceId);
+        }
         vm.prank(keeper);
-        factory.attestKeeper(raw);
+        factory.attestKeeper(raw, "tested RPC capabilities", 2);
     }
 
     function _addNativeMarket(uint256 archiveTime) private returns (G.InstanceRequest memory request, bytes32 identity) {
@@ -363,6 +374,11 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
             abi.encode(config.modelId, hash, catalogue.dependencyVotingEpoch(), review.dossierDependencyDigest(config.modelId, hash)));
         _executeMemberBallot(addresses, alice);
         review.assertApproved(config.instanceId, config.modelId, hash);
+        G.InstanceRequest memory proofCheck = _publishPoolDossier(G.Profile.EXPOSED);
+        review.assertBallotDependencies(proofCheck, true, alice);
+        proofCheck.rpcReportDigest = keccak256("different report at opening");
+        vm.expectRevert(PoolAuthorTerms.KeeperNotReady.selector);
+        review.assertBallotDependencies(proofCheck, true, alice);
         vm.clearMockedCalls();
 
         assertLe(vm.getBlockTimestamp(), archiveTime - 11 days);
@@ -499,8 +515,8 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
             other.instanceId, IPoolSuiteValidator(d.model.validator), d.model.templateRoot, d.model.profile, raw
         );
         vm.prank(terms.keeper);
-        destination.attestKeeper(raw);
-        bytes32 ks = PoolAuthorTerms.proofSlot(hash, terms.keeper);
+        destination.attestKeeper(raw, "tested RPC capabilities", 2);
+        bytes32 ks = PoolAuthorTerms.proofSlot(hash, terms.keeper, keccak256("tested RPC capabilities"));
         bytes32 rs = poolRegistry.poolIdentitySlot(identity);
         P.Account memory k =
             P.Account(address(destination), address(destination).codehash, ks, vm.load(address(destination), ks));
@@ -546,6 +562,7 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
         vm.rollFork(BASE_EXECUTION_BLOCK);
         assertGe(vm.getBlockTimestamp(), executedAt, "Base delivery must follow Arbitrum execution");
         _installOnBase(receipt);
+        target.setAuthorRateAsChainSafe(275);
         target.generateFees();
         (address user, uint64 from, uint64 until) = target.collect();
         vm.selectFork(homeFork);

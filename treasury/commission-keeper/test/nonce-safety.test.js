@@ -487,6 +487,9 @@ test('bridge and pool keepers share one journal and reconcile each other before 
         CHAINID: process.env.CHAINID,
         RPC_URL: process.env.RPC_URL,
         RPC_BACKUP_1: process.env.RPC_BACKUP_1, RPC_BACKUP_2: process.env.RPC_BACKUP_2,
+        RPC_URL_PUBLIC: process.env.RPC_URL_PUBLIC,
+        RPC_BACKUP_1_PUBLIC: process.env.RPC_BACKUP_1_PUBLIC,
+        RPC_BACKUP_2_PUBLIC: process.env.RPC_BACKUP_2_PUBLIC,
     };
     const wallet = ethers.Wallet.createRandom();
     process.env.KEEPER_STATE_DIR = stateDir;
@@ -495,6 +498,9 @@ test('bridge and pool keepers share one journal and reconcile each other before 
     process.env.CHAINID = '42161';
     process.env.RPC_URL = 'http://127.0.0.1:8545';
     process.env.RPC_BACKUP_1 = 'http://127.0.0.1:8546'; process.env.RPC_BACKUP_2 = 'http://127.0.0.1:8547';
+    process.env.RPC_URL_PUBLIC = 'https://public-one.example';
+    process.env.RPC_BACKUP_1_PUBLIC = 'https://public-two.example';
+    process.env.RPC_BACKUP_2_PUBLIC = 'https://public-three.example';
     t.after(() => {
         for (const [key, value] of Object.entries(previous)) {
             if (value === undefined) delete process.env[key];

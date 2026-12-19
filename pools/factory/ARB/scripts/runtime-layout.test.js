@@ -2,7 +2,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const{ethers}=require('../contract_commands');
-const{envKey,ranges,normalizeRuntime,artifactLayout,extractLinks,discoverLibraries}=require('./runtime-layout');
+const{envKey,ranges,normalizeRuntime,artifactLayout,extractLinks,selectRuntimeLayout,discoverLibraries}=require('./runtime-layout');
 const address=n=>ethers.getAddress('0x'+n.toString(16).padStart(40,'0'));
 function fixture(){
  const rootLinks={'src/AlphaLib.sol':{AlphaLib:[{start:8,length:20},{start:36,length:20}]},'src/BetaLib.sol':{BetaLib:[{start:64,length:20}]}};
@@ -80,16 +80,54 @@ test('compiled layout generation rejects unknown target or unresolved placeholde
  const artifact=structuredClone(f.root);artifact.deployedBytecode.object='0x__unknown__';assert.throws(()=>artifactLayout(artifact,'RangeManager'));
 });
 test('shipped metadata covers the eight Standard and ten DN libraries and needs no out directory at runtime',()=>{
- const metadata=JSON.parse(fs.readFileSync(path.join(__dirname,'../pool-layout.json'),'utf8'));
+ for(const filename of ['pool-layout.json','pool-layout.previous.json']){
+ const metadata=JSON.parse(fs.readFileSync(path.join(__dirname,'..',filename),'utf8'));
  assert.equal(metadata.schema,'liquidhub.pool-runtime-layout.v1');assert.equal(metadata.schemaVersion,1);
  for(const[profile,count]of [['Standard',8],['DN',10]]){const item=metadata[profile];assert.equal(Object.keys(item.libraries).length,count);for(const record of [...Object.values(item.contracts),...Object.values(item.libraries)]){ranges(record);assert.equal(ethers.isHexString(record.normalizedRuntimeHash,32),true);}for(const record of Object.values(item.libraries)){assert.equal(record.envKey,envKey(record.name));assert.ok(Array.isArray(record.abi));}}
+ }
  assert.equal(envKey('RangeOperations'),'RANGE_OPERATIONS_LIB');assert.equal(envKey('DnDepositLib'),'DN_DEPOSIT_LIB');
 });
+test('received layouts select either version and reject unknown, mixed or ambiguous roots', async () => {
+ const previous = fixture();
+ const current = structuredClone(previous.layout);
+ const update = (kind, artifact) => {
+  const next = structuredClone(artifact);
+  const bytes = ethers.getBytes(next.deployedBytecode.object);
+  bytes[0] ^= 0x01;
+  next.deployedBytecode.object = ethers.hexlify(bytes);
+  current.contracts[kind] = artifactLayout(next, current.contracts[kind].name);
+  return previous.materialize(next, previous.links);
+ };
+ const rootAddress = address(1), treasuryAddress = address(2);
+ const previousTreasury = previous.materialize(previous.treasury, previous.links);
+ const currentRoot = update('rangeManager', previous.root);
+ const currentTreasury = update('treasury', previous.treasury);
+ const runtimes = { [rootAddress.toLowerCase()]: previous.map.get(rootAddress), [treasuryAddress.toLowerCase()]: previousTreasury };
+ const contracts = {
+  ...previous.contracts,
+  treasury: { address: treasuryAddress, codeHash: ethers.keccak256(previousTreasury) },
+ };
+ const layouts = [current, previous.layout];
+ assert.equal(selectRuntimeLayout(layouts, contracts, runtimes), previous.layout);
+ assert.throws(() => selectRuntimeLayout([previous.layout, previous.layout], contracts, runtimes), /exactly one/);
+ runtimes[rootAddress.toLowerCase()] = currentRoot;
+ assert.throws(() => selectRuntimeLayout(layouts, contracts, runtimes), /exactly one/);
+ runtimes[treasuryAddress.toLowerCase()] = currentTreasury;
+ assert.equal(selectRuntimeLayout(layouts, contracts, runtimes), current);
+ contracts.rangeManager.codeHash = ethers.keccak256(currentRoot);
+ contracts.treasury.codeHash = ethers.keccak256(currentTreasury);
+ const libraries = await discoverLibraries({ contracts, layout: current, provider: previous.provider, blockTag: 77, runtimes });
+ assert.deepEqual(Object.keys(libraries), ['AlphaLib', 'BetaLib']);
+ runtimes[rootAddress.toLowerCase()] = '0x';
+ assert.throws(() => selectRuntimeLayout(layouts, contracts, runtimes), /exactly one/);
+});
+
 test('link extraction preserves exact repeated offsets for public source inspection',()=>{
  const f=fixture(),links=extractLinks(f.map.get(address(1)),f.layout.contracts.rangeManager);assert.deepEqual(links[0].references,[{start:8,length:20},{start:36,length:20}]);assert.equal(links[0].source,'src/AlphaLib.sol');assert.equal(ethers.keccak256(normalizeRuntime(f.map.get(address(1)),f.layout.contracts.rangeManager)),f.layout.contracts.rangeManager.normalizedRuntimeHash);
 });
 
-for(const[variant,pool,count]of [['Standard','UNI-ARB-WETH-USDC',8],['DN','UNI-ARB-WETH-USDC-DN',10]]){
+// Keep the offline descriptor and verifier tests enabled when the App skips compilation.
+if (process.env.LIQUIDHUB_CI_ABI !== 'false') for(const[variant,pool,count]of [['Standard','UNI-ARB-WETH-USDC',8],['DN','UNI-ARB-WETH-USDC-DN',10]]){
  const nativeRoot=path.resolve(__dirname,'../../..',pool,'out');
  test(`actual compiled ${variant} runtimes resolve all ${count} linked libraries`,{skip:!fs.existsSync(path.join(nativeRoot,'MultiUserVault.sol/MultiUserVault.json'))},async()=>{
   const layout=JSON.parse(fs.readFileSync(path.join(__dirname,'../pool-layout.json'),'utf8'))[variant],codes=new Map(),contracts={};
@@ -104,6 +142,9 @@ for(const[variant,pool,count]of [['Standard','UNI-ARB-WETH-USDC',8],['DN','UNI-A
   }
   for(const[name,record]of Object.entries(layout.libraries))codes.set(links[name],runtime(record,links[name]));
   for(const[kind,record]of Object.entries(layout.contracts)){const at=address(Object.keys(contracts).length+1),code=runtime(record);codes.set(at,code);contracts[kind]={address:at,codeHash:ethers.keccak256(code)};}
+  const previous=JSON.parse(fs.readFileSync(path.join(__dirname,'../pool-layout.previous.json'),'utf8'))[variant];
+  const runtimes=Object.fromEntries([...codes].map(([at,code])=>[at.toLowerCase(),code]));
+  assert.equal(selectRuntimeLayout([layout,previous],contracts,runtimes),layout);
   const found=await discoverLibraries({contracts,layout,provider:{getCode:async(at,block)=>{assert.equal(block,123);return codes.get(ethers.getAddress(at))||'0x';}},blockTag:123});
   assert.equal(Object.keys(found).length,count);assert.deepEqual(Object.fromEntries(Object.entries(found).map(([name,record])=>[name,record.address])),links);
  });

@@ -55,7 +55,7 @@ contract ReusableDependenciesTest is Test {
         bytes memory descriptor=abi.encode(d);
         address keeper=address(201);
         bytes memory raw=bytes.concat(descriptor,abi.encode(address(202),keeper,uint256(1 ether),keccak256("LIQUIDHUB_POOL_AUTHOR_V1")));
-        T.InstanceRequest memory r;r.modelId=MODEL;r.chainId=d.chainId;r.configurationHash=catalogue.publish(raw);
+        T.InstanceRequest memory r;r.rpcReportDigest=keccak256("tested RPC capabilities");r.modelId=MODEL;r.chainId=d.chainId;r.configurationHash=catalogue.publish(raw);
         (T.ModelPublication memory remote,,)=catalogue.model(MODEL);
         remote.factory=address(203);remote.factoryCodeHash=keccak256("target factory");
         address registryAddress=address(204);bytes32 network=keccak256("target");bytes32 header=keccak256("finalized");
@@ -70,7 +70,7 @@ contract ReusableDependenciesTest is Test {
         bytes[] memory nodes=new bytes[](1);nodes[0]=hex"01";
         Verifier.State memory s=Verifier.State(d.chainId,network,header,remote.factory,remote.factoryCodeHash,nodes);
         Verifier.State memory directory=Verifier.State(d.chainId,network,header,registryAddress,keccak256("target registry"),nodes);
-        vm.mockCall(address(this),abi.encodeCall(Verifier.storageValue,(s,PoolAuthorTerms.proofSlot(r.configurationHash,keeper),nodes)),abi.encode(block.timestamp,uint64(block.timestamp)));
+        vm.mockCall(address(this),abi.encodeCall(Verifier.storageValue,(s,PoolAuthorTerms.proofSlot(r.configurationHash,keeper,r.rpcReportDigest),nodes)),abi.encode(block.timestamp,uint64(block.timestamp)));
         bytes memory directoryCall=abi.encodeCall(Verifier.storageValue,(directory,index,nodes));
         vm.mockCall(address(this),directoryCall,abi.encode(uint256(123),uint64(block.timestamp)));
         vm.expectRevert(Review.InvalidReview.selector);review.proveRemoteKeeper(r,s,nodes,directory,nodes);

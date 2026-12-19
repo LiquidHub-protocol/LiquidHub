@@ -47,8 +47,11 @@ library RangeOperations {
     {
         uint256 beforeIn=IERC20(input).balanceOf(address(this));
         uint256 beforeOut=IERC20(output).balanceOf(address(this));
+        IERC20(input).safeApprove(router, 0);
+        IERC20(input).safeApprove(router, amount);
         ISwapRouter(router).exactInputSingle(ISwapRouter.ExactInputSingleParams(
             input,output,fee,address(this),block.timestamp,amount,minimum,limit));
+        IERC20(input).safeApprove(router, 0);
         if(IERC20(input).balanceOf(address(this))+amount!=beforeIn)revert PartialFill();
         received=IERC20(output).balanceOf(address(this))-beforeOut;
         if(received<minimum)revert PartialFill();
@@ -308,7 +311,7 @@ library RangeOperations {
     ) external returns (uint256 tokenId, uint128 liquidity) {
         uint256 balance0 = IERC20(token0).balanceOf(contractAddress);
         uint256 balance1 = IERC20(token1).balanceOf(contractAddress);
-        if (balance0 == 0 && balance1 == 0) revert NoTokens();
+        require(balance0 != 0 || balance1 != 0, "E30");
 
         // Reset allowances a zero d'abord
         IERC20(token0).safeApprove(address(positionManager), 0);
@@ -503,6 +506,9 @@ library RangeOperations {
             }
         }
 
+        uint256 beforeOut = IERC20(tokenOut).balanceOf(contractAddress);
+        IERC20(tokenIn).safeApprove(address(swapRouter), 0);
+        IERC20(tokenIn).safeApprove(address(swapRouter), amountIn);
         amountOut = swapRouter.exactInputSingle(
             ISwapRouter.ExactInputSingleParams({
                 tokenIn: tokenIn,
@@ -515,6 +521,8 @@ library RangeOperations {
                 sqrtPriceLimitX96: sqrtPriceLimitX96
             })
         );
+        IERC20(tokenIn).safeApprove(address(swapRouter), 0);
+        if (amountOut < minAmountOut || IERC20(tokenOut).balanceOf(contractAddress) - beforeOut != amountOut) revert PartialFill();
         // A non-zero sqrt limit can make an exact-input Uniswap swap stop early. Never let
         // accounting or a rebalance continue as if the whole requested input was consumed.
         if (balanceBefore - IERC20(tokenIn).balanceOf(contractAddress) != amountIn) revert PartialFill();

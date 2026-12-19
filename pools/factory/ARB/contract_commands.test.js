@@ -77,8 +77,8 @@ test('native first-pool preparation derives the actual destination economics fro
  const chainBindings={founder:addr(1),treasury:addr(2),settlementUsdc:addr(3)},factory=addr(4),validator=addr(5);
  const config={...zero(type),commissionBps:1000,hedgeCriticalBps:2500,hedgeAdjustCooldown:900,maxPoolTvlUsd:5000000,fee:500};
  const economicHash=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(
-  ['string','uint256','address','address','uint16','uint16','uint16','uint16','uint16','uint32','uint64'],
-  ['LIQUIDHUB_ECONOMICS_V3',8453,chainBindings.founder,chainBindings.treasury,1000,2000,200,100,2500,900,5000000]));
+  ['string','uint256','address','address','uint16','uint16','uint16','uint16','uint16','uint16','uint32','uint64'],
+  ['LIQUIDHUB_ECONOMICS_V4',8453,chainBindings.founder,chainBindings.treasury,1000,2000,200,100,300,2500,900,5000000]));
  const plan={sourceModel:ethers.id('source'),chainId:8453,network:ethers.id('target'),economicHash,
   targetFactory:factory,targetValidator:validator,settlementUsdc:chainBindings.settlementUsdc,receiverCandidate:ethers.id('receiver'),
   verifierCandidate:ethers.ZeroHash,policyCandidate:ethers.ZeroHash,targetTemplateRoot:ethers.id('portable')};
@@ -257,7 +257,7 @@ test('a paid pool dossier binds the author, funded keeper and unsigned target-ch
  const d=prepareInstance(config,model,factory,address(11),'0x6000',abis);
  assert.deepEqual(readAuthorTerms(d.configuration),terms);
  assert.equal(d.keeperAttestation.chainId,8453); assert.equal(d.keeperAttestation.to,factory); assert.equal(d.keeperAttestation.from,terms.keeper);
- assert.equal(new ethers.Interface(abis.ApprovedPoolFactory).decodeFunctionData('attestKeeper',d.keeperAttestation.data)[0],d.configuration);
+ assert.equal(d.keeperAttestation.requiresRpcReport,true); assert.equal(d.keeperAttestation.data,undefined);
  assert.throws(()=>encodeConfiguration({...config,botOperator:terms.keeper},abis),/signer/);
  assert.throws(()=>encodeConfiguration({...config,authorTerms:{...terms,nativeGasBudget:'0'}},abis),/Incomplete/);
  assert.equal(readAuthorTerms(encodeConfiguration({...config,authorTerms:undefined},abis).configuration),null);

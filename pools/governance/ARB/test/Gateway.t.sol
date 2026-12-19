@@ -328,7 +328,7 @@ contract GatewayPortsTest is Test {
             keccak256(abi.encode("installation", id)),
             bytes32("calibration"),
             REMOTE,
-            500
+            500, bytes32(0)
         );
         if(address(catalogue.admissionRegistry().extensions())==address(0))
             catalogue.admissionRegistry().configureExtensions(new GovernanceExtensionRegistry(address(catalogue.admissionRegistry())));

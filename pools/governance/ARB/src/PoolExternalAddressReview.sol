@@ -18,7 +18,7 @@ interface IAuthorRegistryProof {
     function poolIdentitySlot(bytes32 identity) external pure returns(bytes32);
 }
 interface IAuthorFactoryProof {
-    function keeperObservation(bytes32 configurationHash, address keeper) external view returns (uint256);
+    function keeperObservation(bytes32 configurationHash, address keeper, bytes32 reportDigest) external view returns (uint256);
     function remoteModel(bytes32 id) external view returns (T.ModelPublication memory);
 }
 interface IAuthorChainDirectory {
@@ -80,8 +80,8 @@ contract PoolExternalAddressReview {
         if (state.network != network || verifier.codehash != verifierHash || verifier.code.length == 0 ||
             state.account != remote.factory || state.codeHash != remote.factoryCodeHash) revert InvalidReview();
         PoolAuthorTerms.Terms memory t = PoolAuthorTerms.read(book.configuration(r.configurationHash));
-        if (t.keeper == address(0)) revert InvalidReview();
-        bytes32 slot = PoolAuthorTerms.proofSlot(r.configurationHash, t.keeper);
+        if (t.keeper == address(0) || r.rpcReportDigest == 0) revert InvalidReview();
+        bytes32 slot = PoolAuthorTerms.proofSlot(r.configurationHash, t.keeper, r.rpcReportDigest);
         (uint256 observed, uint64 finalizedAt) = FinalizedStateProofVerifier(verifier).storageValue(state, slot, proof);
         if (observed > finalizedAt) revert InvalidReview();
         (,,address registryAddress)=IAuthorRegistryProof(model.validator).chainBindings();
@@ -103,18 +103,18 @@ contract PoolExternalAddressReview {
         if (!opening) return;
         IReviewCatalogue book = IReviewCatalogue(catalogue);
         PoolAuthorTerms.Terms memory t = PoolAuthorTerms.read(book.configuration(r.configurationHash));
-        if (t.beneficiary != requiredAuthor) revert InvalidReview();
+        if (t.beneficiary != requiredAuthor || (requiredAuthor == address(0)) != (r.rpcReportDigest == 0)) revert InvalidReview();
         if (requiredAuthor == address(0)) return;
         (T.ModelPublication memory model, bool admitted,) = book.model(r.modelId);
         if (!admitted || model.chainId != r.chainId) revert InvalidReview();
         if (r.chainId == block.chainid) {
             if (model.factory.codehash != model.factoryCodeHash || t.keeper.balance < t.nativeGasBudget)
                 revert InvalidReview();
-            PoolAuthorTerms.requireFresh(IAuthorFactoryProof(model.factory).keeperObservation(r.configurationHash, t.keeper));
+            PoolAuthorTerms.requireFresh(IAuthorFactoryProof(model.factory).keeperObservation(r.configurationHash, t.keeper, r.rpcReportDigest));
         } else {
             if (model.validator.codehash != model.validatorCodeHash) revert InvalidReview();
             T.ModelPublication memory remote = IAuthorFactoryProof(model.validator).remoteModel(r.modelId);
-            bytes32 slot = PoolAuthorTerms.proofSlot(r.configurationHash, t.keeper);
+            bytes32 slot = PoolAuthorTerms.proofSlot(r.configurationHash, t.keeper, r.rpcReportDigest);
             PoolAuthorTerms.requireFresh(_remoteKeeperProof[keccak256(abi.encode(r.chainId, r.modelId, remote.factory, remote.factoryCodeHash, slot))]);
         }
     }
@@ -228,6 +228,20 @@ contract PoolExternalAddressReview {
         if(augustus==address(0)||!approvedDependencies[D.dependencyKey(chainId,7,augustus,address(0),bytes32(0))])
             revert InvalidReview();
         _approve(chainId,8,executor,augustus,bytes32(0));
+    }
+
+    /// @notice Only the Safe may qualify a replacement for a model-bound primary router.
+    function approveReplacementRouter(uint256 chainId,address factory,address router) external {
+        if(factory==address(0)) revert InvalidReview();
+        _approve(chainId,10,router,factory,bytes32(0));
+    }
+
+    function approveReplacementVenue(uint256 chainId,uint8 kind,address venue,address token0,address token1,address fluidToken0) external {
+        if(token0>=token1 || (kind!=5 && kind!=6)
+            || (kind==5 ? fluidToken0!=address(0) : (fluidToken0!=token0 && fluidToken0!=token1))
+            || !approvedDependencies[D.dependencyKey(chainId,0,token0,address(0),0)]
+            || !approvedDependencies[D.dependencyKey(chainId,0,token1,address(0),0)]) revert InvalidReview();
+        _approve(chainId,kind,venue,fluidToken0,keccak256(abi.encode(token0,token1)));
     }
 
     /// @notice Emergency gate for future pools. Historical approval stays

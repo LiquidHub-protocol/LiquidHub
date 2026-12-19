@@ -62,6 +62,14 @@ interface IAccountingSafeController {
 }
 
 library ProtocolAccountingLib {
+    /// @dev The STABLE engine and the registry floor use the same whole-bps parity guard.
+    function stablePegBreached(uint128 price0, uint128 price1) internal pure returns (bool) {
+        if (price0 == 0 || price1 == 0) return true;
+        uint256 high = price0 > price1 ? price0 : price1;
+        uint256 low = price0 > price1 ? price1 : price0;
+        return (high - low) * 10_000 / high > 200;
+    }
+
     error StrategyDataUnavailable();
     event SwapExecuted(address indexed tokenIn, address indexed tokenOut, uint256 amountIn, uint256 amountOut);
     using SafeERC20 for IERC20;

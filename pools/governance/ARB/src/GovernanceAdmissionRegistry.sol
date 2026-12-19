@@ -195,7 +195,7 @@ contract GovernanceAdmissionRegistry {
         trustedUsdFeedsRoot = feedRoot;
         trustedStablePairsRoots[block.chainid] = stableRoot;
         constitution = keccak256(abi.encode(block.chainid, founder, catalogue, templates, verifiers, deployer, venues, feedRoot, stableRoot,
-            T.MIN_POOL_COMMISSION_BPS, T.MAX_POOL_COMMISSION_BPS, T.MEMBER_REBATE_BPS, T.POOL_AUTHOR_BPS));
+            T.MIN_POOL_COMMISSION_BPS, T.MAX_POOL_COMMISSION_BPS, T.MEMBER_REBATE_BPS, T.MIN_POOL_AUTHOR_BPS, T.MAX_POOL_AUTHOR_BPS));
     }
 
     function seal() external {

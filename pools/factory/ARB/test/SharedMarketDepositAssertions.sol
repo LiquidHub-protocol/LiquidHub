@@ -8,6 +8,26 @@ import {MultiUserVault as Vault} from "standard/MultiUserVault.sol";
 import {PauseController} from "standard/PauseController.sol";
 import {RangeManager} from "standard/RangeManager.sol";
 import {RangeStrategyEngine} from "standard/RangeStrategyEngine.sol";
+import {DepositorVoting} from "depositor/DepositorVoting.sol";
+
+import {IUniswapV3Pool} from "v3-core/contracts/interfaces/IUniswapV3Pool.sol";
+import {RangeOperations} from "standard/RangeOperations.sol";
+import {SafeERC20, IERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
+
+contract FloorRangeTestTrader {
+    IUniswapV3Pool private immutable market;
+
+    constructor(IUniswapV3Pool market_) { market = market_; }
+
+    function moveToUpperBound(int24 upper, uint256 budget) external {
+        market.swap(address(this), false, int256(budget), RangeOperations.getSqrtRatioAtTick(upper), "");
+    }
+
+    function uniswapV3SwapCallback(int256, int256 amount1, bytes calldata) external {
+        require(msg.sender == address(market) && amount1 > 0);
+        SafeERC20.safeTransfer(IERC20(market.token1()), msg.sender, uint256(amount1));
+    }
+}
 
 /// @dev The three native vault profiles expose the same deposit and V3 position selectors.
 abstract contract SharedMarketDepositAssertions is Test {
@@ -16,6 +36,92 @@ abstract contract SharedMarketDepositAssertions is Test {
         address depositor;
         uint256 amount0;
         uint256 amount1;
+    }
+
+    function _refreshFloorPeers(LiquidHubVaultRegistry registry_, address processor) internal {
+        for (uint256 i; i < registry_.vaultCount(); ++i) {
+            address vault = registry_.vaultAt(i);
+            if (!registry_.isCanonicalActive(vault)) continue;
+            RangeManager manager = RangeManager(address(Vault(payable(vault)).rangeManager()));
+            manager.refreshPriceCache();
+            RangeStrategyEngine engine = RangeStrategyEngine(address(manager.strategyEngine()));
+            if (engine.checkpointDue()) {
+                vm.prank(processor);
+                engine.checkpointMarketState();
+            }
+        }
+    }
+
+    function _assertFloorRangeOnFork(LiquidHubVaultRegistry registry_, address vault, address processor) internal {
+        RangeManager manager = RangeManager(address(Vault(payable(vault)).rangeManager()));
+        RangeStrategyEngine engine = RangeStrategyEngine(address(manager.strategyEngine()));
+        PauseController controller = PauseController(vault);
+        assertTrue(controller.acceptsMinimumDeposit(), "baseline minimum must fit");
+        registry_.requireHfDepositFloor(vault);
+
+        uint256 snapshot = vm.snapshotState();
+        IUniswapV3Pool market = IUniswapV3Pool(address(manager.pool()));
+        uint256 tokenId = manager.getOwnerPositions()[0];
+        (,,,,,, int24 upper,,,,,) = manager.positionManager().positions(tokenId);
+        FloorRangeTestTrader trader = new FloorRangeTestTrader(market);
+        uint256 budget = 1e32;
+        deal(market.token1(), address(trader), budget);
+        trader.moveToUpperBound(upper, budget);
+        (, int24 spot,,,,,) = market.slot0();
+        assertGe(spot, upper, "the native NFT is outside its usable range");
+        manager.refreshPriceCache();
+        assertFalse(controller.acceptsMinimumDeposit());
+        vm.expectRevert(LiquidHubVaultRegistry.ActivePoolFloor.selector);
+        registry_.requireHfDepositFloor(vault);
+        assertTrue(vm.revertToStateAndDelete(snapshot));
+
+        snapshot = vm.snapshotState();
+        vm.warp(uint256(engine.previewDecision().validUntil) + 1);
+        vm.roll(vm.getBlockNumber() + 1);
+        manager.refreshPriceCache();
+        assertFalse(engine.previewDecision().dataFresh);
+        assertFalse(controller.acceptsMinimumDeposit(), "a price refresh alone is insufficient");
+        vm.expectRevert(LiquidHubVaultRegistry.ActivePoolFloor.selector);
+        registry_.requireHfDepositFloor(vault);
+        vm.prank(processor);
+        engine.checkpointMarketState();
+        assertTrue(controller.acceptsMinimumDeposit(), "fresh in-range decision restores the witness");
+        registry_.requireHfDepositFloor(vault);
+        assertTrue(vm.revertToStateAndDelete(snapshot));
+    }
+
+    function _acceptFloorTestVote(DepositorVoting votes, address vault, address voter) internal returns (uint256 id) {
+        vm.warp(vm.getBlockTimestamp() + 7 days + 1);
+        votes.processMaturities(vault, 256);
+        (uint32 current, uint32 low,, uint32 step,,) = votes.parameterBounds(vault, 0);
+        vm.prank(voter);
+        id = votes.propose(vault, 0, current == low ? current + step : current - step, keccak256("Five local pools"));
+        DepositorVoting.Proposal memory p = votes.getProposal(id);
+        vm.warp(p.startsAt);
+        vm.prank(voter);
+        votes.vote(id, DepositorVoting.Choice.For);
+        vm.warp(p.executableAt);
+        vm.roll(vm.getBlockNumber() + 1);
+        assertEq(uint8(votes.finalize(id)), uint8(DepositorVoting.Outcome.Accepted));
+    }
+
+    function _assertFivePoolVoteAndSafePause(DepositorVoting votes, address vault, address safe, uint256 id) internal {
+        PauseController controller = PauseController(Vault(payable(vault)).pauseController());
+        (address engine,,,,,,,) = votes.pools(vault);
+        uint256 beforeRevision = RangeStrategyEngine(engine).depositorConfigurationRevision();
+        vm.prank(safe);
+        controller.pauseInflows();
+        vm.expectRevert(LiquidHubVaultRegistry.ActivePoolFloor.selector);
+        votes.execute(id);
+        assertTrue(controller.inflowsPaused());
+        assertEq(uint8(votes.getProposal(id).outcome), uint8(DepositorVoting.Outcome.Accepted));
+        assertEq(RangeStrategyEngine(engine).depositorConfigurationRevision(), beforeRevision);
+        vm.prank(safe);
+        controller.unpauseInflows();
+        votes.execute(id);
+        assertEq(uint8(votes.getProposal(id).outcome), uint8(DepositorVoting.Outcome.Executed));
+        assertFalse(RangeStrategyEngine(engine).checkpointDue());
+        assertTrue(RangeStrategyEngine(engine).previewDecision().dataFresh);
     }
 
     function _investFiveQuotedMinimums(LiquidHubVaultRegistry sourceRegistry, address market, address processor) internal {

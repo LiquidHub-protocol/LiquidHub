@@ -161,7 +161,9 @@ contract CompanyRemoteFamilyPolicy {
     }
     function _assertCompanyFamily(ICompanyFamilyNetwork m,bytes32 certificate,G.ModelPublication calldata p,F.ChainBindings calldata b,
         FinalizedStateProofVerifier.State calldata source,bytes[]calldata proof)private view returns(address governance,address coordinator){
-        if(m.admissions()!=address(admissions)||m.mirrorDeployer()!=mirrorDeployer())revert InvalidFamily();
+        // Both callers bind m to admissions.networkAdmissions(), the same module
+        // used by mirrorDeployer(). Verify the independent reverse link.
+        if(m.admissions()!=address(admissions))revert InvalidFamily();
         ICompanyFamilyNetwork.Network memory n=m.network(certificate);
         if(n.coordinator==address(0)||p.chainId==block.chainid||p.chainId!=n.config.chainId
             ||p.modelId==0||p.protocolId==0||p.templateRoot==0||p.configurationDomain==0||p.economicHash==0

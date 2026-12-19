@@ -168,7 +168,8 @@ async function main() {
 
   // Validate required env vars (VAULT_ADDRESS kept for Treasury discovery)
   const required = [
-    'RPC_URL',
+    'RPC_URL', 'RPC_BACKUP_1', 'RPC_BACKUP_2',
+    'RPC_URL_PUBLIC', 'RPC_BACKUP_1_PUBLIC', 'RPC_BACKUP_2_PUBLIC',
     'RANGEMANAGER_ADDRESS',
     'RANGE_STRATEGY_ENGINE_ADDRESS',
     'SAFE_MODULE_ADDRESS',

@@ -303,7 +303,7 @@ contract PoolCatalogue {
             _assertCancellable(id);
         } else if (action == T.Action.AuthorizeInstance) {
             T.InstanceRequest memory r = abi.decode(payload, (T.InstanceRequest));
-            require(payload.length == 256);
+            require(payload.length == 288);
             GovernanceExecutionLib.validateInstanceRequest(
                 _models, factories, _authorizations, _configurations, chainReceivers,
                 receiverAdmissionHash, r, false

@@ -20,7 +20,10 @@ interface IRebateRevenueRecipient {
     function recordRevenue(address token, uint256 amount) external;
 }
 
-interface IFeeSourceTreasury { function sourceOf(address actor) external view returns (address); }
+interface IFeeSourceTreasury {
+    function sourceOf(address actor) external view returns (address);
+    function company() external view returns (address);
+}
 
 interface IRebatePoolRate {
     function commissionRate() external view returns (uint256);
@@ -38,7 +41,10 @@ contract GovernanceFeeRebate is ReentrancyGuard {
 
     address public constant BURNED_SHARES = address(0xdead);
     uint256 public constant REBATE_BPS = G.MEMBER_REBATE_BPS;
-    uint256 public constant AUTHOR_BPS = G.POOL_AUTHOR_BPS;
+    uint16 private authorRateBps = G.MIN_POOL_AUTHOR_BPS;
+    event AuthorRateChanged(uint16 previousBps, uint16 newBps);
+    error AuthorRateSafeOnly();
+    error InvalidAuthorRate();
     uint256 public constant KEEPER_INTERVAL = 1 days;
     address public immutable poolAuthor;
     address public authorKeeper;
@@ -173,6 +179,28 @@ contract GovernanceFeeRebate is ReentrancyGuard {
         return lastKeeperProof != 0 && block.timestamp < uint256(lastKeeperProof) + PoolAuthorTerms.COVERAGE;
     }
 
+    /// Current share of gross collected LP fees, expressed in basis points.
+    function AUTHOR_BPS() external view returns (uint256) { return authorRateBps; }
+
+    /// The installed Treasury binds company() to the chain's founding Safe at sealing.
+    function authorRateSafe() public view returns (address) {
+        return IFeeSourceTreasury(treasury).company();
+    }
+
+    function setAuthorRateBps(uint16 newBps) external {
+        if (msg.sender != authorRateSafe()) revert AuthorRateSafeOnly();
+        if (newBps < G.MIN_POOL_AUTHOR_BPS || newBps > G.MAX_POOL_AUTHOR_BPS) revert InvalidAuthorRate();
+        if (lastKeeperProof == 0 || confirming) revert InvalidConfiguration();
+        uint16 previousBps = authorRateBps;
+        if (newBps == previousBps) return;
+        // Collection calls back into recordRevenue/recordFees at the previous rate.
+        confirming = true;
+        IRebatePoolRate(pool).syncFeesForDeposits();
+        confirming = false;
+        authorRateBps = newBps;
+        emit AuthorRateChanged(previousBps, newBps);
+    }
+
     /// Nomination alone changes neither the revenue destination nor the service clock.
     function nominateAuthorKeeper(address candidate) external {
         if (msg.sender != poolAuthor || confirming) revert InvalidConfiguration();
@@ -283,8 +311,8 @@ contract GovernanceFeeRebate is ReentrancyGuard {
         uint256 treasury0 = commission0;
         uint256 treasury1 = commission1;
         if (authorCovered()) {
-            uint256 author0 = Math.mulDiv(gross0, AUTHOR_BPS, 10_000);
-            uint256 author1 = Math.mulDiv(gross1, AUTHOR_BPS, 10_000);
+            uint256 author0 = Math.mulDiv(gross0, authorRateBps, 10_000);
+            uint256 author1 = Math.mulDiv(gross1, authorRateBps, 10_000);
             authorCredit0 += author0;
             authorCredit1 += author1;
             treasury0 -= author0;

@@ -74,6 +74,7 @@ contract CanonicalComponentProof {
             ||c.ethereumStateOracle!=CanonicalFinalityStore(address(verifier.roots())).ethereumOracle()
             ||router==address(0)||c.ccipRouter!=router||homePolicy==0||c.homeConsensusPolicyHash!=homePolicy
             ||c.nativeOraclePolicyHash==0||c.nativeOraclePolicyHash!=module.policyBook().nativeOraclePolicyHash(c.chainId)
+            ||c.settlementUsdFeed==address(0)||c.settlementUsdFeed!=n.settlementUsdFeed
             ||c.wrappedNative==address(0)||c.settlementUsdc==address(0)||c.nativeConversionFee==0||c.nativeConversionFee>3000
             ||(c.wrappedNative!=c.settlementUsdc)!=(c.nativeConversionMaxInput!=0))revert InvalidPublication();
     }

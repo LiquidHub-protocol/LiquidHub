@@ -20,6 +20,13 @@ test('ordered deterministic package derives every address and exact typed source
   assert.equal(p.modelCandidates.length, 3);assert.equal(p.certificates.length, 20);assert.equal(p.networkBroadcast, false);
   const c = new ethers.Interface(g.roles.find(r => r.roleName === 'REMOTE_COORDINATOR').abi);
   const init = p.jobs.find(j => j.id === 'network/initialize');
+  const handoff = p.jobs.find(j => j.id === 'finality/admissions');
+  const store = new ethers.Interface(g.roles.find(r => r.roleName === 'FINALITY_STORE').abi);
+  const [target, callHash] = store.decodeFunctionData('configureRemoteAdmissions', handoff.transaction.data);
+  assert.equal(target, p.coordinator);
+  assert.equal(callHash, ethers.keccak256(init.transaction.data));
+  assert.deepEqual(init.dependsOn, [handoff.id]);
+  assert.equal(handoff.transaction.from, i.builder);
   const decoded = c.decodeFunctionData('initialize', init.transaction.data);
   assert.equal(decoded[0].treasury, p.components.treasury);assert.equal(decoded[1].length, 20);
   assert.equal(p.treasuryInstallationGuard, ethers.getCreateAddress({ from: p.coordinator, nonce: 3 }));
@@ -55,6 +62,11 @@ test('different constructor arguments cannot reuse an old Coordinator, Treasury 
   assert.notEqual(after.suites[0].validator, before.suites[0].validator);
   const builder = input();builder.builder = A(404);
   assert.notEqual(prepareNetwork({ genesis: g, input: builder }).config.finalityStore, before.config.finalityStore);
+  const otherFeed = input(); otherFeed.settlement.settlementUsdFeed = A(888);
+  const changed = prepareNetwork({ genesis: g, input: otherFeed });
+  assert.notEqual(changed.coordinator, before.coordinator);
+  assert.notEqual(changed.components.treasury, before.components.treasury);
+  assert.equal(changed.config.settlementUsdFeed, changed.components.settlementUsdFeed);
 });
 test('new DEX preparation preserves the existing sealed package and does not redeploy its network', () => {
   const g = genesis(), p = prepareNetwork({ genesis: g, input: input() });
@@ -140,6 +152,10 @@ test('read-only preflight identifies pending/resumed jobs and blocks missing Saf
   const p = prepareNetwork({ genesis: genesis(), input: input() });
   const first = await inspectReadiness(p, providerFor(p));assert.equal(first.status, 'ready-for-fork-preflight');assert.equal(first.jobs.every(j => j.status === 'pending'), true);
   const resumed = await inspectReadiness(p, providerFor(p, { completed: true }));assert.equal(resumed.status, 'ready-for-fork-preflight');assert.equal(resumed.jobs.every(j => j.status === 'complete'), true);
+  const partial = providerFor(p, { completed: true }), call = partial.call;
+  const handoff = p.jobs.find(j => j.id === 'finality/admissions');
+  partial.call = r => r.data === handoff.completion.reads[1].data ? H(0) : call(r);
+  assert.equal((await inspectReadiness(p, partial)).jobs.find(j => j.id === handoff.id).status, 'blocked');
   assert.equal((await inspectReadiness(p, providerFor(p, { missingSafe: true }))).status, 'blocked');
   assert.equal((await inspectReadiness(p, providerFor(p, { badLibrary: true }))).status, 'blocked');
   const wrong = providerFor(p);wrong.getNetwork = async () => ({ chainId: 1n });await assert.rejects(inspectReadiness(p, wrong), /chain mismatch/);

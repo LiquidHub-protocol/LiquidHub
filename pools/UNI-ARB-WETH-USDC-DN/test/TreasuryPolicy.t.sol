@@ -201,7 +201,7 @@ contract TreasuryPolicyTest is Test {
         router = new PolicyRouteRouter(usd);
         treasury = new Treasury(address(usd), address(router), 10e6, false, 0);
         treasury.setRescueSafe(safe);
-        treasury.setCompany(company);
+        treasury.setCompany(safe);
         treasury.setSwapFeed(address(usd), address(feed), 100, 3600);
         treasury.sealAsset(address(usd));
         sourceA = new PolicyActor();
@@ -259,10 +259,13 @@ contract TreasuryPolicyTest is Test {
         assertEq(treasury.sourceBountyReserve(address(sourceA)), 4e6);
         assertEq(treasury.sourceBountyReserve(address(treasury)), 1e6);
         assertEq(treasury.distributableUsdc(), 94.5e6);
+        vm.expectRevert();
         vm.prank(company);
         treasury.adminWithdraw(94.5e6, company);
+        vm.prank(safe);
+        treasury.adminWithdraw(94.5e6, company);
         assertEq(usd.balanceOf(company), 94.5e6);
-        vm.prank(company);
+        vm.prank(safe);
         vm.expectRevert();
         treasury.adminWithdraw(1, company);
     }
@@ -271,7 +274,7 @@ contract TreasuryPolicyTest is Test {
         usd.mint(address(treasury), 100e6);
         assertEq(treasury.bountyReserveUsdc(), 5.5e6);
         assertEq(treasury.distributableUsdc(), 94.5e6);
-        vm.prank(company);
+        vm.prank(safe);
         treasury.adminWithdraw(94.5e6, company);
         assertEq(_reserve(), 0.5e6);
         assertEq(treasury.bountyReserveUsdc(), 5.5e6);
@@ -539,6 +542,27 @@ contract TreasuryPolicyTest is Test {
         vm.prank(company);
         vm.expectRevert();
         treasury.installRevenueSource(address(fresh), new address[](0));
+    }
+
+    function testManualSourceCannotSealWhileTreasuryWithdrawalSignerDiffersFromLocalSafe() public {
+        treasury = new Treasury(address(usd), address(router), 10e6, false, 0);
+        treasury.setRescueSafe(safe);
+        treasury.setCompany(company);
+        treasury.setSwapFeed(address(usd), address(feed), 100, 3600);
+        treasury.sealAsset(address(usd));
+        treasury.installGovernancePolicy(address(gov), address(catalogue), address(new PolicyActor()));
+        treasury.sealConfiguration();
+        address token = address(new PolicyToken());
+        address[6] memory actors = _manualActors(address(usd), token);
+        TreasuryPolicyLib.CompanyAsset[2] memory assets;
+        assets[0] = TreasuryPolicyLib.CompanyAsset(address(usd),address(feed),3600,hex"",0,0,0,0);
+        assets[1] = TreasuryPolicyLib.CompanyAsset(token,address(feed),3600,
+            abi.encodePacked(token,uint24(500),address(usd)),100e6,1e6,3600,100);
+        vm.expectRevert(bytes4(keccak256("InvalidPublication()")));
+        vm.prank(safe);
+        treasury.installCompanySource(actors, assets);
+        assertFalse(treasury.revenueSourceSealed(actors[0]));
+        assertEq(treasury.sourceOf(actors[1]),address(0));
     }
 
     function testCompanyCanAppendCompleteSourceWithoutGeneralTreasurySetter() public {

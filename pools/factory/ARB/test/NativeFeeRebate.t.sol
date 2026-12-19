@@ -13,6 +13,11 @@ import {ISwapRouter} from "v3-periphery/contracts/interfaces/ISwapRouter.sol";
 interface IInstalledCompanyRunner { function botAddress() external view returns(address); }
 
 abstract contract NativeFeeRebateBase is NativeFactoryFixture {
+    function _freshFeed(address feed) internal {
+        (bool ok,bytes memory raw)=feed.staticcall(abi.encodeWithSignature("latestRoundData()"));require(ok);
+        (uint80 round,int256 price,,,)=abi.decode(raw,(uint80,int256,uint256,uint256,uint80));
+        vm.mockCall(feed,abi.encodeWithSignature("latestRoundData()"),abi.encode(round,price,block.timestamp,block.timestamp,round));
+    }
     function _invest(address user) internal {
         StandardVault v=StandardVault(payable(suite.vault));
         deal(USDC,user,50e6);vm.startPrank(user);IERC20(USDC).approve(suite.vault,50e6);v.deposit(0,50e6);vm.stopPrank();
@@ -43,7 +48,7 @@ abstract contract NativeFeeRebateBase is NativeFactoryFixture {
         vm.deal(keeper, 1 ether);
         assertGe(keeper.balance, 0.1 ether);
         assertGe(uint256(0.1 ether), 1_000_000 * block.basefee);
-        vm.prank(keeper); factory.attestKeeper(second);
+        vm.prank(keeper); factory.attestKeeper(second, "tested RPC capabilities", 2);
         vm.prank(bob); uint256 id = gov.propose(G.Action.AuthorizeInstance,abi.encode(duplicate),keccak256(second));
         vm.warp(vm.getBlockTimestamp()+2 days); vm.roll(vm.getBlockNumber()+1); _stampBallotPrices();
         gov.assertDecisionValidForOpening(id);
@@ -97,7 +102,9 @@ abstract contract NativeFeeRebateBase is NativeFactoryFixture {
         vm.warp(voting.getProposal(id).startsAt);vm.roll(block.number+1);
         vm.prank(alice);voting.vote(id,DepositorVoting.Choice.For);vm.prank(bob);voting.vote(id,DepositorVoting.Choice.For);
         vm.warp(voting.getProposal(id).endsAt);vm.roll(block.number+1);voting.finalize(id);
-        vm.warp(voting.getProposal(id).executableAt);vm.roll(block.number+1);vm.prank(keeper);voting.execute(id);
+        vm.warp(voting.getProposal(id).executableAt);vm.roll(block.number+1);
+        _freshFeed(ETH_FEED); _freshFeed(USDC_FEED);
+        vm.prank(keeper);voting.execute(id);
         (uint32 current,,,)=StandardEngine(suite.engine).depositorParameter(0);assertEq(current,250);
         assertTrue(StandardVault(payable(suite.vault)).initialPositionEstablished());
     }
@@ -162,7 +169,7 @@ abstract contract NativeMemberInstallationFixture is NativeFeeRebateBase {
         bytes memory raw = _encodedConfig();
         vm.deal(keeper, 1 ether);
         vm.prank(keeper);
-        factory.attestKeeper(raw);
+        factory.attestKeeper(raw, "tested RPC capabilities", 2);
     }
 }
 
@@ -180,7 +187,7 @@ contract NativeMemberAuthorForkTest is NativeFeeRebateBase {
     }
     function _attestPoolKeeper() internal override {
         bytes memory raw = _encodedConfig();
-        vm.deal(keeper, 1 ether); vm.prank(keeper); factory.attestKeeper(raw);
+        vm.deal(keeper, 1 ether); vm.prank(keeper); factory.attestKeeper(raw, "tested RPC capabilities", 2);
     }
     function testMemberFactoryCreditsAuthorOnActualSwap() external { _checkAuthorSwap(G.Profile.EXPOSED); }
 

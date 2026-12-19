@@ -2,7 +2,7 @@
 pragma solidity 0.8.38;
 
 import {Test} from "forge-std/Test.sol";
-import {MinimumHedgeLiquidity} from "dn/MinimumHedgeLiquidity.sol";
+import {HedgeQueueAccounting} from "liquidhub-governance/HedgeQueueAccounting.sol";
 import {UniswapV3MarketRisk} from "../src/UniswapV3MarketRisk.sol";
 
 contract MinimumReserveToken {
@@ -25,7 +25,38 @@ contract MinimumReserveToken {
     }
 }
 
-contract MinimumHedgeLiquidityTest is Test {
+contract PendingHedgePrice {
+    int256 public price;
+    uint256 public age;
+    function setAge(uint256 value) external { age = value; }
+    constructor(int256 initial) { price = initial; }
+    function setPrice(int256 value) external { price = value; }
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80) {
+        return (1, price, block.timestamp - age, block.timestamp - age, 1);
+    }
+}
+
+contract PendingHedgeVault {
+    address public immutable hedgeManager;
+    address public immutable volatileFeed;
+    address public immutable stableFeed;
+    uint256 public amount;
+    uint256 public getPendingDepositsCount;
+    constructor(address hedge, address feed0, address feed1) {
+        hedgeManager = hedge; volatileFeed = feed0; stableFeed = feed1;
+    }
+    function setQueue(uint256 balance, uint256 count) external { amount = balance; getPendingDepositsCount = count; }
+    function rangeManager() external view returns (address) { return address(this); }
+    function oracleFeeds() external view returns (address, address) { return (volatileFeed, stableFeed); }
+    function pendingDepositTotals() external view returns (uint256, uint256) { return (0, amount); }
+}
+
+contract MinimumHedgeLiquidityTest is Test, HedgeQueueAccounting {
+    Book private journal;
+    function _hedgeQueueBook() internal view override returns (Book storage) { return journal; }
+    function _isQueueSource(address vault) internal view override returns (bool) { return allowedSources[vault]; }
+    mapping(address => bool) private allowedSources;
+
     UniswapV3MarketRisk public marketRisk;
     address public approvedAaveProvider;
     address public approvedAavePool;
@@ -113,7 +144,7 @@ contract MinimumHedgeLiquidityTest is Test {
     }
 
     function _available() private view returns (bool) {
-        return MinimumHedgeLiquidity.available(address(this), address(this), 10e8, p0, p1);
+        return this.minimumHedgeAvailable(address(this), address(this), 10e8, p0, p1);
     }
 
     function testBothReservesMustBeActiveUnfrozenAndUnpaused() public {
@@ -137,6 +168,80 @@ contract MinimumHedgeLiquidityTest is Test {
         assertFalse(_available());
         operationalHfTargetBps = 21000;
         assertTrue(_available());
+    }
+
+    function testTwoDnFifosShareSupplyDebtAndReleaseAtActualBalances() public {
+        PendingHedgePrice feed0 = new PendingHedgePrice(2000e8);
+        PendingHedgePrice feed1 = new PendingHedgePrice(1e8);
+        PendingHedgeVault a = new PendingHedgeVault(address(this), address(feed0), address(feed1));
+        PendingHedgeVault b = new PendingHedgeVault(address(this), address(feed0), address(feed1));
+        a.setQueue(150e6, 2);
+        b.setQueue(50e6, 1);
+        vm.expectRevert(InvalidHedgeQueue.selector);
+        this.syncHedgeQueue(address(a));
+        allowedSources[address(a)] = true;
+        allowedSources[address(b)] = true;
+        this.syncHedgeQueue(address(a));
+        this.syncHedgeQueue(address(b));
+        this.syncHedgeQueue(address(a)); // Permissionless replay is idempotent.
+        virtualBalance = 125e15; // 200 USDC ahead of five fresh 10 USDC witnesses.
+        assertTrue(_available());
+        --virtualBalance;
+        assertFalse(_available());
+        virtualBalance = 125e15;
+        vm.warp(2 days);
+        feed1.setAge(1 hours);
+        assertTrue(_available(), "one-hour quote remains usable");
+        feed1.setAge(1 hours + 1);
+        vm.expectRevert(InvalidHedgeQueue.selector);
+        this.readMinimum();
+        feed1.setAge(0);
+        feed0.setPrice(1500e8);
+        assertFalse(_available(), "revalue the outstanding debt at its current source price");
+        feed0.setPrice(2000e8);
+        accruedTreasury = 650e6 - 8; // 100 supplied, 200 queued, 50 in minimums and 8 rounding units.
+        assertTrue(_available());
+        ++accruedTreasury;
+        assertFalse(_available());
+        b.setQueue(0, 0);
+        this.syncHedgeQueue(address(b));
+        assertTrue(_available());
+        a.setQueue(0, 0);
+        this.syncHedgeQueue(address(a));
+        feed0.setPrice(0);
+        assertTrue(_available(), "empty oracle groups must leave the witness");
+    }
+
+    function testDebtGroupReadLimitAndReleaseAreSpecificToTheReserve() public {
+        PendingHedgePrice stable = new PendingHedgePrice(1e8);
+        PendingHedgeVault first;
+        for (uint256 i; i < 65; ++i) {
+            PendingHedgePrice pair = new PendingHedgePrice(2000e8);
+            PendingHedgeVault source = new PendingHedgeVault(address(this), address(pair), address(stable));
+            if (i == 0) first = source;
+            source.setQueue(1e6, 1);
+            allowedSources[address(source)] = true;
+            this.syncHedgeQueue(address(source));
+            if (i == 63) assertTrue(_available(), "64 active price groups fit");
+        }
+        assertFalse(_available(), "65 groups do not qualify as a bounded witness");
+        first.setQueue(0, 0);
+        this.syncHedgeQueue(address(first));
+        assertTrue(_available(), "removing a non-tail group restores the bounded witness");
+    }
+
+    function testIndependentBorrowReserveStillReservesSharedCollateral() public {
+        address debt = variableDebtWeth;
+        variableDebtWeth = address(0x66);
+        PendingHedgePrice bad = new PendingHedgePrice(0);
+        PendingHedgeVault source = new PendingHedgeVault(address(this), address(bad), address(bad));
+        source.setQueue(100e6, 1);
+        allowedSources[address(source)] = true;
+        this.syncHedgeQueue(address(source));
+        variableDebtWeth = debt;
+        assertTrue(_available(), "unrelated debt oracle must not affect this reserve");
+        accruedTreasury = 750e6;
+        assertFalse(_available(), "shared collateral FIFO still consumes supply cap");
     }
 
     function testOracleSentinelAndChangedPoolFailClosed() public {
@@ -241,6 +346,21 @@ contract MinimumHedgeLiquidityTest is Test {
         assertFalse(_available(), "new target loses the minimum");
         operationalHfTargetBps = 20000;
         assertTrue(_available(), "restoring the target restores the quote");
+
+        // Keep the installed reserve tokens, caps and Aave oracle on this chain.
+        // Limit only the available cash to the room for the five new minimums.
+        uint256 floorBorrow = 5 * ((10e8 * 1e18 - 1) / p0 + 1);
+        vm.mockCall(pool, abi.encodeWithSignature("getVirtualUnderlyingBalance(address)", weth), abi.encode(floorBorrow));
+        PendingHedgeVault peer = new PendingHedgeVault(address(this), address(new PendingHedgePrice(int256(p0))),
+            address(new PendingHedgePrice(int256(p1))));
+        allowedSources[address(peer)] = true;
+        assertTrue(_available(), "five minimums fit before queueing");
+        peer.setQueue(20e6, 1);
+        this.syncHedgeQueue(address(peer));
+        assertFalse(_available(), "a prior peer ticket uses the shared reserve");
+        peer.setQueue(0, 0);
+        this.syncHedgeQueue(address(peer));
+        assertTrue(_available(), "releasing the prior ticket restores all five minimums");
     }
 
     function testArbitrumHfTargetRechecksMinimumWithRealReserves() public {
@@ -255,6 +375,7 @@ contract MinimumHedgeLiquidityTest is Test {
             vm.skip(true); return;
         }
         vm.createSelectFork(rpc,50535622);
+        vm.setEvmVersion("prague");
         assertEq(block.chainid,8453);
         marketRisk = new UniswapV3MarketRisk(address(this));
         // BGD Labs Aave Address Book, AaveV3Base and AaveV3BaseAssets.

@@ -46,6 +46,7 @@ interface IAaveHedgeSettlement {
 }
 
 interface IDnStrategyHedgeState {
+    function depositFeesFitHedge(uint256 targetShort, uint256 effectiveShort, uint16 threshold) external view returns (bool);
     function getHedgeStrategyState()
         external
         view
@@ -213,7 +214,7 @@ contract MultiUserVault is Ownable, ReentrancyGuard, VaultAccountingTypes {
     }
 
     function _removePending(uint256 index, PendingDeposit memory pd) private {
-        VaultAccountingLib.removePending(_pendingQueue,hasPendingDeposit,index,pd);
+        VaultAccountingLib.removePending(_pendingQueue,hasPendingDeposit,index,pd,pauseController);
     }
 
     uint256 public totalShares;
@@ -478,6 +479,37 @@ contract MultiUserVault is Ownable, ReentrancyGuard, VaultAccountingTypes {
         return ProtocolAccountingLib.availableDepositCapacity(_pendingQueue);
     }
 
+    /// @notice Current strategy and hedge prerequisites for processing a deposit at the cached market price.
+    function depositMaintenanceReady() external view returns (bool) {
+        if (_processingRebalance || !_depositRangeReady(rangeManager.getOwnerPositions().length != 0)) return false;
+        (uint16 limit, IDnStrategyHedgeState engine, uint256 target, uint256 shortAmount, uint16 threshold) = _depositDriftLimit();
+        return limit != 0 && (address(engine) == address(0) || engine.depositFeesFitHedge(target, shortAmount, threshold));
+    }
+
+    function _depositRangeReady(bool hasPosition) private view returns (bool) {
+        return !hasPosition || ProtocolSafetyLib.depositRangeReady(IRangeManagerExtended(address(rangeManager)).strategyEngine());
+    }
+
+    /// @dev The configured drift limit is at least 50 bps. Zero denotes a required hedge intervention.
+    function _depositDriftLimit() private view returns (
+        uint16 limit, IDnStrategyHedgeState engine, uint256 target, uint256 shortAmount, uint16 threshold
+    ) {
+        limit = dnPostCheckMaxDriftBps;
+        if (hedgeManager == address(0)) return (limit, engine, 0, 0, 0);
+        engine = IDnStrategyHedgeState(IRangeManagerExtended(address(rangeManager)).strategyEngine());
+        (bool positionExists,, uint256 targetShort,, int256 effectiveShort, uint256 driftBps,) =
+            engine.getHedgeStrategyState();
+        uint16 adjustThreshold = IAaveHedgeSettlement(hedgeManager).adjustHedgeBps();
+        if (adjustThreshold <= limit || (positionExists && (effectiveShort < 0 || driftBps >= adjustThreshold))) {
+            return (0, engine, 0, 0, 0);
+        }
+        if (!positionExists) engine = IDnStrategyHedgeState(address(0));
+        target = targetShort;
+        shortAmount = uint256(effectiveShort);
+        threshold = adjustThreshold;
+        if (driftBps > limit) limit = uint16(Math.min(driftBps + 1, uint256(adjustThreshold) - 1));
+    }
+
     function deposit(uint256 amount0, uint256 amount1) external nonReentrant {
         require(installationSealed, AutonomousCheck(0x60715aca));
         _requirePause(0x5ea9e82a); // requireInflowsActive()
@@ -506,15 +538,7 @@ contract MultiUserVault is Ownable, ReentrancyGuard, VaultAccountingTypes {
         }
 
         // Ajouter a la queue
-        _pendingQueue.items.push(
-            PendingDeposit({user: msg.sender, amount0: amount0, amount1: amount1, timestamp: block.timestamp})
-        );
-
-        hasPendingDeposit[msg.sender] = true;
-        _pendingQueue.indexPlusOne[msg.sender] = _pendingQueue.items.length;
-        _pendingQueue.total0 += amount0;
-        _pendingQueue.total1 += amount1;
-
+        DnDepositLib.enqueue(_pendingQueue, hasPendingDeposit, pauseController, amount1);
         emit PendingDepositAdded(msg.sender, amount0, amount1);
     }
 
@@ -684,11 +708,7 @@ contract MultiUserVault is Ownable, ReentrancyGuard, VaultAccountingTypes {
         bool hasPosition = rangeManager.getOwnerPositions().length > 0;
         // 3. Refresh oracle atomique avant toute valorisation du depot permissionless.
         rangeManager.refreshPriceCache();
-        if (hasPosition) {
-            IRangeStrategyEngine.Decision memory decision =
-                IRangeStrategyEngine(IRangeManagerExtended(address(rangeManager)).strategyEngine()).previewDecision();
-            if (decision.dataFresh && decision.action == IRangeStrategyEngine.Action.RANGE_AND_HEDGE) revert E72();
-        }
+        if (!_depositRangeReady(hasPosition)) revert E72();
         // Le checkpoint strategique suit sa propre epoch permissionless. Le traitement d'un depot ne peut donc
         // jamais cumuler artificiellement les bounties de depot et de checkpoint.
         RangeOperations.RangeConfig memory cfg = rangeManager.config();
@@ -698,21 +718,8 @@ contract MultiUserVault is Ownable, ReentrancyGuard, VaultAccountingTypes {
         // Crystallize incumbent fees first. If the tiny balance change invalidates the prepared plan,
         // validation below reverts atomically and the next bot/keeper cycle recomputes from fresh state.
         if (hasPosition) rangeManager.collectFeesForVault();
-        uint16 depositPostCheckMaxDriftBps = dnPostCheckMaxDriftBps;
-        if (hedgeManager != address(0)) {
-            (bool positionExists,,,, int256 effectiveShort, uint256 driftBps,) = IDnStrategyHedgeState(
-                    IRangeManagerExtended(address(rangeManager)).strategyEngine()
-                )
-                .getHedgeStrategyState();
-            uint16 adjustThresholdBps = IAaveHedgeSettlement(hedgeManager).adjustHedgeBps();
-            if (adjustThresholdBps <= dnPostCheckMaxDriftBps) revert E72();
-            if (positionExists && (effectiveShort < 0 || driftBps >= adjustThresholdBps)) revert E72();
-            if (driftBps > depositPostCheckMaxDriftBps) {
-                uint256 inheritedLimit = driftBps + 1;
-                if (inheritedLimit >= adjustThresholdBps) inheritedLimit = uint256(adjustThresholdBps) - 1;
-                depositPostCheckMaxDriftBps = uint16(inheritedLimit);
-            }
-        }
+        (uint16 depositPostCheckMaxDriftBps,,,,) = _depositDriftLimit();
+        if (depositPostCheckMaxDriftBps == 0) revert E72();
         PendingDeposit memory pdPlan = _pendingQueue.items[_pendingQueue.head];
         uint256 plannedDepositValue = _calculateDepositValue(pdPlan.amount0, pdPlan.amount1);
         try DnDepositLib.validateDepositSwapPlan(

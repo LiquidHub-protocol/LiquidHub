@@ -202,11 +202,11 @@ contract GuardedLiquidityRoutesTest is Test {
   LiquidityRoutes memory r=h.liquidityRoutes();r.hedgeAlternativeFee=100;h.configure(r);
   hedge=new HedgeRoutingHarness(address(h),address(a),address(b),address(direct));a.mint(address(hedge),100000e6);
  }
- function testInventoryUsesIndependentTierAndPreservesApproval()public{
+ function testInventoryUsesIndependentTierAndClearsApproval()public{
   HedgeRoutingHarness hedge=_inventoryHarness();uint256 beforeIn=a.balanceOf(address(hedge));
   assertEq(hedge.inventorySwap(10000e6,9900e6),10000e6);assertEq(direct.lastFee(),100);
   assertEq(beforeIn-a.balanceOf(address(hedge)),10000e6);assertEq(b.balanceOf(address(hedge)),10000e6);
-  assertEq(a.allowance(address(hedge),address(direct)),type(uint256).max);
+  assertEq(a.allowance(address(hedge),address(direct)),0);
  }
  function testInventoryPartialOptionalFillRollsBackBeforeSecondTier()public{
   HedgeRoutingHarness hedge=_inventoryHarness();direct.setPartialFee(100);

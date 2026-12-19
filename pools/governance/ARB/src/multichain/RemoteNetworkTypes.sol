@@ -42,6 +42,7 @@ library RemoteNetworkTypes {
         address installationValidation;
         bytes32 installationValidationCreationHash;
         bytes32 nativeOraclePolicyHash;
+        address settlementUsdFeed;
     }
     struct Components {
         address registry;

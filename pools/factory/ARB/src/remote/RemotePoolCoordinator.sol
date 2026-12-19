@@ -68,11 +68,10 @@ contract RemotePoolCoordinator {
         _assertHelper(c,bytes32("REMOTE_NETWORK_VALIDATION"),c.networkValidation,c.networkValidationCreationHash);
         _assertHelper(c,bytes32("REMOTE_INSTALL_VALIDATION"),c.installationValidation,c.installationValidationCreationHash);
         networkValidation=RemoteNetworkValidation(c.networkValidation);
-        networkValidation.assertConfiguration(c);
         installationValidation=RemoteInstallationValidation(c.installationValidation);
         _installationValidationCodeHash=c.installationValidation.codehash;
         installationBook=new RemoteInstallationBook(c.networkValidation,c.installationValidation);
-        bytes memory guardCode = networkValidation.treasuryInstallationGuardCreationCode();
+        bytes memory guardCode = networkValidation.guardCodeForConfiguration(c);
         address guard;
         assembly ("memory-safe") { guard := create(0, add(guardCode, 32), mload(guardCode)) }
         if(guard.code.length==0)revert InvalidComponent();
@@ -132,6 +131,9 @@ contract RemotePoolCoordinator {
         external nonReentrant
     {
         if(installationSealed)revert Unauthorized();
+        if (keccak256(msg.data) != CanonicalFinalityStore(_config.finalityStore).remoteBootstrapCallHash()) {
+            revert InvalidComponent();
+        }
         bytes32[3]memory templates=networkValidation.assertNetwork(address(this),_config,c,certificates,homePolicy);
         installationBook.configureTemplates(templates);
         _components=c;

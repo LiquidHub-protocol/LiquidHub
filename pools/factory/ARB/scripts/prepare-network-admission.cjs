@@ -80,6 +80,8 @@ class ReadCache {
 function validatePackage(genesis, sourcePackage, g) {
   if (sourcePackage?.schema !== SCHEMA || !sourcePackage.config || !sourcePackage.components || !Array.isArray(sourcePackage.certificates)) throw Error('Use the complete public source package');
   const cfg = sourcePackage.config, row = g.roles.get('REMOTE_COORDINATOR'), ci = new ethers.Interface(row.abi);
+  if (!eq(cfg.settlementUsdFeed, sourcePackage.components.settlementUsdFeed) || !ethers.isAddress(cfg.settlementUsdFeed)
+    || eq(cfg.settlementUsdFeed, ZERO)) throw Error('Settlement/USD wrapper differs from the coordinator configuration');
   if (Number(cfg.chainId) === 42161 || Number(cfg.sourceChainId) !== 42161 || cfg.creationRoot !== g.root) throw Error('Source package/creation root mismatch');
   const value = digest([ci.deploy.inputs[0], ci.getFunction('initialize').inputs[0]], [cfg, sourcePackage.components]);
   if (value !== sourcePackage.packageCommitment) throw Error('Source package commitment mismatch');

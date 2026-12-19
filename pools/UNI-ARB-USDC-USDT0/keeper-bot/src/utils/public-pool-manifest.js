@@ -51,8 +51,29 @@ function applyFromArgv(argv=process.argv.slice(2),env=process.env){
  selected=validateManifest(JSON.parse(fs.readFileSync(file,'utf8')),env);Object.assign(env,selected.env);return selected;
 }
 function manifestAbi(kind,fallback){return selected?.manifest.contracts?.[kind]?.abi||fallback;}
-const AUTHORIZATION_ABI='function authorization(bytes32) view returns(((bytes32 instanceId,bytes32 modelId,bytes32 configurationHash,bytes32 economicHash,bytes32 installationHash,bytes32 evidenceDigest,uint256 chainId,uint24 dexFeePips) request,bytes32 decisionId,bytes32 suiteId,address vault,uint64 eta,uint64 startedAt,uint64 activatedAt,uint64 modelAdmission,uint64 factoryAdmission,uint64 receiverAdmission,uint8 state))';
+const AUTHORIZATION_ABI='function authorization(bytes32) view returns(((bytes32 instanceId,bytes32 modelId,bytes32 configurationHash,bytes32 economicHash,bytes32 installationHash,bytes32 evidenceDigest,uint256 chainId,uint24 dexFeePips,bytes32 rpcReportDigest) request,bytes32 decisionId,bytes32 suiteId,address vault,uint64 eta,uint64 startedAt,uint64 activatedAt,uint64 modelAdmission,uint64 factoryAdmission,uint64 receiverAdmission,uint8 state))';
+// A receipt is historical. Only the exact installed-to-live transition recorded by
+// this vault's controller may explain a mismatch. Never trust a manifest module address.
+const ROTATION_ROLE={TOKEN0_ORACLE_ADDRESS:0,TOKEN1_ORACLE_ADDRESS:1,SWAP_ROUTER_ADDRESS:2,SWAP_CURVE_POOL:3,
+ SWAP_FLUID_POOL:4,SWAP_VELORA_ROUTER:5,SWAP_VELORA_EXECUTOR:6,SWAP_VELORA_EXECUTOR_2:7,SWAP_VELORA_EXECUTOR_3:8,SWAP_VELORA_EXECUTOR_4:9};
+async function assertReplacement(provider,c,key,original,live){
+ const role=ROTATION_ROLE[key];
+ if(role===undefined||!ethers.isAddress(original)||!ethers.isAddress(live)||same(original,ethers.ZeroAddress)||same(live,ethers.ZeroAddress))throw Error('Unsupported replacement');
+ const gate=await new ethers.Contract(c.pause.address,['function marketRiskGate() view returns(address)'],provider).marketRiskGate();
+ const moduleAddress=await new ethers.Contract(gate,['function dependencyRotation() view returns(address)'],provider).dependencyRotation();
+ if(!same(moduleAddress,ethers.getCreateAddress({from:gate,nonce:1})))throw Error('Unexpected module');
+ const moduleContract=new ethers.Contract(moduleAddress,['function validator() view returns(address)','function NOTICE() view returns(uint64)','function changes(address,uint8) view returns(address,address)'],provider);
+ const [parent,delay,[initial,current]]=await Promise.all([moduleContract.validator(),moduleContract.NOTICE(),moduleContract.changes(c.vault.address,role)]);
+ if(!same(parent,gate)||delay!==172800n||!same(initial,original)||!same(current,live))throw Error('Replacement is not confirmed');
+ if(role===2&&c.hedge&&!same(await new ethers.Contract(c.hedge.address,['function swapRouter() view returns(address)'],provider).swapRouter(),live))throw Error('Hedge router mismatch');
+}
 async function verifyManifestOnProvider(selection,provider){
+ const rotations=[];
+ async function verifyBinding(key,live){
+  if(env[key]&&same(env[key],live))return;
+  try{await assertReplacement(provider,c,key,env[key],live);}catch{throw Error(`Manifest ${key} differs from the sealed RangeManager`);}
+  rotations.push(key+'='+live.toLowerCase());
+ }
  const m=selection.manifest,c=m.contracts,env=selection.env;
  const vault=new ethers.Contract(c.vault.address,['function governanceRegistry() view returns(address)','function rangeManager() view returns(address)','function treasuryAddress() view returns(address)','function botModule() view returns(address)','function pauseController() view returns(address)','function feeRebate() view returns(address)','function commissionRate() view returns(uint256)'],provider);
  const registry=new ethers.Contract(selection.anchor,['function owner() view returns(address)','function poolCatalogue() view returns(address)','function isDepositorVotingPool(address,address,address,bytes32) view returns(bool)'],provider);
@@ -78,12 +99,12 @@ async function verifyManifestOnProvider(selection,provider){
  const rm=new ethers.Contract(c.rangeManager.address,['function token0() view returns(address)','function token1() view returns(address)','function pool() view returns(address)','function positionManager() view returns(address)','function factory() view returns(address)','function swapRouter() view returns(address)','function strategyEngine() view returns(address)','function oracleFeeds() view returns(address,address)','function config() view returns(uint24,uint8,uint8,uint16,uint24,uint64,bool,uint32)'],provider);
  const [token0,token1,pool,npm,factory,router,engine,feeds,config]=await Promise.all([rm.token0(),rm.token1(),rm.pool(),rm.positionManager(),rm.factory(),rm.swapRouter(),rm.strategyEngine(),rm.oracleFeeds(),rm.config()]);
  const bindings={TOKEN0_ADDRESS:token0,TOKEN1_ADDRESS:token1,POOL_ADDRESS:pool,POSITION_MANAGER_ADDRESS:npm,FACTORY_ADDRESS:factory,SWAP_ROUTER_ADDRESS:router,RANGE_STRATEGY_ENGINE_ADDRESS:engine,TOKEN0_ORACLE_ADDRESS:feeds[0],TOKEN1_ORACLE_ADDRESS:feeds[1]};
- for(const [key,value]of Object.entries(bindings))if(!env[key]||!same(value,env[key]))throw Error(`Manifest ${key} differs from the sealed RangeManager`);
+ for(const [key,value]of Object.entries(bindings))await verifyBinding(key,value);
  for(const [key,value]of [['FEE',config[0]],['TOKEN0_DECIMALS',config[1]],['TOKEN1_DECIMALS',config[2]]])if(env[key]===undefined||BigInt(env[key])!==value)throw Error(`Manifest ${key} differs from the sealed RangeManager`);
  if(Object.keys(ROUTE_ENV).some(key=>env[key]!==undefined)){
   const routed=new ethers.Contract(c.rangeManager.address,[`function liquidityRoutes() view returns (${LIQUIDITY_ROUTES_TYPE})`],provider);
   const actual=await routed.liquidityRoutes();
-  for(const[key,field]of Object.entries(ROUTE_ENV))if(env[key]!==undefined&&!same(env[key],actual[field]))throw Error(`Manifest ${key} differs from the sealed RangeManager`);
+  for(const[key,field]of Object.entries(ROUTE_ENV))if(env[key]!==undefined)await verifyBinding(key,actual[field]);
  }
  // MAX_POOL_TVL_USD is a receipt snapshot, not an immutable binding. The Safe
  // may change the live cap without invalidating keepers; the Vault enforces it.
@@ -91,7 +112,7 @@ async function verifyManifestOnProvider(selection,provider){
  if(!same(await treasury.usdc(),env.TREASURY_USDC_ADDRESS))throw Error('Manifest settlement token mismatch');
  if(env.NATIVE_ORACLE_ADDRESS){const wrapped=await treasury.wrappedNative();if(!await treasury.assetSealed(wrapped)||!same(await treasury.swapFeeds(wrapped),env.NATIVE_ORACLE_ADDRESS))throw Error('Manifest native oracle mismatch');}
  if(c.hedge){const hedge=new ethers.Contract(c.hedge.address,['function pool() view returns(address)','function variableDebtWeth() view returns(address)'],provider);if(!same(await hedge.pool(),env.AAVE_POOL_ADDRESS)||!same(await hedge.variableDebtWeth(),env.VARIABLE_DEBT_TOKEN0_ADDRESS))throw Error('Manifest Aave binding mismatch');}
- return [m.instanceId,m.configurationHash,...values].map(String).join(':');
+ return [m.instanceId,m.configurationHash,...values,...rotations].map(String).join(':');
 }
 async function assertManifestAuthenticity(rpcPool){
  if(!selected)return;

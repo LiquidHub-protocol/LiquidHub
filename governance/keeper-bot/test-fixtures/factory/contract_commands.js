@@ -36,8 +36,8 @@ function commissionBps(value) {
 }
 function economicHash(chainId, bindings, config) {
  return ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(
-   ['string','uint256','address','address','uint16','uint16','uint16','uint16','uint16','uint32','uint64'],
-   ['LIQUIDHUB_ECONOMICS_V3',chainId,bindings.founder,bindings.treasury,1000,2000,200,100,
+   ['string','uint256','address','address','uint16','uint16','uint16','uint16','uint16','uint16','uint32','uint64'],
+   ['LIQUIDHUB_ECONOMICS_V4',chainId,bindings.founder,bindings.treasury,1000,2000,200,100,300,
      config.hedgeCriticalBps,config.hedgeAdjustCooldown,config.maxPoolTvlUsd]));
 }
 function encodeConfiguration(config,abis) {
@@ -197,7 +197,7 @@ function prepareInstance(config,model,factory,validator,installerCreationCode,ab
   suite={pause:addr(1),vault:addr(2),rangeManager:addr(3),hedge:offset?addr(4):ethers.ZeroAddress,engine:addr(4+offset),module:addr(5+offset),rebate:addr(6+offset)};
  }
  const installationHash=installationDigest(model.chainId,factory,config.instanceId,encoded.configurationHash,suite);
- const request={instanceId:config.instanceId,modelId:config.modelId,configurationHash:encoded.configurationHash,economicHash:model.economicHash,installationHash,evidenceDigest:config.calibrationDigest,chainId:model.chainId,dexFeePips:config.fee};
+ const request={instanceId:config.instanceId,modelId:config.modelId,configurationHash:encoded.configurationHash,economicHash:model.economicHash,installationHash,evidenceDigest:config.calibrationDigest,chainId:model.chainId,dexFeePips:config.fee,rpcReportDigest:ethers.ZeroHash};
  const networkPlan=model.networkPlan?prepareNetworkPoolPlan(model.networkPlan):undefined;
  if(networkPlan && (networkPlan.modelId.toLowerCase()!==request.modelId.toLowerCase() ||
     !addressEqual(model.networkPlan.targetFactory,factory)||!addressEqual(model.networkPlan.targetValidator,validator)||
@@ -208,7 +208,7 @@ function prepareInstance(config,model,factory,validator,installerCreationCode,ab
  const nativeDossier=!port&&Number(model.chainId)!==42161?require('./scripts/prepare-native-dossier.cjs').prepareSourceDossier(model.chainId,validator,encoded.configuration,p):undefined;
  const authorTerms=readAuthorTerms(encoded.configuration);
  const keeperAttestation=authorTerms ? {chainId:Number(model.chainId),from:authorTerms.keeper,to:factory,
-  data:new ethers.Interface(abis.ApprovedPoolFactory).encodeFunctionData('attestKeeper',[encoded.configuration]),value:'0'} : undefined;
+  requiresRpcReport:true,value:'0'} : undefined;
  return{...encoded,...(authorTerms?{authorTerms,keeperAttestation}:{}),...(nativeDossier?{nativeDossier}:{}),...(port?{...(layout.phase==='admitted-mirror'?{catalogueFactory:layout.mirror,catalogueValidator:layout.mirror}:{}),installerLayout:{phase:layout.phase,port,portCodeHash:model.installerPortCodeHash,profile:p}}:{}),...(networkPlan?{networkPlan:networkPlan.configuration}:{}),factory,validator,installer,suite,request,dependencyApprovalArgs:[request.modelId,request.configurationHash]};
 }
 function withTemplate(prepared,template,model){

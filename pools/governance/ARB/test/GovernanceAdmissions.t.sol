@@ -115,7 +115,7 @@ contract GovernancePublicationTest is GovernanceFixture {
         m.technicalFingerprint=catalogue.publicationFingerprint(m);vm.prank(founder);catalogue.publishModel(m);
         bytes memory raw=abi.encode(bytes32("instance"),m.modelId,uint24(500),bytes32("calibration"),m.economicHash);
         T.InstanceRequest memory r=T.InstanceRequest(bytes32("instance"),m.modelId,catalogue.publishConfiguration(raw),
-            m.economicHash,bytes32("installationhash"),bytes32("calibration"),block.chainid,500);
+            m.economicHash,bytes32("installationhash"),bytes32("calibration"),block.chainid,500, bytes32(0));
         bytes memory descriptor=validator.dependencyDescriptor(raw,m.profile);
         // This approved test family reports a deterministic descriptor. Use the actual registry, guard and governor.
         T.AssetDependencies memory d=abi.decode(descriptor,(T.AssetDependencies));

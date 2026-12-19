@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
 import "./AutonomousErrors.sol";
-import {MinimumHedgeLiquidity, IRiskNativeHedge} from "./MinimumHedgeLiquidity.sol";
+import {IHedgeLiquidityJournal, IRiskNativeHedge} from "./MinimumHedgeLiquidity.sol";
+import {IRangeStrategyEngine} from "./interfaces/IRangeStrategyEngine.sol";
 import {ProtocolAccountingLib} from "./ProtocolAccountingLib.sol";
 import {ILiquidityRange, LiquidityRoutes} from "./interfaces/ILiquidityRoutes.sol";
 import {RangeOperations} from "./RangeOperations.sol";
@@ -14,6 +15,7 @@ interface IPauseGovernanceVault {
     function dnMaxDepositUsd() external view returns (uint256);
     function depositMaxCacheAge() external view returns (uint256);
     function getAvailableDepositCapacityUsd8() external view returns (uint256);
+    function depositMaintenanceReady() external view returns (bool);
     function totalShares() external view returns (uint256);
     function getPendingDepositsCount() external view returns (uint256);
     function rangeManager() external view returns (address);
@@ -32,8 +34,16 @@ interface IPauseRange {
     function getOwnerPositions() external view returns (uint256[] memory);
     function strategyEngine() external view returns (address);
 }
+interface IRotationValidator {
+    function dependencyRotation() external view returns(address);
+}
+interface IRotationRange {
+    function applyReviewedDependency(uint8 role, address replacement, bytes calldata routes) external;
+}
+interface IRotationHedge {
+    function replacePoolSwapRouter(address replacement) external;
+}
 interface IPauseRegistry { function requireDepositFloor(address target) external view; }
-interface IPauseEngine { function hedgeManager() external view returns (address); }
 interface IMarketBinding { function marketBinding(bytes calldata configuration) external view returns (bytes32); }
 interface IPoolMarketRisk {
     function marketRisk() external view returns (IMarketBinding);
@@ -196,6 +206,23 @@ contract PauseController {
         marketRiskConfiguration=configuration;
     }
 
+    /// Only the module built into this exact market validator can complete a noticed rotation.
+    /// No pause flags, pool assets, economic parameters or capacity tiers are writable here.
+    function applyReviewedDependency(uint8 role, address replacement, bytes calldata routes, bytes calldata configuration) external {
+        address gate = marketRiskGate;
+        if (!IPauseGovernanceVault(vault).installationSealed()
+            || msg.sender != IRotationValidator(gate).dependencyRotation()) revert MarketBindingMismatch();
+        address manager = IPauseGovernanceVault(vault).rangeManager();
+        if (role == 2) {
+            address hedge = IRangeStrategyEngine(IPauseRange(manager).strategyEngine()).hedgeManager();
+            if (hedge != address(0)) IRotationHedge(hedge).replacePoolSwapRouter(replacement);
+        }
+        IRotationRange(manager).applyReviewedDependency(role, replacement, routes);
+        if (IPoolMarketRisk(gate).marketRisk().marketBinding(configuration) != _installedMarket())
+            revert MarketBindingMismatch();
+        marketRiskConfiguration = configuration;
+    }
+
     function _installedMarket() private view returns (bytes32) {
         IPauseRange manager = IPauseRange(IPauseGovernanceVault(vault).rangeManager());
         RangeOperations.RangeConfig memory c = manager.config();
@@ -259,7 +286,7 @@ contract PauseController {
         uint128 p1;
         (token, p0, p1) = _localMinimum();
         if (token.unitsWad == 0) return (0, 0, 0, 0, 0);
-        if (token.hedge != address(0) && !MinimumHedgeLiquidity.available(marketRiskGate,token.hedge,token.valueUsd8,p0,p1)) return (0, 0, 0, 0, 0);
+        if (token.hedge != address(0) && !IHedgeLiquidityJournal(governanceExposureJournal).minimumHedgeAvailable(marketRiskGate,token.hedge,token.valueUsd8,p0,p1)) return (0, 0, 0, 0, 0);
         (marketHeadroomUsd8, price0, price1) = IPoolMarketRisk(marketRiskGate)
             .validateAdditionalCapital(marketRiskConfiguration, token.valueUsd8);
         if (price0 == 0 || price1 == 0 || marketHeadroomUsd8 < token.valueUsd8) return (0, 0, 0, 0, 0);
@@ -270,15 +297,20 @@ contract PauseController {
         IPauseGovernanceVault source = IPauseGovernanceVault(vault);
         uint256 minimum = source.minDepositUSD();
         IPauseRange manager = IPauseRange(source.rangeManager());
-        address hedge = IPauseEngine(manager.strategyEngine()).hedgeManager();
+        IRangeStrategyEngine engine = IRangeStrategyEngine(manager.strategyEngine());
+        address hedge = engine.hedgeManager();
         if (minimum == 0 || (hedge != address(0) && IPauseHedge(hedge).paused())) return (token, 0, 0);
         uint64 timestamp;
         bool valid;
-        (p0, p1,,,timestamp,valid) = manager.priceCache();
+        int24 tick;
+        (p0, p1,, tick, timestamp, valid) = manager.priceCache();
         if (!valid || timestamp > block.timestamp || block.timestamp - timestamp > source.depositMaxCacheAge())
             return (token, 0, 0);
+        if (engine.profile() == IRangeStrategyEngine.StrategyProfile.STABLE && ProtocolAccountingLib.stablePegBreached(p0, p1))
+            return (token, 0, 0);
         RangeOperations.RangeConfig memory config = manager.config();
-        if (p0 == 0 || p1 == 0 || !_matchesLiveDepositPrices(manager, config, p0, p1)) return (token, 0, 0);
+        if (p0 == 0 || p1 == 0 || !_matchesLiveDepositPrices(manager, config, p0, p1, tick)
+            || !_floorRangeReady(engine, manager, tick) || !source.depositMaintenanceReady()) return (token, 0, 0);
         token = _minimumToken(minimum, p1, config.token1Decimals, 1);
         if (hedge == address(0)) {
             MinimumToken memory other = _minimumToken(minimum, p0, config.token0Decimals, 0);
@@ -291,9 +323,23 @@ contract PauseController {
                 || IRiskNativeHedge(hedge).usdc() != manager.token1()))) token.unitsWad = 0;
     }
 
+    /// The live decision binds the current NFT bounds. Its saved spot and inRange flag can predate this quote.
+    function _floorRangeReady(IRangeStrategyEngine engine, IPauseRange manager, int24 tick) private view returns (bool) {
+        IRangeStrategyEngine.Decision memory decision = engine.previewDecision();
+        if (!decision.dataFresh) return false;
+        if (decision.currentTickLower < decision.currentTickUpper) {
+            return decision.currentTickLower < tick && tick < decision.currentTickUpper;
+        }
+        // A previously started but now empty pool can still service a new initial mint.
+        return decision.reason == IRangeStrategyEngine.ReasonCode.INITIAL_MINT_REQUIRED
+            && decision.targetTickLower < tick && tick < decision.targetTickUpper
+            && manager.getOwnerPositions().length == 0;
+    }
+
     /// Read the same linked library and effective oracle/TWAP policy as the manager's refresh.
     /// The library pricing entry point is stateless. Its contract/struct selector follows Solidity's library ABI.
-    function _matchesLiveDepositPrices(IPauseRange manager, RangeOperations.RangeConfig memory config, uint128 p0, uint128 p1)
+    function _matchesLiveDepositPrices(IPauseRange manager, RangeOperations.RangeConfig memory config,
+        uint128 p0, uint128 p1, int24 tick)
         private view returns (bool)
     {
         RangeOperations.ProtectionConfig memory protections = manager.protectionConfig();
@@ -304,7 +350,8 @@ contract PauseController {
             config, twap, ticks, protections.maxOracleDeviationBps, protections.maxAge0, protections.maxAge1));
         if (!ok || result.length != 192) return false;
         RangeOperations.PriceCache memory live = abi.decode(result, (RangeOperations.PriceCache));
-        return live.valid && live.price0 == p0 && live.price1 == p1;
+        // Both native strategy decisions and DN exposure are evaluated at the cached tick.
+        return live.valid && live.price0 == p0 && live.price1 == p1 && live.poolTick == tick;
     }
 
     // A whole token unit must actually fit, including USD valuation rounding in the vault.
@@ -339,7 +386,7 @@ contract PauseController {
                 && source.getPendingDepositsCount() == 0, AutonomousCheck(0x9a247fa1));
             IPauseRange rm = IPauseRange(source.rangeManager());
             require(rm.getOwnerPositions().length == 0, AutonomousCheck(0x9a247fa1));
-            address hedge = IPauseEngine(rm.strategyEngine()).hedgeManager();
+            address hedge = IRangeStrategyEngine(rm.strategyEngine()).hedgeManager();
             require(hedge == address(0) || IPauseHedge(hedge).getWethDebt() == 0, AutonomousCheck(0x9a247fa1));
             lifecycle = 2;
             emit PoolLifecycleChanged(2, exitOnly, safetyEvidence);

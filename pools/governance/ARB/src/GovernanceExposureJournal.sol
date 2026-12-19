@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
+import {HedgeQueueAccounting} from "./HedgeQueueAccounting.sol";
 import {GovernanceCapitalSnapshotBuilder} from "./GovernanceCapitalSnapshotBuilder.sol";
 import {Math} from "openzeppelin-contracts/contracts/utils/math/Math.sol";
 import {ReentrancyGuard} from "openzeppelin-contracts/contracts/security/ReentrancyGuard.sol";
@@ -33,7 +34,8 @@ interface IMultichainExposureHub {
 /// observations. It proves sampled J0/J7/J14 eligibility, never continuous prices.
 /// @dev Withdraw hooks make no external calls and do constant work. A quote is
 /// carried at most thirty minutes; zero shares are known without any oracle.
-contract GovernanceExposureJournal is ReentrancyGuard {
+contract GovernanceExposureJournal is ReentrancyGuard, HedgeQueueAccounting {
+    function _isQueueSource(address vault) internal view override returns (bool) { return isSource[vault]; }
     GovernanceCapitalSnapshotBuilder public immutable capitalSnapshotBuilder = new GovernanceCapitalSnapshotBuilder();
     uint256 private constant UNIT = 1e27;
     uint64 public constant QUOTE_LIFE = 30 minutes;
@@ -510,4 +512,6 @@ contract GovernanceExposureJournal is ReentrancyGuard {
         a.lowSince = uint64(block.timestamp);
         a.lowUntil = a.nonzero == 0 ? type(uint64).max : a.validUntil;
     }
+    Book private _hedgeQueues;
+    function _hedgeQueueBook() internal view override returns (Book storage) { return _hedgeQueues; }
 }

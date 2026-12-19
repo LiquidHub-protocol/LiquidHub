@@ -183,7 +183,7 @@ contract AaveHedgeManager is ReentrancyGuard {
     IERC20 public immutable weth;
     IERC20 public immutable aTokenUsdc;
     IERC20 public immutable variableDebtWeth;
-    ISwapRouter public immutable swapRouter;
+
     uint24 public immutable swapPoolFee;
 
     // ===== STATE =====
@@ -205,6 +205,13 @@ contract AaveHedgeManager is ReentrancyGuard {
     // Autorise les appels suivants du bot ou des keepers a finir cette meme correction, sans ouvrir
     // une voie de contournement du cooldown pour un nouvel ajustement de dette.
     bool public inventoryNormalizationPending;
+    ISwapRouter public swapRouter;
+
+    function replacePoolSwapRouter(address replacement) external nonReentrant {
+        if (msg.sender != IHedgeRotationVault(vault).pauseController() || replacement.code.length == 0 ||
+            _flashLoanActive) revert HedgeCheck(4);
+        swapRouter = ISwapRouter(replacement);
+    }
     // audit V1 (V3-R4 Point 2) : ecart MAX tolere entre le prix LP (slot0 du pool) et le ratio ORACLE
     // token0/token1 du RangeManager AVANT de calculer token0InLP dans adjustHedge().
     // adjustHedge() est permissionless : sans cette garde, un prix LP manipule (slot0) gonfle/reduit
@@ -342,8 +349,7 @@ contract AaveHedgeManager is ReentrancyGuard {
         IERC20(_usdc).safeApprove(_pool, type(uint256).max);
         IERC20(_weth).safeApprove(_pool, type(uint256).max);
         // Approve both pair tokens to SwapRouter for the oracle-bounded hedge adjustments.
-        IERC20(_usdc).safeApprove(_swapRouter, type(uint256).max);
-        IERC20(_weth).safeApprove(_swapRouter, type(uint256).max);
+        // Each swap receives an exact temporary allowance.
     }
 
     // ===== ATOMIC SETTLEMENT (called by Vault during withdraw) =====
@@ -1095,3 +1101,5 @@ contract AaveHedgeManager is ReentrancyGuard {
         emit CloseAll(recipient, usdcBalance);
     }
 }
+
+interface IHedgeRotationVault { function pauseController() external view returns (address); }

@@ -28,27 +28,28 @@ interface IRemoteFamilyChecks {
 }
 contract RemoteNetworkValidation {
     error InvalidComponent();
-    function assertConfiguration(N.Config calldata c) external view {
-        if(c.chainId!=block.chainid||c.sourceChainId!=42161||c.chainId==c.sourceChainId||c.network==0||c.sourceNetwork==0
-            ||c.sourceGovernance==address(0)||c.sourceCatalogue==address(0)||c.sourceGateway==address(0)
-            ||c.sourceCommandJournal==address(0)||c.sourceCommandJournalCodeHash==0||c.sourceMembershipJournal==address(0)
-            ||c.sourceMembershipJournalCodeHash==0||c.founder==address(0)||c.companySafe==address(0)
-            ||c.nativeOraclePolicyHash==0||c.settlementUsdc==address(0)||c.wrappedNative==address(0)||c.creationRoot==0
-            ||(c.wrappedNative!=c.settlementUsdc)!=(c.nativeConversionMaxInput!=0)||c.nativeConversionFee==0||c.nativeConversionFee>3000||c.homeConsensusPolicyHash==0)revert InvalidComponent();
-    }
-
     /// @notice Capture the exact company-approved model and its live chain bindings.
     function companyModelCommitment(address coordinator,N.Config calldata cfg,N.Components calldata components,
         G.ModelPublication calldata model) external view returns(bytes32) {
         if(model.chainId!=block.chainid||model.modelId==0||model.protocolId==0||model.templateRoot==0
-            ||model.configurationDomain==0||model.economicHash==0||model.factory.code.length==0||model.validator.code.length==0
-            ||model.factory.codehash!=model.factoryCodeHash||model.validator.codehash!=model.validatorCodeHash)revert InvalidComponent();
+            ||model.configurationDomain==0||model.economicHash==0)revert InvalidComponent();
+        // The installation validator verifies both runtime hashes and reads each contract.
         F.ChainBindings memory bindings=IRemoteFamilyChecks(cfg.installationValidation).assertCompanyModel(coordinator,cfg,components,model);
         return keccak256(abi.encode(model,bindings));
     }
 
+    function guardCodeForConfiguration(N.Config calldata c) external view returns (bytes memory) {
+        if(c.chainId!=block.chainid||c.sourceChainId!=42161||c.chainId==c.sourceChainId||c.network==0||c.sourceNetwork==0
+            ||c.sourceGovernance==address(0)||c.sourceCatalogue==address(0)||c.sourceGateway==address(0)
+            ||c.sourceCommandJournal==address(0)||c.sourceCommandJournalCodeHash==0||c.sourceMembershipJournal==address(0)
+            ||c.sourceMembershipJournalCodeHash==0||c.founder==address(0)||c.companySafe==address(0)
+            ||c.nativeOraclePolicyHash==0||c.settlementUsdFeed==address(0)||c.settlementUsdc==address(0)||c.wrappedNative==address(0)||c.creationRoot==0
+            ||(c.wrappedNative!=c.settlementUsdc)!=(c.nativeConversionMaxInput!=0)||c.nativeConversionFee==0||c.nativeConversionFee>3000||c.homeConsensusPolicyHash==0)revert InvalidComponent();
+        return treasuryInstallationGuardCreationCode();
+    }
+
     /// @notice The exact guard initcode. The coordinator creates its own third child.
-    function treasuryInstallationGuardCreationCode() external pure returns (bytes memory) {
+    function treasuryInstallationGuardCreationCode() public pure returns (bytes memory) {
         return type(RemoteTreasuryInstallationGuard).creationCode;
     }
     /// @notice Final remote admission check, never an initial Arbitrum wallet
@@ -133,7 +134,7 @@ contract RemoteNetworkValidation {
             revert InvalidComponent();
         // Both USD wrappers must use the same sequencer and recovery delay. The settlement
         // wrapper itself is independently pinned as a chain USD-feed leaf by the Safe on Arbitrum.
-        if(settlementArgs.length!=96||keccak256(settlementArgs[32:])!=keccak256(oracleArgs[32:])
+        if(c.settlementUsdFeed!=cfg.settlementUsdFeed||settlementArgs.length!=96||keccak256(settlementArgs[32:])!=keccak256(oracleArgs[32:])
             ||(cfg.wrappedNative==cfg.settlementUsdc&&c.nativeUsdFeed!=c.settlementUsdFeed))revert InvalidComponent();
         _find(cfg.componentDeployer,certificates,bytes32("STATE_VERIFIER"),cfg.commandVerifier);
         _find(cfg.componentDeployer,certificates,bytes32("FINALITY_STORE"),cfg.finalityStore);

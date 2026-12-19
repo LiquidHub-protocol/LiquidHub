@@ -118,6 +118,8 @@ library AutonomousRevenueLib {
         uint160 sqrtPriceLimitX96
     ) external returns (uint256 received) {
         uint256 beforeBalance = IERC20(tokenOut).balanceOf(address(this));
+        IERC20(tokenIn).safeApprove(router, 0);
+        IERC20(tokenIn).safeApprove(router, amountInMaximum);
         // Alternate fixed V3 tier from the installed RangeManager. A failed read must never disable HF repair.
         (uint24 preferred,uint24 alternate)=liquidityHedgeFees();
         uint24[2] memory candidates=[preferred,alternate];
@@ -131,6 +133,7 @@ library AutonomousRevenueLib {
                 tokenIn:tokenIn,tokenOut:tokenOut,fee:candidate,recipient:address(this),deadline:block.timestamp,
                 amountOut:amountOut,amountInMaximum:amountInMaximum,sqrtPriceLimitX96:0
             })) returns (uint256) {
+                IERC20(tokenIn).safeApprove(router, 0);
                 return IERC20(tokenOut).balanceOf(address(this))-beforeBalance;
             } catch {}
         }
@@ -147,6 +150,7 @@ library AutonomousRevenueLib {
                     sqrtPriceLimitX96: sqrtPriceLimitX96
                 })
             );
+        IERC20(tokenIn).safeApprove(router, 0);
         received = IERC20(tokenOut).balanceOf(address(this)) - beforeBalance;
     }
 
@@ -503,6 +507,8 @@ library AutonomousRevenueLib {
         uint256 token0Before = weth.balanceOf(address(this));
         pool.borrow(address(weth), amount0, 2, 0, address(this));
         uint256 before1=usdc.balanceOf(address(this));
+        weth.safeApprove(router, 0);
+        weth.safeApprove(router, amount0);
         if(path.length==0){
             swapRouter.exactInputSingle(
             IFeeSwapRouter.ExactInputSingleParams({
@@ -517,6 +523,7 @@ library AutonomousRevenueLib {
             })
         );
         }else swapRouter.exactInput(IFeeSwapRouter.ExactInputParams(path,address(this),block.timestamp,amount0,minOut));
+        weth.safeApprove(router, 0);
         uint256 amount1=usdc.balanceOf(address(this))-before1;
         if(amount1<minOut)revert HedgeCheck(46);
         if (weth.balanceOf(address(this)) != token0Before) revert HedgeCheck(46);

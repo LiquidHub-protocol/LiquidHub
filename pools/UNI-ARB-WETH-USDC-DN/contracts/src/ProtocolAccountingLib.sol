@@ -143,6 +143,14 @@ interface IAccountingSafeController {
 }
 
 library ProtocolAccountingLib {
+    /// @dev The STABLE engine and the registry floor use the same whole-bps parity guard.
+    function stablePegBreached(uint128 price0, uint128 price1) internal pure returns (bool) {
+        if (price0 == 0 || price1 == 0) return true;
+        uint256 high = price0 > price1 ? price0 : price1;
+        uint256 low = price0 > price1 ? price1 : price0;
+        return (high - low) * 10_000 / high > 200;
+    }
+
     error E99();
     event TokenSentForHedge(address indexed token, uint256 amount, address indexed to);
     error StrategyDataUnavailable();

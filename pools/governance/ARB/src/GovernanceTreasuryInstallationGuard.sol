@@ -3,7 +3,7 @@ pragma solidity 0.8.38;
 import {GovernanceTypes as T} from "./GovernanceTypes.sol";
 
 import {TechnicalGovernance} from "./TechnicalGovernance.sol";
-import {IReviewCatalogue, IIdentityDirectory, PoolExternalAddressReview} from "./PoolExternalAddressReview.sol";
+import {IReviewCatalogue, IIdentityDirectory, IAuthorFactoryProof, PoolExternalAddressReview} from "./PoolExternalAddressReview.sol";
 import {PoolAuthorTerms} from "./PoolAuthorTerms.sol";
 
 interface IReviewSource { function externalAddressReview() external view returns (PoolExternalAddressReview); }
@@ -132,11 +132,11 @@ contract RemoteTreasuryInstallationGuard {
     function assertGovernedEconomics(address founder,address governor,address catalogue,address registry,address bounty,
         address vault,address engine,address hedge)external view {
         if(governor!=IAdmissionModelReader(catalogue).governance())revert InvalidPublication();
-        _assertSuite([founder,governor,catalogue,registry,bounty],[vault,engine,hedge],false);
+        _assertSuite([founder,governor,catalogue,registry,bounty],[vault,engine,hedge]);
     }
 
     /// Both installation lanes have identical custody, rebate and actor bindings.
-    function _assertSuite(address[5] memory policy, address[3] memory suite, bool companyPool)
+    function _assertSuite(address[5] memory policy, address[3] memory suite)
         internal view returns (address treasury, address rebate) {
         IGovernedVaultRead v = IGovernedVaultRead(suite[0]);
         treasury = _address(address(v),IGovernedVaultRead.treasuryAddress.selector);
@@ -145,7 +145,7 @@ contract RemoteTreasuryInstallationGuard {
         (address g, address c, address r) = t.governancePolicy();
         if (_address(address(v),IGovernedVaultRead.owner.selector)!=policy[0] || _word(address(v),IGovernedVaultRead.totalShares.selector)!=0 || _word(address(v),IGovernedVaultRead.getPendingDepositsCount.selector)!=0 ||
             IGovernedPauseRead(_address(address(v),IGovernedVaultRead.pauseController.selector)).safe()!=policy[0] || treasury!=policy[4] ||
-            (companyPool ? _address(address(t),ICompanyBoundTreasury.company.selector)==address(0) : _address(address(t),ICompanyBoundTreasury.company.selector)!=policy[0]) || _address(address(t),ICompanyBoundTreasury.rescueSafe.selector)!=policy[0] ||
+            _address(treasury,ICompanyBoundTreasury.company.selector)!=policy[0] || _address(treasury,ICompanyBoundTreasury.rescueSafe.selector)!=policy[0] ||
             _word(address(t),ICompanyBoundTreasury.configurationSealed.selector)!=1 || g!=policy[1] || c!=policy[2] || r!=policy[3] ||
             !t.revenueSourceSealed(suite[0]) || !t.assetSealed(_address(address(v),IGovernedVaultRead.token0.selector)) || !t.assetSealed(_address(address(v),IGovernedVaultRead.token1.selector))) revert InvalidPublication();
         address manager = _address(address(v),IGovernedVaultRead.rangeManager.selector);
@@ -165,7 +165,8 @@ contract RemoteTreasuryInstallationGuard {
         PoolAuthorTerms.Terms memory terms;
         if (instanceId != bytes32(0)) {
             IReviewCatalogue book = IReviewCatalogue(catalogue);
-            bytes32 votedHash = book.authorization(instanceId).request.configurationHash;
+            T.InstanceRequest memory request = book.authorization(instanceId).request;
+            bytes32 votedHash = request.configurationHash;
             bytes memory raw = book.configuration(votedHash);
             if (raw.length < 21 * 32 || keccak256(raw) != votedHash) revert InvalidPublication();
             // ABI-encoded PoolConfig begins with its tuple offset followed by its fields.
@@ -173,9 +174,16 @@ contract RemoteTreasuryInstallationGuard {
             (uint256[20] memory prefix, uint16 votedRate) = abi.decode(raw, (uint256[20], uint16));
             if (prefix[0] != 32 || votedRate != _word(vault,IGovernedVaultRead.commissionRate.selector)) revert InvalidPublication();
             terms = PoolAuthorTerms.read(raw);
+            if ((terms.keeper == address(0)) != (request.rpcReportDigest == 0)) revert InvalidPublication();
+            if (terms.keeper != address(0)) {
+                (T.ModelPublication memory model,,) = book.model(request.modelId);
+                PoolAuthorTerms.requireFresh(IAuthorFactoryProof(model.factory).keeperObservation(
+                    votedHash, terms.keeper, request.rpcReportDigest
+                ));
+            }
         }
         IGovernedRebateRead b = IGovernedRebateRead(IGovernedVaultRead(vault).feeRebate());
-        if (_word(address(b),IGovernedRebateRead.AUTHOR_BPS.selector)!=100 || _address(address(b),IGovernedRebateRead.poolAuthor.selector)!=terms.beneficiary || _address(address(b),IGovernedRebateRead.authorKeeper.selector)!=terms.keeper)
+        if (_word(address(b),IGovernedRebateRead.AUTHOR_BPS.selector)!=T.MIN_POOL_AUTHOR_BPS || _address(address(b),IGovernedRebateRead.poolAuthor.selector)!=terms.beneficiary || _address(address(b),IGovernedRebateRead.authorKeeper.selector)!=terms.keeper)
             revert InvalidPublication();
     }
 
@@ -214,6 +222,7 @@ contract RemoteTreasuryInstallationGuard {
     /// constitution and cannot change any Treasury or governance state.
     function assertCompanySource(address caller,address[6] calldata actors,address[2] calldata tokens,address treasury,address safe) external view {
         if(caller!=treasury||safe==address(0))revert Unauthorized();
+        if(_address(treasury,ICompanyBoundTreasury.company.selector)!=safe)revert InvalidPublication();
         address source=actors[0];
         if(_read(source,bytes4(keccak256("owner()")))!=uint160(safe)
             &&_read(source,bytes4(keccak256("pendingOwner()")))!=uint160(safe))revert Unauthorized();
@@ -295,7 +304,7 @@ contract GovernanceTreasuryInstallationGuard is RemoteTreasuryInstallationGuard 
         assertAuthorBinding(address(governor.catalogue()), 0, vault);
         (treasury,rebate) = _assertSuite(
             [founder,address(governor),address(governor.catalogue()),address(governor.registry()),address(governor.bounty())],
-            [vault,engine,hedge],true);
+            [vault,engine,hedge]);
         _assertCompanyPoolAvailable(governor,vault,protocol,profile);
     }
 

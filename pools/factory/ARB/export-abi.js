@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs');const path=require('node:path');
 const{artifactLayout,envKey}=require('./scripts/runtime-layout');
-const contracts=['CanonicalSuiteDeployer','ApprovedPoolFactory','PoolSuiteInstaller','UniswapV3SuiteValidator','UniswapV3MarketRisk','NativeV3StartupValidation'];
+const contracts=['CanonicalSuiteDeployer','ApprovedPoolFactory','PoolSuiteInstaller','UniswapV3SuiteValidator','PoolDependencyRotation','UniswapV3MarketRisk','NativeV3StartupValidation'];
 function exportAbis(root=__dirname,factoryArtifacts=path.join(root,'out')){const result={};for(const name of contracts)result[name]=JSON.parse(fs.readFileSync(path.join(factoryArtifacts,`${name}.sol`,`${name}.json`),'utf8')).abi;
  result.IRemoteValidator=JSON.parse(fs.readFileSync(path.join(factoryArtifacts,'RemotePoolInterfaces.sol','IRemoteValidator.json'),'utf8')).abi;
  fs.writeFileSync(path.join(root,'abi.json'),JSON.stringify(result,null,2)+'\n');

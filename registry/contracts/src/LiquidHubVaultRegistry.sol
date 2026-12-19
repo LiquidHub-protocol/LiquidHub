@@ -648,7 +648,7 @@ contract LiquidHubVaultRegistry is Ownable2Step {
         return true;
     }
 
-    /// Checked after applying an HF target, in the same transaction. An unavailable
+    /// Checked after refreshing the strategy for any depositor vote. An unavailable
     /// quote can never substitute for five other investable pools on this chain.
     function requireHfDepositFloor(address vault) external view {
         if (!isCanonicalActive(vault)) return;

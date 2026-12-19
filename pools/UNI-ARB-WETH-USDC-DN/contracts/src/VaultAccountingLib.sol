@@ -352,9 +352,16 @@ library VaultAccountingLib {
             AutonomousCheck(0x486e7412));
     }
 
+    /// A missed release refresh can only over-reserve; anyone can reconcile the journal.
+    function _releaseHedgeQueue(address controller) private {
+        address journal = IGovernancePoolController(controller).governanceExposureJournal();
+        if (journal != address(0)) try IDnQueueJournal(journal).syncHedgeQueue{gas: 160_000}(address(this)) {} catch {}
+    }
+
     function removePending(VaultAccountingTypes.PendingQueue storage queue,
-        mapping(address => bool) storage hasPendingDeposit,uint256 index,VaultAccountingTypes.PendingDeposit memory pd) external {
+        mapping(address => bool) storage hasPendingDeposit,uint256 index,VaultAccountingTypes.PendingDeposit memory pd, address controller) external {
         _removePending(queue,hasPendingDeposit,index,pd);
+        _releaseHedgeQueue(controller);
     }
     function _removePending(VaultAccountingTypes.PendingQueue storage queue,
         mapping(address => bool) storage hasPendingDeposit,uint256 index,VaultAccountingTypes.PendingDeposit memory pd) private {
@@ -561,6 +568,7 @@ library VaultAccountingLib {
             userAmount0 += pd.amount0;
             userAmount1 += pd.amount1;
             _removePending(queue,hasPendingDeposit,i,pd);
+            _releaseHedgeQueue(c.controller);
             delete userFeeDebtToken0[userAddress];
             delete userFeeDebtToken1[userAddress];
         }

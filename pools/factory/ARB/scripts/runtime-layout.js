@@ -41,6 +41,24 @@ function extractLinks(runtime,layout){
   return{source,name,address,references};
  });
 }
+// Select one complete layout using the already authenticated and block-pinned
+// root runtimes. Linked libraries are still checked against that exact layout.
+function selectRuntimeLayout(layouts, contracts, runtimes) {
+ const entries = Object.entries(contracts).filter(([, contract]) => contract);
+ if (!entries.length) throw Error('Native runtime set is empty');
+ const matches = layouts.filter(layout => entries.every(([kind, contract]) => {
+  const record = layout?.contracts?.[kind];
+  const runtime = runtimes[contract.address.toLowerCase()];
+  if (!record || !ethers.isHexString(runtime) || ethers.dataLength(runtime) !== record.runtimeBytes) return false;
+  try {
+   return ethers.keccak256(normalizeRuntime(runtime, record)) === record.normalizedRuntimeHash;
+  } catch {
+   return false;
+  }
+ }));
+ if (matches.length !== 1) throw Error('Native runtimes must match exactly one received layout');
+ return matches[0];
+}
 async function discoverLibraries({contracts,layout,provider,blockTag,runtimes={}}){
  if(!layout?.contracts||!layout.libraries||Object.keys(layout.libraries).length>32)throw Error('Native library layout unavailable');
  const found=new Map(),addresses=new Map(),cache={...runtimes};
@@ -83,4 +101,4 @@ async function discoverLibraries({contracts,layout,provider,blockTag,runtimes={}
  }
  return Object.fromEntries(Object.entries(result).sort(([a],[b])=>a.localeCompare(b)));
 }
-module.exports={envKey,ranges,normalizeRuntime,artifactLayout,extractLinks,discoverLibraries};
+module.exports={envKey,ranges,normalizeRuntime,artifactLayout,extractLinks,selectRuntimeLayout,discoverLibraries};

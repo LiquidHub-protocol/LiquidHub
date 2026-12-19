@@ -153,7 +153,7 @@ contract GovernedCatalogueNativeForkTest is NativeMemberInstallationFixture {
             _createAddress(workspace,3),address(0),_createAddress(workspace,4),_createAddress(workspace,5),_createAddress(workspace,6));
         _decision(G.Action.AuthorizeInstance,abi.encode(G.InstanceRequest(config.instanceId,config.modelId,
             keccak256(raw),p.economicHash,keccak256(abi.encode(block.chainid,address(factory),config.instanceId,keccak256(raw),predicted)),
-            config.calibrationDigest,block.chainid,config.fee)),false);
+            config.calibrationDigest,block.chainid,config.fee, bytes32(0))),false);
         _deploySuite();
         assertTrue(gov.installationFinalized(suite.vault));
         assertTrue(registry.isRegistered(suite.vault), "factory finalization registers the Vault without a second vote");

@@ -88,6 +88,17 @@ class RPCPool {
 
     if (urls.length !== 3) throw new Error('Three distinct RPC endpoints are required');
 
+    const publicUrls = [process.env.RPC_URL_PUBLIC, process.env.RPC_BACKUP_1_PUBLIC,
+      process.env.RPC_BACKUP_2_PUBLIC];
+    if (!publicUrls.every(Boolean)) throw new Error('Three public RPC endpoints are required');
+    let publicHosts, separateEndpoints;
+    try {
+      publicHosts = new Set(publicUrls.map(url => new URL(url).hostname.replace(/^www\./, '')));
+      separateEndpoints = new Set([...urls, ...publicUrls].map(url => new URL(url).href));
+    } catch { throw new Error('Invalid RPC endpoint configuration'); }
+    if (publicHosts.size !== 3 || separateEndpoints.size !== 6) {
+      throw new Error('The public RPCs must use distinct hosts and different endpoints from the critical tier');
+    }
     this.providers = urls.map(url => ({
       url,
       provider: new ethers.JsonRpcProvider(url),
@@ -96,11 +107,6 @@ class RPCPool {
       chainVerified: false,
       chainMismatch: false
     }));
-    const publicUrls = [process.env.RPC_URL_PUBLIC, process.env.RPC_BACKUP_1_PUBLIC,
-      process.env.RPC_BACKUP_2_PUBLIC].filter(Boolean);
-    if (publicUrls.length && new Set(publicUrls).size !== 3) {
-      throw new Error('The optional public RPC tier requires three distinct endpoints');
-    }
     this.publicProviders = publicUrls.map(url => ({ url, provider: new ethers.JsonRpcProvider(url),
       chainVerified: false, chainMismatch: false }));
     this.currentIndex = 0;
@@ -502,7 +508,6 @@ class RPCPool {
   }
 
   async executePublicRead(fn, timeoutMs = RPC_READ_TIMEOUT_MS) {
-    if (!this.publicProviders.length) return this.executeWithRetry(fn, 3, timeoutMs);
     let lastError;
     for (const entry of this.publicProviders) {
       try {

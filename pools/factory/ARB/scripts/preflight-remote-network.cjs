@@ -6,6 +6,35 @@ const { createRpc, read, rpcUrls, providerNames, assertDistinctEndpoints, cascad
 const { startAnvil, gasBudget } = require('./installation-gas');
 const { publicPoolRpcUrls } = require('../../../governance/ARB/scripts/public-pool-rpcs.cjs');
 
+// Read the independently received Arbitrum policy before marking a new network ready to sign.
+async function verifyTreasuryOraclePolicy(plan, manifest, provider) {
+    const policy = manifest?.contracts?.networkPolicies;
+    if (!provider || !policy || !ethers.isAddress(policy.address) || !ethers.isHexString(policy.codeHash, 32)
+        || BigInt((await provider.getNetwork()).chainId) !== 42161n) throw Error('Received Arbitrum manifest and read-only governance RPC required');
+    const block = await provider.getBlock('finalized');
+    if (!block?.hash || !Number.isSafeInteger(block.number)) throw Error('Missing finalized Arbitrum block');
+    const runtime = await provider.getCode(policy.address, block.number);
+    if (runtime === '0x' || ethers.keccak256(runtime) !== policy.codeHash) throw Error('Arbitrum oracle policy runtime differs from the received manifest');
+    const cfg = plan.config, parts = plan.components;
+    const ci = new ethers.Interface(require('../../../governance/ARB/abi.json').RemotePoolCoordinator);
+    const init = plan.jobs.find(job => job.id === 'network/initialize')?.transaction;
+    const handoff = plan.jobs.find(job => job.id === 'finality/admissions')?.transaction;
+    const actualInit = ci.encodeFunctionData('initialize', [parts, plan.certificates, plan.homePolicy]);
+    const store = new ethers.Interface(['function configureRemoteAdmissions(address,bytes32)']);
+    const expectedHandoff = store.encodeFunctionData('configureRemoteAdmissions', [plan.coordinator, ethers.keccak256(actualInit)]);
+    if (init?.to !== plan.coordinator || init.data !== actualInit || handoff?.to !== cfg.finalityStore || handoff.data !== expectedHandoff
+        || parts.settlementUsdFeed !== cfg.settlementUsdFeed || (cfg.wrappedNative === cfg.settlementUsdc && parts.nativeUsdFeed !== parts.settlementUsdFeed))
+        throw Error('Bootstrap jobs differ from the committed network package');
+    const cert = plan.certificates.find(c => c.role === ethers.encodeBytes32String('NATIVE_USD_FEED') && c.component === parts.nativeUsdFeed);
+    if (!cert) throw Error('Missing native/USD wrapper certificate');
+    const abi = new ethers.Interface(['function assertTreasuryOracles(uint256,address,address,address,bytes32,bytes) view']);
+    const data = abi.encodeFunctionData('assertTreasuryOracles', [cfg.chainId, cfg.wrappedNative, cfg.settlementUsdc,
+        cfg.settlementUsdFeed, cfg.nativeOraclePolicyHash, cert.arguments]);
+    await provider.call({ to: policy.address, data, blockTag: block.number });
+    if ((await provider.getBlock(block.number))?.hash !== block.hash) throw Error('Arbitrum policy reference changed');
+    return { blockNumber: block.number, blockHash: block.hash, policyBook: policy.address, settlementUsdFeed: cfg.settlementUsdFeed };
+}
+
 async function verifyPublicPoolRpcs(plan, contexts = {}, fetchRpc = fetch) {
     // A deployment certificate is bound on reception. At preflight the chain
     // and network identity are already known, including for a future network.
@@ -76,9 +105,11 @@ async function simulatePackage({ plan, readiness, rpc, gasPrice }, deps = {}) {
             sequenceHash: stableHash(plan.jobs.filter(j => pending.has(j.id))), fundingOverride: 'local-only', stateOverlay: false, steps };
     } finally { await sandbox.close(); }
 }
-async function preflightPackage({ plan, rpcs, contexts = {} }, deps = {}) {
+async function preflightPackage({ plan, rpcs, contexts = {}, manifest }, deps = {}) {
     require('./network-fees').adapter(plan.chainId);
     assertDistinctEndpoints(rpcs);
+    const newNetwork = plan.mode === 'new-network' || plan.jobs.some(j => j.id === 'network/initialize' || j.id === 'finality/admissions');
+    const oraclePolicy = newNetwork ? await verifyTreasuryOraclePolicy(plan, manifest, deps.governanceProvider) : undefined;
     const publicPoolRpcCount = await verifyPublicPoolRpcs(plan, contexts, deps.publicFetch);
     const labels = providerNames(rpcs), clients = Object.fromEntries(labels.map(n => [n, deps.clients?.[n] || createRpc(rpcs[n], n)]));
     const providers = [];
@@ -109,14 +140,19 @@ async function preflightPackage({ plan, rpcs, contexts = {} }, deps = {}) {
         if (!gas.sufficient) throw Error('Builder native reserve insufficient for remaining package plus 30% margin');
         return { schema: 'liquidhub.remote-network-preflight.v1', status: 'ready-to-sign', chainId: plan.chainId,
             packageDigest: stableHash(plan), checkedBlock: height, blockHash: readiness.blockHash, providers: labels,
-            publicPoolRpcCount, gas, simulation, readiness, networkBroadcast: false };
+            publicPoolRpcCount, oraclePolicy, gas, simulation, readiness, networkBroadcast: false };
     } finally { providers.forEach(p => p.destroy?.()); Object.values(clients).forEach(p => p.close?.()); }
 }
 async function main(argv = process.argv.slice(2), env = process.env) {
     if (argv.length !== 2) throw Error('Usage: public-network-package.json new-preflight-receipt.json; set FACTORY_RPC_URLS');
     const contexts = env.GOVERNANCE_REMOTE_CONTEXTS_FILE ? JSON.parse(fs.readFileSync(env.GOVERNANCE_REMOTE_CONTEXTS_FILE, 'utf8')) : {};
-    const result = await preflightPackage({ plan: JSON.parse(fs.readFileSync(argv[0], 'utf8')), rpcs: rpcUrls(env), contexts });
-    fs.writeFileSync(argv[1], JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 }); return result;
+    const plan = JSON.parse(fs.readFileSync(argv[0], 'utf8'));
+    const manifest = env.GOVERNANCE_MANIFEST && JSON.parse(fs.readFileSync(env.GOVERNANCE_MANIFEST, 'utf8'));
+    const governanceProvider = env.GOVERNANCE_RPC_URL && new ethers.JsonRpcProvider(env.GOVERNANCE_RPC_URL, undefined, { batchMaxCount: 1 });
+    try {
+        const result = await preflightPackage({ plan, rpcs: rpcUrls(env), contexts, manifest }, { governanceProvider });
+        fs.writeFileSync(argv[1], JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 }); return result;
+    } finally { governanceProvider?.destroy?.(); }
 }
 if (require.main === module) main().catch(e => { process.stderr.write(String(e.message).replace(/https?:\/\/[^\s]+/g, '[RPC]') + '\n'); process.exitCode = 1; });
-module.exports = { preflightPackage, simulatePackage, verifyPublicPoolRpcs, main };
+module.exports = { preflightPackage, simulatePackage, verifyPublicPoolRpcs, verifyTreasuryOraclePolicy, main };
