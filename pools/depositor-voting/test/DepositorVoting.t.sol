@@ -6,12 +6,17 @@ import "../src/DepositorVoting.sol";
 
 contract VotingRegistryMock {
     mapping(bytes32 => bool) private entries;
+    mapping(address => VotingTargetMock) private engines;
 
     function admit(address vault, address engine, address hedge, bytes32 model) external {
         entries[keccak256(abi.encode(vault, engine, hedge, model))] = true;
+        engines[vault] = VotingTargetMock(engine);
     }
 
-    function requireHfDepositFloor(address) external pure {}
+    function requireHfDepositFloor(address vault) external view {
+        VotingTargetMock engine = engines[vault];
+        require(engine.checkpointRevision() == engine.depositorConfigurationRevision(), "stale floor quote");
+    }
 
     function isDepositorVotingPool(address vault, address engine, address hedge, bytes32 model)
         external
@@ -52,6 +57,7 @@ contract VotingTargetMock {
     address public hedgeManager;
     uint8 public profile;
     uint256 public depositorConfigurationRevision = 1;
+    uint256 public checkpointRevision;
     uint32[5] public values = [uint32(300), 14400, 2000, 4000, 5000];
     bool public failInvalidation;
 
@@ -64,6 +70,11 @@ contract VotingTargetMock {
 
     function setFailInvalidation(bool value) external {
         failInvalidation = value;
+    }
+
+    function checkpointMarketState() external {
+        require(msg.sender == depositorVoting, "unexpected caller");
+        checkpointRevision = depositorConfigurationRevision;
     }
 
     function forceRevision() external {
@@ -159,6 +170,28 @@ contract DepositorVotingTest is DepositorVotingFixture {
         voting.vote(id, DepositorVoting.Choice.For);
         vm.warp(p.endsAt);
         voting.finalize(id);
+    }
+
+    function testStrategyAndFloorFailuresLeaveAcceptedVoteRetryable() public {
+        uint256 id = _accepted();
+        vm.warp(voting.getProposal(id).executableAt);
+        vm.mockCallRevert(address(engine), abi.encodeCall(engine.checkpointMarketState, ()), bytes("market unavailable"));
+        vm.expectRevert(bytes("market unavailable"));
+        voting.execute(id);
+        vm.clearMockedCalls();
+        vm.mockCallRevert(address(registry), abi.encodeCall(registry.requireHfDepositFloor, (address(vault))), bytes("floor unavailable"));
+        vm.expectRevert(bytes("floor unavailable"));
+        voting.execute(id);
+        assertEq(engine.values(0), 300);
+        assertEq(engine.depositorConfigurationRevision(), 1);
+        assertEq(engine.checkpointRevision(), 0);
+        assertEq(voting.lastParameterExecution(address(vault), 0), 0);
+        assertEq(voting.pendingProposal(address(vault)), id);
+        assertEq(uint8(voting.getProposal(id).outcome), uint8(DepositorVoting.Outcome.Accepted));
+        vm.clearMockedCalls();
+        voting.execute(id);
+        assertEq(engine.values(0), 350);
+        assertEq(engine.checkpointRevision(), 2);
     }
 
     function testVotingDoesNotLockWithdrawalsOrGiveASecondVoteOnReentry() public {

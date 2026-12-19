@@ -71,6 +71,13 @@ contract RemoteInstallationBook {
         networkValidation = RemoteNetworkValidation(networkHelper);
         installationValidation = RemoteInstallationValidation(installationHelper);
     }
+    /// @notice Reuse the same source chain, proof verifier and current-root rule for installed vaults.
+    function rotationAuthority(bytes32 blockHash) external view returns(address,bytes32,address,bool) {
+        N.Config memory cfg=_network();
+        return (cfg.sourceCatalogue,cfg.sourceNetwork,cfg.commandVerifier,
+            installationValidation.dependencyRootCurrent(cfg,blockHash));
+    }
+
     function _network() private view returns(N.Config memory) {return ICoordinatorContext(coordinator).configuration();}
     /// @notice The chain Safe can stop a dependency immediately, including
     /// before a command reaches this chain. Clearing this local hold cannot

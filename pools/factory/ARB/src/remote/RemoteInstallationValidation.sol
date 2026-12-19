@@ -128,15 +128,10 @@ contract RemoteInstallationValidation {
     }
 
     function assertCompany(address coordinator,N.Config calldata cfg,N.Components calldata components,address vault,address engine,address hedge)external view{
-        IRemotePool v=IRemotePool(vault);IRemoteTreasury t=IRemoteTreasury(components.treasury);
-        if(v.owner()!=cfg.companySafe||v.totalShares()!=0||v.getPendingDepositsCount()!=0
-            ||v.treasuryAddress()!=address(t)||v.commissionRate()<1000||v.commissionRate()>2000
-            ||IRemotePause(v.pauseController()).safe()!=cfg.companySafe||!t.revenueSourceSealed(vault))revert InvalidComponent();
-        address[6]memory actors=[vault,v.rangeManager(),engine,v.botModule(),hedge,v.feeRebate()];
-        for(uint256 i;i<6;++i){if(i==4&&hedge==address(0))continue;if(actors[i].code.length==0||t.sourceOf(actors[i])!=vault)revert InvalidComponent();}
-        IRemoteRebate r=IRemoteRebate(v.feeRebate());
-        if(!_matchesAddress(address(r),IRemoteRebate.pool.selector,vault)||!_matchesAddress(address(r),IRemoteRebate.feeCollector.selector,v.rangeManager())||!_matchesAddress(address(r),IRemoteRebate.governance.selector,coordinator)||!_matchesAddress(address(r),IRemoteRebate.treasury.selector,address(t))
-            ||r.NORMAL_BPS()!=v.commissionRate()||r.REBATE_BPS()!=200||!_matchesAddress(address(r),IRemoteRebate.poolAuthor.selector,address(0))||!_matchesAddress(address(r),IRemoteRebate.authorKeeper.selector,address(0)))revert InvalidComponent();
+        RemoteTreasuryInstallationGuard guard = IRemoteEconomicContext(coordinator).treasuryInstallationGuard();
+        guard.assertAuthorBinding(coordinator, bytes32(0), vault);
+        guard.assertGovernedEconomics(cfg.companySafe, coordinator, coordinator, components.registry,
+            components.treasury, vault, engine, hedge);
     }
 
     /// @dev Fixed genesis-anchored bootstrap code, delegate-executed only by
@@ -145,7 +140,7 @@ contract RemoteInstallationValidation {
     function bootstrap(address coordinator,N.Config calldata cfg,N.Components calldata c,RollupStateOracle.Source calldata homePolicy)external{
         if(address(this)!=coordinator)revert InvalidComponent();
         // The public component builder has already used the store's one-shot
-        // configureAdmissions port. It retains no root/policy authority.
+        // configureRemoteAdmissions port. It retains no root/policy authority.
         CanonicalFinalityStore(cfg.finalityStore).installPolicy(homePolicy);
         IRemoteRegistry(c.registry).configureProtocol(c.voting,coordinator,c.exposure);
         IRemoteRegistry(c.registry).sealProtocolBootstrap();
@@ -171,11 +166,4 @@ contract RemoteInstallationValidation {
         t.finalizePublicBootstrap(cfg.companySafe);
     }
 
-    function _matchesAddress(address target, bytes4 selector, address expected) private view returns (bool matches) {
-        assembly ("memory-safe") {
-            mstore(0, selector)
-            let ok := staticcall(gas(),target,0,4,0,32)
-            matches := and(ok,and(iszero(lt(returndatasize(),32)),eq(mload(0),expected)))
-        }
-    }
 }

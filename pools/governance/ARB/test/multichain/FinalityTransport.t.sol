@@ -129,6 +129,24 @@ contract FinalityTransportTest is Test {
         store.installPolicy(source);
     }
 
+    function testRemoteBootstrapBindsExactCallOnceWithTheExistingBuilderHandoff() public {
+        CanonicalFinalityStore remote = new CanonicalFinalityStore(address(this), address(observer), address(router));
+        bytes32 commitment = keccak256("complete initialization calldata");
+        vm.expectRevert(CanonicalFinalityStore.Unauthorized.selector);
+        vm.prank(address(0xBEEF));
+        remote.configureRemoteAdmissions(address(this), commitment);
+        vm.expectRevert(CanonicalFinalityStore.InvalidPublication.selector);
+        remote.configureRemoteAdmissions(address(this), bytes32(0));
+        assertEq(remote.admissions(), address(0));
+        remote.configureRemoteAdmissions(address(this), commitment);
+        assertEq(remote.remoteBootstrapCallHash(), commitment);
+        assertEq(remote.admissions(), address(this));
+        vm.expectRevert(CanonicalFinalityStore.Unauthorized.selector);
+        remote.configureRemoteAdmissions(address(this), keccak256("other call"));
+        vm.expectRevert(CanonicalFinalityStore.Unauthorized.selector);
+        remote.configureAdmissions(address(this));
+    }
+
     function _rlp(bytes memory b) private pure returns (bytes memory) {
         uint256 n = b.length;
         if (n == 1 && uint8(b[0]) < 128) return b;

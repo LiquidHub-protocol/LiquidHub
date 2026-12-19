@@ -98,11 +98,13 @@ test('founder voting wallet rotation is a separate Safe-only membership action',
 test('author withdrawal prepares only its typed proposal identifier', () => { const cmd = buildCommand('proposal/withdraw', ['12'], manifest, abis); assert.equal(cmd.target, 'governance'); assert.equal(cmd.method, 'withdrawProposal'); assert.equal(cmd.iface.parseTransaction({data:cmd.data}).args[0], 12n); assert.equal(cmd.readOnly,false); assert.equal(parseArgs(['proposal/withdraw','--args','[12]']).send,undefined); });
 test('founder factory prerequisite and phase state encode the current governor ABI', () => {
   const word=n=>`0x${n.toString(16).padStart(64,'0')}`;
-  const request=[word(1),word(2),word(3),word(4),word(5),word(6),42161,100];
+  const request=[word(1),word(2),word(3),word(4),word(5),word(6),42161,100,word(9)];
   const payload=abis.TechnicalGovernance.find(item=>item.type==='function'&&item.name==='proposeFactoryPrerequisite');
   assert.ok(payload);
   const command=buildCommand('proposal/founder-factory-prerequisite',[16,word(7),word(8),request],manifest,abis);
-  assert.equal(command.iface.parseTransaction({data:command.data}).args[3][0],word(1));
+  const decoded=command.iface.parseTransaction({data:command.data}).args[3];
+  assert.equal(decoded.instanceId,word(1));
+  assert.equal(decoded.rpcReportDigest,word(9));
   assert.equal(buildCommand('proposal/founder-factory-active',[],manifest,abis).readOnly,true);
   assert.equal(buildCommand('proposal/founder-factory-intent',[word(1)],manifest,abis).readOnly,true);
   assert.equal(parseArgs(['proposal/founder-factory-prerequisite','--args',JSON.stringify([16,word(7),word(8),request])]).send,undefined);

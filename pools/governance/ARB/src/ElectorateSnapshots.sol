@@ -121,7 +121,7 @@ contract ElectorateSnapshots {
         return block.timestamp >= deadline ? 2 : 0;
     }
 
-    bytes32 public constant BUILDER_CODEHASH = 0x671f0bd740ba6fa15c7bbc95ac06e2e9d8509d590b9930b6a4426415fc1c9e4c;
+    bytes32 public constant BUILDER_CODEHASH = 0x783ba523d004fa5a6a26cb44517569483fef0847576b479ef015943286fdc982;
     uint256 public constant MAX_PAGE = 32;
     uint256 private constant BINDING_FLOOR = 100;
     uint256 private constant PREPARATION_WINDOW = 30 minutes;

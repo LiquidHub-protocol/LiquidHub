@@ -100,6 +100,8 @@ interface IRangeStrategyEngine {
     function checkpointMarketState() external returns (Decision memory decision);
     function previewDecision() external view returns (Decision memory decision);
     function validateDecision(bytes32 expectedHash) external view returns (Decision memory decision);
+    /// Recheck the stored target against the tick refreshed immediately before minting.
+    function validateMintRange(int24 lower, int24 upper, int24 liveTick) external view;
     function currentTelemetry() external view returns (Telemetry memory);
     function getExpertWeights()
         external

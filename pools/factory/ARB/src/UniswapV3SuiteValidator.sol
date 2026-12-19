@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
+import {PoolDependencyRotation} from "./PoolDependencyRotation.sol";
 import {PoolAuthorTerms} from "liquidhub-governance/PoolAuthorTerms.sol";
 import {NativeV3Dossier} from "./NativeV3Dossier.sol";
 import {Math} from "openzeppelin-contracts/contracts/utils/math/Math.sol";
@@ -154,6 +155,7 @@ contract UniswapV3SuiteValidator is IPoolSuiteValidator {
     }
 
     UniswapV3MarketRisk public immutable marketRisk;
+    PoolDependencyRotation public immutable dependencyRotation;
     address private immutable publisher;
     IAssetAdmissionRegistry public dependencyRegistry;
     error InvalidConfiguration();
@@ -199,6 +201,7 @@ contract UniswapV3SuiteValidator is IPoolSuiteValidator {
         approvedAavePool = aavePool;
         approvedVenuesHash = keccak256(abi.encode(venueLeaves));
         marketRisk = risk;
+        dependencyRotation = new PoolDependencyRotation();
         configurationDomain = keccak256(
             abi.encode(
                 "LIQUIDHUB_NATIVE_V3_V3",
@@ -374,7 +377,8 @@ contract UniswapV3SuiteValidator is IPoolSuiteValidator {
         if (r.maxExternalSwapUsd == 0 || r.maxExternalTvlBps == 0
             || (r.curve == address(0) && r.fluid == address(0) && r.augustus == address(0))) return 0;
         // An installed governed configuration already passed the role-bound dependency review.
-        if (address(dependencyRegistry) == address(0) && !approvedVenues[venueLeaf(c.token0, c.token1, c.liquidityRoutes)])
+        if (address(dependencyRegistry) == address(0) && !approvedVenues[venueLeaf(c.token0, c.token1, c.liquidityRoutes)]
+            && dependencyRotation.reviewedRoute(msg.sender) != keccak256(c.liquidityRoutes))
             return 0;
         ExternalRouteEnvelope storage envelope = externalRouteEnvelopes[routeCapacityKey(c.token0, c.token1, c.fee, c.liquidityRoutes)];
         if (r.maxExternalSwapUsd > envelope.maxSwapUsd || r.maxExternalTvlBps > envelope.maxExternalTvlBps) return 0;

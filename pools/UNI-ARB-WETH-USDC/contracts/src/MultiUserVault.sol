@@ -417,6 +417,19 @@ contract MultiUserVault is Ownable, ReentrancyGuard, VaultAccountingTypes {
         return ProtocolAccountingLib.availableDepositCapacity(_pendingQueue);
     }
 
+    /// @notice Current strategy prerequisites for processing a deposit at the cached market price.
+    function depositMaintenanceReady() external view returns (bool) {
+        return !_processingRebalance && _depositRangeReady(rangeManager.getOwnerPositions().length != 0);
+    }
+
+    function _depositRangeReady(bool hasPosition) private view returns (bool) {
+        if (!hasPosition) return true;
+        IRangeStrategyEngine.Decision memory decision =
+            IRangeStrategyEngine(IRangeManagerExtended(address(rangeManager)).strategyEngine()).previewDecision();
+        return decision.reason != IRangeStrategyEngine.ReasonCode.ORACLE_GUARD
+            && !(decision.dataFresh && decision.action == IRangeStrategyEngine.Action.RANGE_REBALANCE);
+    }
+
     function deposit(uint256 amount0, uint256 amount1) external nonReentrant {
         require(installationSealed, AutonomousCheck(0x60715aca));
         _requirePause(0x5ea9e82a); // requireInflowsActive()
@@ -642,13 +655,7 @@ contract MultiUserVault is Ownable, ReentrancyGuard, VaultAccountingTypes {
         // 5. Transfert des fonds au RangeManager. Shares finalisees APRES swaps/addLiquidity (H-01).
         (PendingDeposit memory pd, uint256 depositValue, uint256 valueBefore, uint256 sharesBefore) =
             _processOneDeposit();
-        if (hasPosition) {
-            IRangeStrategyEngine.Decision memory decision =
-                IRangeStrategyEngine(IRangeManagerExtended(address(rangeManager)).strategyEngine()).previewDecision();
-            // Risk guards apply even when the strategy decision is deliberately marked stale.
-            require(decision.reason != IRangeStrategyEngine.ReasonCode.ORACLE_GUARD, "E48");
-            require(!(decision.dataFresh && decision.action == IRangeStrategyEngine.Action.RANGE_REBALANCE), "E48");
-        }
+        require(_depositRangeReady(hasPosition), "E48");
         rangeManager.validateDepositSwapPlan(pd.amount0, pd.amount1, swapAmountsIn, minAmountsOut, tokenIn, tokenOut);
 
         // 6. Swaps de reequilibrage bornes par l'oracle (anti-sandwich) + cap par chunk

@@ -16,6 +16,7 @@ import "openzeppelin-contracts/contracts/utils/math/Math.sol";
 import "chainlink-brownie-contracts/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 
 interface IInstalledVault {
+    function hedgeManager() external view returns (address);
     function token0() external view returns (address);
     function token1() external view returns (address);
     function emergencySafe() external view returns (address);
@@ -33,6 +34,10 @@ interface IInstalledModule {
 }
 
 interface IInstalledRange {
+    function safeAddress() external view returns (address);
+    function protocolBotAddress() external view returns (address);
+    function authorizedExecutors(address executor) external view returns (bool);
+    function authorizedExecutorCount() external view returns (uint256);
     function owner() external view returns (address);
     function vault() external view returns (address);
     function treasuryAddress() external view returns (address);
@@ -179,29 +184,58 @@ library ProtocolSafetyLib {
             "Revenue source not sealed"
         );
         IRecoveryPause(pc).verifyMarketInstallation();
-        IInstalledModule bot = IInstalledModule(module);
         IInstalledRange rm = IInstalledRange(manager);
         require(module.code.length > 0 && manager.code.length > 0, "Incomplete installation");
-        require(IRecoveryVault(address(this)).owner() == safe && IRecoveryPause(pc).safe() == safe, "Safe binding");
+        require(_matchesAddress(address(this), IRecoveryVault.owner.selector, safe)
+            && _matchesAddress(pc, IRecoveryPause.safe.selector, safe), "Safe binding");
         require(
-            bot.owner() == safe && bot.safe() == safe && bot.pendingOwner() == address(0)
-                && bot.vault() == address(this) && bot.pauseController() == pc && bot.directExecution(),
+            _matchesAddress(module, IInstalledModule.owner.selector, safe)
+                && _matchesAddress(module, IInstalledModule.safe.selector, safe)
+                && _matchesAddress(module, IInstalledModule.pendingOwner.selector, address(0))
+                && _matchesAddress(module, IInstalledModule.vault.selector, address(this))
+                && _matchesAddress(module, IInstalledModule.pauseController.selector, pc)
+                && IInstalledModule(module).directExecution(),
             "Module binding"
         );
         require(
-            rm.owner() == address(this) && rm.vault() == address(this) && rm.treasuryAddress() == treasury,
+            _matchesAddress(manager, IInstalledRange.owner.selector, address(this))
+                && _matchesAddress(manager, IInstalledRange.vault.selector, address(this))
+                && _matchesAddress(manager, IInstalledRange.treasuryAddress.selector, treasury),
             "Range binding"
         );
         IInstalledEngine engine = IInstalledEngine(rm.strategyEngine());
-        require(engine.owner() == address(this) && engine.rangeManager() == manager, "Engine binding");
-        address hedge = engine.hedgeManager();
+        require(_matchesAddress(address(engine), IInstalledEngine.owner.selector, address(this))
+            && _matchesAddress(address(engine), IInstalledEngine.rangeManager.selector, manager), "Engine binding");
+        address hedge = v.hedgeManager();
+        // Manual DN installations may also authorize their bound hedge manager.
+        uint256 expectedExecutors = hedge != address(0) && rm.authorizedExecutors(hedge) ? 2 : 1;
+        require(
+            module != safe && hedge != module && hedge != safe
+                && _matchesAddress(address(engine), IInstalledEngine.hedgeManager.selector, hedge)
+                && _matchesAddress(manager, IInstalledRange.safeAddress.selector, safe)
+                && _matchesAddress(manager, IInstalledRange.protocolBotAddress.selector, module)
+                && rm.authorizedExecutors(module)
+                && rm.authorizedExecutorCount() == expectedExecutors,
+            "Executor binding"
+        );
         if (hedge != address(0)) {
             IInstalledHedge hm = IInstalledHedge(hedge);
             require(
-                hm.installationSealed() && hm.vault() == address(this) && hm.safe() == safe
-                    && hm.rangeManager() == manager && hm.treasuryAddress() == treasury,
+                hm.installationSealed() && _matchesAddress(hedge, IInstalledHedge.vault.selector, address(this))
+                    && _matchesAddress(hedge, IInstalledHedge.safe.selector, safe)
+                    && _matchesAddress(hedge, IInstalledHedge.rangeManager.selector, manager)
+                    && _matchesAddress(hedge, IInstalledHedge.treasuryAddress.selector, treasury),
                 "Hedge binding"
             );
+        }
+    }
+
+    /// Compare the full ABI word and copy at most one word of returned data.
+    function _matchesAddress(address target, bytes4 selector, address expected) private view returns (bool matches) {
+        assembly ("memory-safe") {
+            mstore(0, selector)
+            let ok := staticcall(gas(), target, 0, 4, 0, 32)
+            matches := and(ok, and(iszero(lt(returndatasize(), 32)), eq(mload(0), expected)))
         }
     }
 
@@ -400,16 +434,9 @@ library ProtocolSafetyLib {
 
     error E40();
 
-    function validateEngine(
-        mapping(address => bool) storage authorizedExecutors,
-        address previousBot,
-        address previousOperator,
-        address engine,
-        address bot,
-        address pool,
-        address hedge,
-        bool dn
-    ) external returns (address operator) {
+    function validateEngine(address engine, address bot, address pool, address hedge, bool dn)
+        external view returns (address operator)
+    {
         operator = IExecutionBot(bot).botAddress();
         IRangeStrategyEngine candidate = IRangeStrategyEngine(engine);
         if (
@@ -419,9 +446,12 @@ library ProtocolSafetyLib {
                         ? candidate.profile() != IRangeStrategyEngine.StrategyProfile.DELTA_NEUTRAL
                         : candidate.profile() == IRangeStrategyEngine.StrategyProfile.DELTA_NEUTRAL)
         ) revert E40();
-        authorizedExecutors[previousBot] = false;
-        authorizedExecutors[previousOperator] = false;
-        authorizedExecutors[bot] = true;
+    }
+
+    /// @dev A fresh combined rebalance must clear before the next DN deposit can be processed.
+    function depositRangeReady(address engine) external view returns (bool) {
+        IRangeStrategyEngine.Decision memory decision = IRangeStrategyEngine(engine).previewDecision();
+        return !(decision.dataFresh && decision.action == IRangeStrategyEngine.Action.RANGE_AND_HEDGE);
     }
 
     function currentDecision(address engine) external view returns (IRangeStrategyEngine.Decision memory decision) {

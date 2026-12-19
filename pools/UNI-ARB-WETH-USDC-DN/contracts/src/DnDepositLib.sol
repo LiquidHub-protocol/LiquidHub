@@ -3,6 +3,10 @@ pragma solidity 0.8.38;
 import "./AutonomousRevenueLib.sol";
 import "./interfaces/ILiquidityRoutes.sol";
 import "./ProtocolAccountingLib.sol";
+import {VaultAccountingTypes} from "./VaultAccountingLib.sol";
+import {IGovernancePoolController} from "./interfaces/IGovernancePoolIntegration.sol";
+
+interface IDnQueueJournal { function syncHedgeQueue(address vault) external; }
 
 import "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -14,7 +18,7 @@ import "v3-periphery/contracts/interfaces/ISwapRouter.sol";
 import "./RangeOperations.sol";
 import "./interfaces/IRangeStrategyEngine.sol";
 
-/// @dev Interfaces minimales (la library reçoit les adresses en paramètre — aucun accès au storage du Vault).
+/// @dev Interfaces utilisées par la bibliothèque pour les appels externes du coffre.
 interface IHedgeDep {
     function getWethDebt() external view returns (uint256); // dette token0 exacte; nom ABI historique
     function getWethBalance() external view returns (uint256);
@@ -98,7 +102,8 @@ interface IAavePoolDep {
 /// @dev Déportée hors du MultiUserVault (qui dépassait la limite de bytecode). Les fonctions sont `external`
 ///      et appelées en DELEGATECALL par le Vault → le code s'exécute dans le contexte du Vault (les
 ///      external-calls sortent donc bien depuis l'adresse du Vault, qui est `onlySafeOrVault` côté HedgeManager).
-///      Aucun accès storage : tout est passé en paramètres. Calcul pur délégué à RangeOperations.
+///      Le coffre passe ses références de stockage à enqueue pour enregistrer son ticket FIFO.
+///      Le calcul pur est délégué à RangeOperations.
 library DnDepositLib {
     using SafeERC20 for IERC20;
 
@@ -115,6 +120,17 @@ library DnDepositLib {
         address rangeManager;
         address token0;
         address token1;
+    }
+
+    function enqueue(VaultAccountingTypes.PendingQueue storage queue, mapping(address => bool) storage hasPending,
+        address controller, uint256 amount1) external {
+        queue.items.push(VaultAccountingTypes.PendingDeposit(msg.sender, 0, amount1, block.timestamp));
+        hasPending[msg.sender] = true;
+        queue.indexPlusOne[msg.sender] = queue.items.length;
+        queue.total1 += amount1;
+        // A registered DN vault cannot accept a ticket until the shared reserve records it.
+        address journal = IGovernancePoolController(controller).governanceExposureJournal();
+        if (journal != address(0)) IDnQueueJournal(journal).syncHedgeQueue(address(this));
     }
 
     function pullExact(address token, uint256 amount) external {

@@ -396,7 +396,8 @@ async function main() {
   console.log(`Mode: ${CHECK_ONLY ? 'CHECK ONLY' : 'ACTIVE'}\n`);
 
   const safetyRequired = [
-    'RPC_URL',
+    'RPC_URL', 'RPC_BACKUP_1', 'RPC_BACKUP_2',
+    'RPC_URL_PUBLIC', 'RPC_BACKUP_1_PUBLIC', 'RPC_BACKUP_2_PUBLIC',
     'AAVE_HEDGE_MANAGER_ADDRESS',
   ];
   if (!CHECK_ONLY) safetyRequired.push('KEEPER_PRIVATE_KEY');

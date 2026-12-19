@@ -4,7 +4,7 @@ pragma solidity 0.8.38;
 import {Test} from "forge-std/Test.sol";
 import {NativeFeeRebateBase} from "./NativeFeeRebate.t.sol";
 import {NativeStableFactoryFixture} from "./NativeStableFactory.t.sol";
-import {StandardVault,StandardRangeManager,StandardEngine} from "./NativeFactoryFixture.sol";
+import {StandardVault,StandardRangeManager,StandardEngine,DNEngine} from "./NativeFactoryFixture.sol";
 import {DepositorVoting} from "depositor/DepositorVoting.sol";
 import {GovernanceTypes as G} from "liquidhub-governance/GovernanceTypes.sol";
 import {AaveHedgeManager} from "dn/AaveHedgeManager.sol";
@@ -54,7 +54,7 @@ abstract contract NativeDepositorAssertions is Test {
         }
     }
 
-    function _refreshHfFloorQuote() internal virtual {}
+    function _refreshVoteFeeds() internal virtual;
 
     function _accept(DepositorVoting votes,address vault,uint8 parameter,uint32 value,address executor)
         private returns(uint256 id)
@@ -73,8 +73,12 @@ abstract contract NativeDepositorAssertions is Test {
         vm.prank(executor);vm.expectRevert(abi.encodeWithSelector(DepositorVoting.TooEarly.selector,p.executableAt));
         votes.execute(id);
         vm.warp(p.executableAt);vm.roll(vm.getBlockNumber()+1);
-        if (parameter == 4) _refreshHfFloorQuote();
+        _refreshVoteFeeds();
         vm.prank(executor);votes.execute(id);
+        (address engine,address hedge,,,,,,) = votes.pools(vault);
+        assertFalse(StandardEngine(engine).checkpointDue());
+        if (hedge == address(0)) assertTrue(StandardEngine(engine).previewDecision().dataFresh);
+        else assertTrue(DNEngine(engine).previewDecision().dataFresh);
         vm.prank(executor);vm.expectRevert(DepositorVoting.InvalidState.selector);votes.execute(id);
     }
 }
@@ -95,14 +99,8 @@ abstract contract NativeVolatileDepositorMatrix is NativeFeeRebateBase,NativeDep
         assertEq(StandardVault(payable(suite.vault)).totalShares(),1_000_000);
         if(suite.hedge!=address(0)){(,uint256 debt,,,,)=AaveHedgeManager(suite.hedge).pool().getUserAccountData(suite.hedge);assertEq(debt,0);}
     }
-    function _refreshHfFloorQuote() internal override {
+    function _refreshVoteFeeds() internal override {
         _freshFeed(ETH_FEED); _freshFeed(USDC_FEED);
-        StandardRangeManager(suite.rangeManager).refreshPriceCache();
-    }
-    function _freshFeed(address feed) private {
-        (bool ok,bytes memory raw)=feed.staticcall(abi.encodeWithSignature("latestRoundData()"));require(ok);
-        (uint80 round,int256 price,,,)=abi.decode(raw,(uint80,int256,uint256,uint256,uint80));
-        vm.mockCall(feed,abi.encodeWithSignature("latestRoundData()"),abi.encode(round,price,block.timestamp,block.timestamp,round));
     }
 }
 contract NativeExposedDepositorMatrixForkTest is NativeVolatileDepositorMatrix {
@@ -114,6 +112,7 @@ contract NativeDnDepositorMatrixForkTest is NativeVolatileDepositorMatrix {
     function testAllFiveVotedSettingsKeepRealDebtFeesAndWithdrawalsFunctional()public{_exercise();}
 }
 contract NativeStableDepositorMatrixForkTest is NativeStableFactoryFixture,NativeDepositorAssertions {
+    function _refreshVoteFeeds() internal override { _freshStableFeeds(); }
     function setUp()public{_setUpNative(G.Profile.STABLE);_deploySuite();}
 
     function testStableQueueAndFinalWithdrawalThroughInstalledVault() public {

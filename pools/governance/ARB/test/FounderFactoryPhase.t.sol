@@ -13,7 +13,7 @@ contract FounderFactoryPhaseTest is CatalogueFixture {
     function _request(uint256 nonce) internal view returns (T.InstanceRequest memory r) {
         r = T.InstanceRequest(
             bytes32(nonce), bytes32("model"), bytes32("configuration"), bytes32("economics"),
-            bytes32("installation"), bytes32("evidence"), block.chainid, 100
+            bytes32("installation"), bytes32("evidence"), block.chainid, 100, bytes32(0)
         );
     }
 

@@ -7,8 +7,8 @@ try { ethers = require('ethers'); } catch { ethers = createRequire(path.join(__d
 const MULTICHAIN_CONTRACT_NAMES = {timeHistory:'GovernanceTimeHistory',exposureHub:'MultichainExposureHub',checkpointJournal:'GovernanceCheckpointJournal',finalityStore:'CanonicalFinalityStore',multichainFactory:'GovernanceMultichainFactory',stateVerifier:'FinalizedStateProofVerifier',eligibilityMirror:'GovernanceEligibilityMirror',checkpointReceiver:'FinalizedCheckpointReceiver',ethereumFinality:'EthereumFinalityOracle',rollupOracle:'RollupStateOracle',proofReceiver:'GovernanceProofChainReceiver',commandJournal:'GovernanceCommandJournal'};
 Object.assign(MULTICHAIN_CONTRACT_NAMES,{coordinator:'RemotePoolCoordinator',incidentEmitter:'GovernanceRemoteIncidentEmitter',extensions:'GovernanceExtensionRegistry',codeIdentity:'ReceivedCodeIdentity',treasuryGuard:'GovernanceTreasuryInstallationGuard',networkAdmissions:'GovernanceNetworkAdmissions',networkPolicies:'GovernanceNetworkPolicyBook',companyFamilyPolicy:'CompanyRemoteFamilyPolicy',mirrorDeployer:'RemoteMirrorDeployer',mirrorConstructor:'RemoteFamilyMirrorConstructor',familyMirror:'GovernanceRemoteFamilyMirror',componentDeployer:'CanonicalComponentDeployer',componentProof:'CanonicalComponentProof'});
 MULTICHAIN_CONTRACT_NAMES.installationBook = 'RemoteInstallationBook';
-const OPTIONAL_CONTRACT_TARGETS=new Set(['factory','validator','marketObserver','depositorVoting','addressReview',...Object.keys(MULTICHAIN_CONTRACT_NAMES)]);
-const CONTRACT_NAMES = {...MULTICHAIN_CONTRACT_NAMES, canonicalDeployer:'CanonicalSuiteDeployer', admissions:'GovernanceAdmissionRegistry', safety:'ObjectivePoolSafety', principalWitness:'LPPrincipalWitness', governance: 'TechnicalGovernance', membership: 'GovernanceMembership', exposure: 'GovernanceExposureJournal', catalogue: 'PoolCatalogue', addressReview:'PoolExternalAddressReview', capitalSnapshots: 'GovernanceCapitalSnapshots', snapshots: 'ElectorateSnapshots', gateway: 'GovernanceChainGateway', depositorVoting: 'DepositorVoting', factory:'ApprovedPoolFactory', validator:'UniswapV3SuiteValidator',marketObserver:'NativeV3StartupValidation' };
+const OPTIONAL_CONTRACT_TARGETS=new Set(['factory','validator','rotation','marketObserver','depositorVoting','addressReview',...Object.keys(MULTICHAIN_CONTRACT_NAMES)]);
+const CONTRACT_NAMES = {...MULTICHAIN_CONTRACT_NAMES, canonicalDeployer:'CanonicalSuiteDeployer', admissions:'GovernanceAdmissionRegistry', safety:'ObjectivePoolSafety', principalWitness:'LPPrincipalWitness', governance: 'TechnicalGovernance', membership: 'GovernanceMembership', exposure: 'GovernanceExposureJournal', catalogue: 'PoolCatalogue', addressReview:'PoolExternalAddressReview', capitalSnapshots: 'GovernanceCapitalSnapshots', snapshots: 'ElectorateSnapshots', gateway: 'GovernanceChainGateway', depositorVoting: 'DepositorVoting', factory:'ApprovedPoolFactory', validator:'UniswapV3SuiteValidator',rotation:'PoolDependencyRotation',marketObserver:'NativeV3StartupValidation' };
 const MULTICHAIN_COMMANDS = Object.freeze({
  'pool/prove-remote-keeper':['addressReview','proveRemoteKeeper'],
  'installation/refresh-dependencies':['installationBook','refreshDependencyProofs'],
@@ -105,6 +105,13 @@ const COMMANDS = Object.freeze({...MULTICHAIN_COMMANDS,
   'catalogue/approve-dependencies': ['addressReview','approveDependencies'],
   'catalogue/approve-token': ['addressReview','approveToken'],
   'catalogue/approve-usd-oracle': ['addressReview','approveUsdOracle'],
+  'catalogue/approve-replacement-router':['addressReview','approveReplacementRouter'],
+  'catalogue/approve-replacement-venue':['addressReview','approveReplacementVenue'],
+  'rotation/schedule':['rotation','scheduleReplacement'],
+  'rotation/cancel':['rotation','cancelReplacement'],
+  'rotation/execute':['rotation','executeReplacement'],
+  'rotation/refresh-approval':['rotation','refreshApproval'],
+  'rotation/pending':['rotation','pending'],
   'catalogue/approve-velora': ['addressReview','approveVelora'],
   'catalogue/approve-velora-executor': ['addressReview','approveVeloraExecutor'],
   'catalogue/approve-external-addresses': ['addressReview','approveExternalAddresses'],
@@ -253,7 +260,7 @@ function loadManifest(filename) {
   if (!manifest.contracts?.installationBook && manifest.contracts?.RemoteInstallationBook) {
     manifest.contracts.installationBook = manifest.contracts.RemoteInstallationBook;
   }
-  for (const key of ['checkpointJournal','eligibilityMirror','principalWitness','exposure']) {
+  for (const key of ['checkpointJournal','eligibilityMirror','principalWitness','exposure','rotation']) {
     const name = CONTRACT_NAMES[key], entry = manifest.contracts?.[name];
     if (!manifest.contracts?.[key] && entry?.name === name) manifest.contracts[key] = entry;
   }

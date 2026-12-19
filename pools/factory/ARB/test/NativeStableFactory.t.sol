@@ -14,6 +14,7 @@ import {
 } from "./NativeFactoryFixture.sol";
 import {GovernanceTypes as G} from "liquidhub-governance/GovernanceTypes.sol";
 import {DepositorVoting} from "depositor/DepositorVoting.sol";
+import {LiquidHubVaultRegistry} from "registry/LiquidHubVaultRegistry.sol";
 import {GovernanceFeeRebate} from "liquidhub-governance/GovernanceFeeRebate.sol";
 import {IRangeStrategyEngine} from "standard/interfaces/IRangeStrategyEngine.sol";
 import {RangeOperations} from "standard/RangeOperations.sol";
@@ -437,6 +438,7 @@ contract NativeStableFactoryForkTest is NativeStableFactoryFixture {
         voting.finalize(id);
         vm.warp(voting.getProposal(id).executableAt);
         vm.roll(vm.getBlockNumber() + 1);
+        _freshStableFeeds();
         vm.prank(keeper);
         voting.execute(id);
         (uint32 current,,,) = StandardEngine(suite.engine).depositorParameter(0);
@@ -456,6 +458,10 @@ contract NativeStableFactoryForkTest is NativeStableFactoryFixture {
         StandardRangeManager(suite.rangeManager).refreshPriceCache();
         IRangeStrategyEngine.Decision memory decision = StandardEngine(suite.engine).previewDecision();
         assertEq(uint8(decision.reason), uint8(IRangeStrategyEngine.ReasonCode.ORACLE_GUARD));
+        assertFalse(StandardPause(suite.pause).acceptsMinimumDeposit());
+        assertTrue(registry.isCanonicalActive(suite.vault));
+        vm.expectRevert(LiquidHubVaultRegistry.ActivePoolFloor.selector);
+        registry.requireHfDepositFloor(suite.vault);
         vm.expectRevert();
         this.processForFixture(keeper);
         vm.expectRevert();
@@ -466,6 +472,8 @@ contract NativeStableFactoryForkTest is NativeStableFactoryFixture {
         _stressFeed(USDT_USD_FEED, 99898672, vm.getBlockTimestamp());
         _processStable(keeper);
         assertGt(_shares(bob), 0);
+        assertTrue(StandardPause(suite.pause).acceptsMinimumDeposit());
+        registry.requireHfDepositFloor(suite.vault);
         vm.roll(vm.getBlockNumber() + 1);
         vm.prank(alice);
         StandardVault(payable(suite.vault)).withdrawPercentage(100);
@@ -528,7 +536,8 @@ contract NativeStableFactoryForkTest is NativeStableFactoryFixture {
         StandardEngine engine = StandardEngine(suite.engine);
         uint256 oldId = rm.getOwnerPositions()[0];
         (,,,,,, int24 upper,,,,,) = INonfungiblePositionManager(NPM).positions(oldId);
-        (, int24 spot,,,,,) = IUniswapV3Pool(STABLE_POOL).slot0();
+        (uint160 initialPrice, int24 spot,,,,,) = IUniswapV3Pool(STABLE_POOL).slot0();
+        (, int256 initialUsdtUsd,,,) = AggregatorV3Interface(USDT_USD_FEED).latestRoundData();
         int24 target = upper + 2;
         assertLt(target - spot, 180, "stress stays below the immutable 2% stable guard");
         // Fund a labelled test trader, then move the real canonical market via
@@ -555,6 +564,11 @@ contract NativeStableFactoryForkTest is NativeStableFactoryFixture {
         IRangeStrategyEngine.Decision memory decision = engine.checkpointMarketState();
         assertEq(uint8(decision.action), uint8(IRangeStrategyEngine.Action.RANGE_REBALANCE));
         assertTrue(decision.dataFresh);
+        assertFalse(StandardVault(payable(suite.vault)).depositMaintenanceReady());
+        assertFalse(StandardPause(suite.pause).acceptsMinimumDeposit());
+        assertTrue(registry.isCanonicalActive(suite.vault));
+        vm.expectRevert(LiquidHubVaultRegistry.ActivePoolFloor.selector);
+        registry.requireHfDepositFloor(suite.vault);
         RangeOperations.OptimalSwapParams memory plan = rm.getOptimalSwapParams();
         uint256[] memory inputs = new uint256[](plan.swapNeeded ? 1 : 0);
         uint256[] memory outputs = new uint256[](inputs.length);
@@ -569,6 +583,24 @@ contract NativeStableFactoryForkTest is NativeStableFactoryFixture {
         rm.rebalance(decision.decisionHash, inputs, outputs, plan.zeroForOne ? t0 : t1, plan.zeroForOne ? t1 : t0);
         assertEq(rm.getOwnerPositions().length, 1);
         assertTrue(rm.getOwnerPositions()[0] != oldId);
+        rm.refreshPriceCache();
+        assertTrue(StandardVault(payable(suite.vault)).depositMaintenanceReady());
+        // The stressed interval may have insufficient external liquidity even after the NFT is repaired.
+        // Trade back to the original market, let the native depth observations settle and process another deposit.
+        deal(t0, address(this), 1e18);
+        IUniswapV3Pool(STABLE_POOL).swap(address(this), true, int256(1e18), initialPrice, "");
+        vm.warp(vm.getBlockTimestamp() + 1 hours + 1);
+        vm.roll(vm.getBlockNumber() + 1);
+        _stressFeed(USDT_USD_FEED, initialUsdtUsd, vm.getBlockTimestamp());
+        _freshStableFeeds();
+        rm.refreshPriceCache();
+        assertFalse(StandardPause(suite.pause).acceptsMinimumDeposit());
+        vm.prank(keeper);
+        engine.checkpointMarketState();
+        assertTrue(StandardPause(suite.pause).acceptsMinimumDeposit());
+        registry.requireHfDepositFloor(suite.vault);
+        _investStable(bob, 50e6, 0);
+        assertGt(_shares(bob), 0);
         assertFalse(StandardVault(payable(suite.vault)).isRebalancing());
         assertGt(_shares(alice), 0);
     }
@@ -609,7 +641,7 @@ contract NativeStableMemberAuthorForkTest is NativeStableFactoryFixture {
     function _attestPoolKeeper() internal override {
         bytes memory raw = _encodedConfig();
         vm.deal(keeper,1 ether);
-        vm.prank(keeper); factory.attestKeeper(raw);
+        vm.prank(keeper); factory.attestKeeper(raw, "tested RPC capabilities", 2);
     }
 
     // Each round earns only a few dozen USDC/USD₮0 base units for this small LP.

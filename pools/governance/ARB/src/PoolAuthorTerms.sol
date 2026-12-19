@@ -45,8 +45,8 @@ library PoolAuthorTerms {
         return prefix == keccak256(base);
     }
 
-    function proofSlot(bytes32 dossierHash, address keeper) internal pure returns (bytes32) {
-        return keccak256(abi.encode(MARKER, dossierHash, keeper));
+    function proofSlot(bytes32 configurationHash, address keeper, bytes32 reportDigest) internal pure returns (bytes32) {
+        return keccak256(abi.encode(MARKER, configurationHash, keeper, reportDigest));
     }
 
     function requireFresh(uint256 observed) internal view {

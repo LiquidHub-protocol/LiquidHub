@@ -5,6 +5,7 @@ pragma solidity 0.8.38;
 import "./VaultAccountingLib.sol";
 import "./StrategyStateLib.sol";
 import "./interfaces/ILiquidityRoutes.sol";
+interface IRotationEngine { function invalidateOracleDecision() external; }
 import {AutonomousRevenueLib} from "./AutonomousRevenueLib.sol";
 import "./ProtocolAccountingLib.sol";
 import "./AutonomousErrors.sol";
@@ -185,7 +186,7 @@ contract RangeManager is Ownable, ReentrancyGuard {
     address public immutable vault;
 
     // ===== SWAP & TREASURY =====
-    ISwapRouter public immutable swapRouter;
+
     address public treasuryAddress;
     uint256 public initMultiSwapTvl;
     IRangeStrategyEngine public strategyEngine;
@@ -369,9 +370,9 @@ contract RangeManager is Ownable, ReentrancyGuard {
         treasuryAddress = _treasuryAddress;
         initMultiSwapTvl = _initMultiSwapTvl;
 
-        // Approve SwapRouter for both tokens
-        IERC20(_token0).safeApprove(_swapRouter, type(uint256).max);
-        IERC20(_token1).safeApprove(_swapRouter, type(uint256).max);
+        // Router allowances are scoped to a single swap.
+
+
 
         _transferOwnership(_vault);
     }
@@ -402,8 +403,15 @@ contract RangeManager is Ownable, ReentrancyGuard {
         AutonomousPoolLib.requireInstallation(vault);
         if (_executor == address(0)) revert E15();
         if (msg.sender != owner()) revert E16();
-        authorizedExecutors[_executor] = _authorized;
+        _setExecutor(_executor, _authorized);
         emit ExecutorAuthorized(_executor, _authorized);
+    }
+
+    function _setExecutor(address executor, bool authorized) private {
+        if (authorizedExecutors[executor] == authorized) return;
+        authorizedExecutors[executor] = authorized;
+        if (authorized) ++authorizedExecutorCount;
+        else --authorizedExecutorCount;
     }
 
     /// @notice Returns whether `caller` belongs to the protocol-operated execution path.
@@ -422,11 +430,13 @@ contract RangeManager is Ownable, ReentrancyGuard {
     function setStrategyEngine(address engine, address protocolBot) external onlyVaultOwner {
         AutonomousPoolLib.requireInstallation(vault);
         if (address(strategyEngine) != address(0) && engine != address(strategyEngine)) revert E40();
-        address botOperator = ProtocolSafetyLib.validateEngine(authorizedExecutors, protocolBotAddress, protocolBotOperator,
+        address botOperator = ProtocolSafetyLib.validateEngine(
             engine, protocolBot, address(pool), IMultiUserVault(vault).hedgeManager(), true
         );
-        IRangeStrategyEngine candidate = IRangeStrategyEngine(engine);
-        strategyEngine = candidate;
+        _setExecutor(protocolBotAddress, false);
+        _setExecutor(protocolBotOperator, false);
+        _setExecutor(protocolBot, true);
+        strategyEngine = IRangeStrategyEngine(engine);
         protocolBotAddress = protocolBot;
         protocolBotOperator = botOperator;
         emit StrategyEngineSet(engine, protocolBot);
@@ -519,11 +529,7 @@ contract RangeManager is Ownable, ReentrancyGuard {
         if (progressiveRecovery) require(positionCount == 0, "E90");
         _refreshAndRequireValid();
         IRangeStrategyEngine.Decision memory decision = _validatedStrategyDecision();
-        require(
-            decision.reason == IRangeStrategyEngine.ReasonCode.INITIAL_MINT_REQUIRED
-                && decision.targetTickLower < priceCache.poolTick && decision.targetTickUpper > priceCache.poolTick,
-            "E90"
-        );
+        require(decision.reason == IRangeStrategyEngine.ReasonCode.INITIAL_MINT_REQUIRED, "E90");
 
         try this._mintInternal(decision.targetTickLower, decision.targetTickUpper) returns (
             uint256 _tokenId, uint128 _liquidity
@@ -564,12 +570,7 @@ contract RangeManager is Ownable, ReentrancyGuard {
         // audit V1 (V3-H2) : refresh + barrière déviation/staleness AVANT de minter. updatePriceCache invalide
         // le cache si le pool diverge de l'oracle ; on refuse alors de poser de la liquidité sur un prix manipulé.
         _refreshAndRequireValid();
-        require(tickLower < priceCache.poolTick && tickUpper > priceCache.poolTick, "E90");
-
-        // Verifier qu'on a des tokens a minter (swaps deja faits via executeSwap)
-        uint256 balance0 = IERC20(token0).balanceOf(address(this));
-        uint256 balance1 = IERC20(token1).balanceOf(address(this));
-        require(balance0 > 0 || balance1 > 0, "E30");
+        strategyEngine.validateMintRange(tickLower, tickUpper, priceCache.poolTick);
 
         // PAS DE SWAP ICI - les swaps sont faits via executeSwap (multi-swap) avant d'appeler cette fonction
 
@@ -1032,4 +1033,22 @@ contract RangeManager is Ownable, ReentrancyGuard {
     event SwapExecuted(address indexed tokenIn, address indexed tokenOut, uint256 amountIn, uint256 amountOut);
     // Appended configuration: preserve all pre-existing storage positions.
     LiquidityRoutes private _liquidityRoutes;
+    function applyReviewedDependency(uint8 role, address replacement, bytes calldata routes) external nonReentrant {
+        if (msg.sender != pauseController || replacement.code.length == 0) revert E13();
+        if (role < 2) {
+            if (role == 0) token0PriceFeed = AggregatorV3Interface(replacement);
+            else token1PriceFeed = AggregatorV3Interface(replacement);
+            _updatePriceCache();
+            if (!priceCache.valid) revert E13();
+            IRotationEngine(address(strategyEngine)).invalidateOracleDecision();
+        } else if (role == 2) {
+            swapRouter = ISwapRouter(replacement);
+        } else {
+            VaultAccountingLib.configureLiquidityRoutes(_liquidityRoutes, routes);
+        }
+    }
+    // Appended to preserve the storage layout authenticated by governance proofs.
+    uint256 public authorizedExecutorCount;
+    // Appended after the existing layout. The controller accepts only the validator's timelocked module.
+    ISwapRouter public swapRouter;
 }

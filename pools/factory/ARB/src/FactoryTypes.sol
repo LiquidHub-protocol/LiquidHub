@@ -87,9 +87,9 @@ library FactoryTypes {
     function economicHash(uint256 chain, address founder, address treasury, PoolConfig memory c)
         internal pure returns (bytes32)
     {
-        return keccak256(abi.encode("LIQUIDHUB_ECONOMICS_V3",chain,founder,treasury,
+        return keccak256(abi.encode("LIQUIDHUB_ECONOMICS_V4",chain,founder,treasury,
             GovernanceTypes.MIN_POOL_COMMISSION_BPS,GovernanceTypes.MAX_POOL_COMMISSION_BPS,
-            GovernanceTypes.MEMBER_REBATE_BPS,GovernanceTypes.POOL_AUTHOR_BPS,
+            GovernanceTypes.MEMBER_REBATE_BPS,GovernanceTypes.MIN_POOL_AUTHOR_BPS,GovernanceTypes.MAX_POOL_AUTHOR_BPS,
             c.hedgeCriticalBps,c.hedgeAdjustCooldown,c.maxPoolTvlUsd));
     }
 

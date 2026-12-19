@@ -37,19 +37,33 @@ contract ApprovedPoolFactory is ReentrancyGuard {
     event InstallationAdvanced(bytes32 indexed instanceId, uint8 nextComponent, address component);
     event AuthorKeeperReady(bytes32 indexed configurationHash, address indexed keeper, uint64 observedAt);
 
+    /// The digest identifies a public capability report. Private endpoint URLs never enter calldata.
+    event PoolRpcCoverageAttested(bytes32 indexed configurationHash, bytes32 indexed reportDigest, uint8 traceSources);
+
+    // Index the first publication so receivers need only one bounded log query.
+    mapping(bytes32 => uint256) public rpcReportBlock;
+    event PublicRpcReport(bytes32 indexed digest, bytes report);
+
     /// Paid on the target chain by the operator, bound to the exact voted bytes.
-    function attestKeeper(bytes calldata configuration) external {
+    function attestKeeper(bytes calldata configuration, bytes calldata publicReport, uint8 traceSources) external {
+        if (publicReport.length == 0 || publicReport.length > 2048 || traceSources < 2 || traceSources > 3) revert InvalidAuthorization();
         PoolAuthorTerms.Terms memory t = PoolAuthorTerms.read(configuration);
         if (msg.sender != t.keeper || msg.sender.balance < t.nativeGasBudget
             || t.nativeGasBudget < 1_000_000 * block.basefee) revert InvalidAuthorization();
         bytes32 hash = keccak256(configuration);
-        bytes32 slot = PoolAuthorTerms.proofSlot(hash, msg.sender);
+        bytes32 reportDigest = keccak256(publicReport);
+        if (rpcReportBlock[reportDigest] == 0) {
+            rpcReportBlock[reportDigest] = block.number;
+            emit PublicRpcReport(reportDigest, publicReport);
+        }
+        bytes32 slot = PoolAuthorTerms.proofSlot(hash, msg.sender, reportDigest);
         assembly ("memory-safe") { sstore(slot, timestamp()) }
+        emit PoolRpcCoverageAttested(hash, reportDigest, traceSources);
         emit AuthorKeeperReady(hash, msg.sender, uint64(block.timestamp));
     }
 
-    function keeperObservation(bytes32 configurationHash, address keeper) public view returns (uint256 observed) {
-        bytes32 slot = PoolAuthorTerms.proofSlot(configurationHash, keeper);
+    function keeperObservation(bytes32 configurationHash, address keeper, bytes32 reportDigest) public view returns (uint256 observed) {
+        bytes32 slot = PoolAuthorTerms.proofSlot(configurationHash, keeper, reportDigest);
         assembly ("memory-safe") { observed := sload(slot) }
     }
     event InstallationCompleted(
@@ -124,8 +138,9 @@ contract ApprovedPoolFactory is ReentrancyGuard {
         // configure() enforces a complete, still unconfigured suite before any change.
         bytes memory configuration = s.configuration();
         PoolAuthorTerms.Terms memory t = PoolAuthorTerms.read(configuration);
+        if ((t.keeper == address(0)) != (a.request.rpcReportDigest == 0)) revert InvalidAuthorization();
         if (t.keeper != address(0)) {
-            PoolAuthorTerms.requireFresh(keeperObservation(configurationHashes[id], t.keeper));
+            PoolAuthorTerms.requireFresh(keeperObservation(configurationHashes[id], t.keeper, a.request.rpcReportDigest));
             if (t.keeper.balance < t.nativeGasBudget) revert InvalidAuthorization();
         }
         // Includes route/source installation, safe ownership, five bounded local

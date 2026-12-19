@@ -97,7 +97,8 @@ contract NativeHfVotingForkTest is NativeFeeRebateBase {
         assertEq(hedge.hfRepairTriggerBps(), 14000);
         assertEq(hedge.reserveHfTargetBps(), 15000);
         assertEq(RangeStrategyEngine(suite.engine).depositorConfigurationRevision(), revision + 1);
-        assertTrue(RangeStrategyEngine(suite.engine).checkpointDue(), "old decision is invalidated");
+        assertFalse(RangeStrategyEngine(suite.engine).checkpointDue(), "the vote refreshes the strategy atomically");
+        assertTrue(RangeStrategyEngine(suite.engine).previewDecision().dataFresh);
     }
 
     function _convergeWithPublicDeposit(uint16 target) private {
@@ -170,6 +171,29 @@ contract NativeHfVotingForkTest is NativeFeeRebateBase {
         assertLe(debtBefore - hedge.variableDebtWeth().balanceOf(suite.hedge), capacity);
         assertEq(repaired.liquidity, impaired.liquidity);
         assertEq(hedge.operationalHfTargetBps(), 24000);
+    }
+
+    function testPriorDnTicketReservesAndReleasesAaveRoomOnRefund() public {
+        _freshOriginalPrices();
+        MultiUserVault vault = MultiUserVault(payable(suite.vault));
+        uint256 floorBorrow = 5 * ((10e8 * 1e18 - 1) / uint256(ethPrice) + 1);
+        vm.mockCall(address(hedge.pool()), abi.encodeWithSignature("getVirtualUnderlyingBalance(address)", WETH),
+            abi.encode(uint128(floorBorrow)));
+        assertTrue(journal.minimumHedgeAvailable(address(validator), suite.hedge, 10e8,
+            uint256(ethPrice), uint256(stablePrice)));
+        deal(USDC, alice, 50e6);
+        vm.startPrank(alice);
+        IERC20(USDC).approve(suite.vault, 50e6);
+        vault.deposit(0, 50e6);
+        vm.stopPrank();
+        assertFalse(journal.minimumHedgeAvailable(address(validator), suite.hedge, 10e8,
+            uint256(ethPrice), uint256(stablePrice)));
+        vm.warp(block.timestamp + vault.dnDepositRefundDelay());
+        vault.refundStaleHeadDeposit();
+        assertEq(IERC20(USDC).balanceOf(alice), 50e6);
+        _freshOriginalPrices();
+        assertTrue(journal.minimumHedgeAvailable(address(validator), suite.hedge, 10e8,
+            uint256(ethPrice), uint256(stablePrice)));
     }
 
     function testRealDebtFollowsVotedHfCycleAndWithdrawalsStayAvailable() public {

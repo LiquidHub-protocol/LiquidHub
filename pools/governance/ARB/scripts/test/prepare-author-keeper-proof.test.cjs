@@ -9,7 +9,7 @@ const addr=n=>ethers.getAddress('0x'+String(n).padStart(40,'0'));
 const h=word=>ethers.id(word);
 test('public tool builds an unsigned job with the keeper commitment and the canonical destination vacancy proof at one block',async()=>{
   const raw=coder.encode(['address','address','uint256','bytes32'],[addr(8),addr(9),100n,h('LIQUIDHUB_POOL_AUTHOR_V1')]);
-  const r={instanceId:h('instance'),modelId:h('model'),chainId:'8453',configurationHash:ethers.keccak256(raw),economicHash:h('economics'),installationHash:h('install'),dexFeePips:'100',evidenceDigest:h('evidence')};
+  const r={instanceId:h('instance'),modelId:h('model'),chainId:'8453',configurationHash:ethers.keccak256(raw),economicHash:h('economics'),installationHash:h('install'),rpcReportDigest:h('RPC report'),dexFeePips:'100',evidenceDigest:h('evidence')};
   const code='0x6000',codeHash=ethers.keccak256(code),network=h('network'),header=h('header');
   const model=[r.modelId,8453,h('dex'),addr(5),codeHash,addr(4),codeHash,h('template'),r.economicHash,h('domain'),h('constraints'),h('review'),0];
   const review=new ethers.Interface(abis.PoolExternalAddressReview);
@@ -33,6 +33,6 @@ test('public tool builds an unsigned job with the keeper commitment and the cano
   const manifest={chainId:42161,contracts:{addressReview:{name:'PoolExternalAddressReview',address:addr(1),codeHash}}};
   const result=await prepare(manifest,{request:r,configuration:raw},header,home,source);
   assert.equal(verified,1);assert.equal(calls.length,2);assert.equal(result.jobs[0].command,'pool/prove-remote-keeper');
-  assert.equal(calls[1][1][0],h('vacancy'));assert.equal(calls[0][1][0],ethers.keccak256(coder.encode(['bytes32','bytes32','address'],[h('LIQUIDHUB_POOL_AUTHOR_V1'),r.configurationHash,addr(9)])));
+  assert.equal(calls[1][1][0],h('vacancy'));assert.equal(calls[0][1][0],ethers.keccak256(coder.encode(['bytes32','bytes32','address','bytes32'],[h('LIQUIDHUB_POOL_AUTHOR_V1'),r.configurationHash,addr(9),r.rpcReportDigest])));
   assert.ok(review.encodeFunctionData('proveRemoteKeeper',result.jobs[0].args));
 });

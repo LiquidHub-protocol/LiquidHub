@@ -116,7 +116,7 @@ contract VotedCommissionBaseFixture is RemotePoolCoordinatorBaseFixture {
             installation,
             poolConfig.calibrationDigest,
             8453,
-            poolConfig.fee
+            poolConfig.fee, keccak256("tested RPC capabilities")
         );
     }
 
@@ -128,8 +128,8 @@ contract VotedCommissionBaseFixture is RemotePoolCoordinatorBaseFixture {
         vm.deal(keeper, 1 ether);
         bytes memory raw = _poolConfiguration();
         vm.prank(keeper);
-        factory.attestKeeper(raw);
-        bytes32 key = PoolAuthorTerms.proofSlot(keccak256(raw), keeper);
+        factory.attestKeeper(raw, "tested RPC capabilities", 2);
+        bytes32 key = PoolAuthorTerms.proofSlot(keccak256(raw), keeper, keccak256("tested RPC capabilities"));
         attestation = P.Account(address(factory), address(factory).codehash, key, vm.load(address(factory), key));
         assertEq(uint256(attestation.value), timestamp);
         bytes32 slot = Registry(components.registry).poolIdentitySlot(identity);
@@ -144,6 +144,10 @@ contract VotedCommissionBaseFixture is RemotePoolCoordinatorBaseFixture {
         bytes32 digest = keccak256(abi.encode(cfg.sourceGateway, command.envelope));
         (V.State memory s, bytes[] memory p) = _state(N.installationKey(digest), commitment);
         // A different fee configuration cannot consume the very same proven vote.
+        N.Installation memory changedReport = command;
+        changedReport.authorization.request.rpcReportDigest = keccak256("substituted in transit");
+        vm.expectRevert();
+        coordinator.importInstallation(changedReport, s, p, factoryCertificate, validatorCertificate, riskCertificate);
         N.Installation memory altered = command;
         F.PoolConfig memory other = poolConfig;
         other.commissionBps = 1000;
@@ -166,7 +170,7 @@ contract VotedCommissionBaseFixture is RemotePoolCoordinatorBaseFixture {
         // synthetic operator. Fund its gas wallet again before its real attestation.
         vm.deal(keeper, 1 ether);
         vm.startPrank(keeper);
-        factory.attestKeeper(command.configuration);
+        factory.attestKeeper(command.configuration, "different report after the vote", 2);
         workspace = factory.start(poolConfig.instanceId, command.configuration, poolPrefixes[0], poolProofs[0]);
         vm.stopPrank();
     }
@@ -177,6 +181,10 @@ contract VotedCommissionBaseFixture is RemotePoolCoordinatorBaseFixture {
     }
 
     function finishInstallation() external {
+        vm.expectRevert(PoolAuthorTerms.KeeperNotReady.selector);
+        factory.finish(poolConfig.instanceId);
+        vm.prank(keeper);
+        factory.attestKeeper(command.configuration, "tested RPC capabilities", 2);
         vm.prank(keeper);
         factory.finish(poolConfig.instanceId);
         installed = PoolSuiteInstaller(workspace).suite();
@@ -195,6 +203,19 @@ contract VotedCommissionBaseFixture is RemotePoolCoordinatorBaseFixture {
 
     function depositorShares() external view returns (uint256 shares) {
         (shares,,,,,,,,) = Vault(payable(installed.vault)).userInfo(user);
+    }
+
+    function setAuthorRateAsChainSafe(uint16 bps) external {
+        Revenue escrow = Revenue(installed.rebate);
+        assertEq(escrow.authorRateSafe(),cfg.companySafe);
+        assertNotEq(cfg.companySafe,cfg.founder);
+        vm.expectRevert(Revenue.AuthorRateSafeOnly.selector);
+        vm.prank(cfg.founder); escrow.setAuthorRateBps(bps);
+        vm.expectRevert(Revenue.AuthorRateSafeOnly.selector);
+        vm.prank(address(coordinator)); escrow.setAuthorRateBps(bps);
+        vm.prank(cfg.companySafe); escrow.setAuthorRateBps(bps);
+        assertEq(escrow.AUTHOR_BPS(),bps);
+        assertEq(escrow.NORMAL_BPS(),proposedRate);
     }
 
     function generateFees() external {
@@ -240,7 +261,7 @@ contract VotedCommissionBaseFixture is RemotePoolCoordinatorBaseFixture {
             for (uint256 j; j < 2; ++j) {
                 IERC20 token = IERC20(j == 0 ? WETH : USDC);
                 commission[j] = gross[j] * proposedRate / 10000;
-                authorShare[j] = gross[j] / 100;
+                authorShare[j] = gross[j] * escrow.AUTHOR_BPS() / 10000;
                 assertGt(authorShare[j], 0, "both token legs must pay a measurable author share");
                 uint256 reserve = commission[j] - gross[j] * (proposedRate - 200) / 10000;
                 uint256 credit = j == 0 ? escrow.authorCredit0() : escrow.authorCredit1();

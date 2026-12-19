@@ -341,6 +341,12 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
         revert InvalidConfiguration();
     }
 
+    /// Refresh the price-dependent decision without editing depositor votes or their revision.
+    function invalidateOracleDecision() external {
+        if (msg.sender != rangeManager) revert InvalidConfiguration();
+        _decisionConfigurationRevision = 0;
+    }
+
     function checkpointDue() public view override returns (bool) {
         return _configurationRevision != _decisionConfigurationRevision
             || uint64(block.timestamp / strategyConfig.epochSeconds) > _lastCheckpointEpoch;
@@ -448,7 +454,9 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
             decision.decisionHash
         );
 
-        if (!configurationOnly) {
+        if (msg.sender == _depositorPolicy.voting) {
+            if (!_liveDecision().dataFresh) revert StrategyDataUnavailable();
+        } else if (!configurationOnly) {
             KeeperWork.record(owner(), msg.sender);
             try IStrategyCheckpointTreasury(treasury).payStrategyCheckpointBounty(msg.sender, epoch) {} catch {}
         }
@@ -502,6 +510,17 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
         if (decision.decisionHash != expectedHash || !decision.dataFresh) revert DecisionMismatch();
     }
 
+    function validateMintRange(int24 lower, int24 upper, int24 liveTick) external view override {
+        if (_configurationRevision != _decisionConfigurationRevision || lower != _canonicalDecision.targetTickLower
+            || upper != _canonicalDecision.targetTickUpper || !_validMintRange(lower, upper, liveTick)) {
+            revert DecisionMismatch();
+        }
+    }
+
+    function _validMintRange(int24 lower, int24 upper, int24 liveTick) private view returns (bool) {
+        return lower < liveTick && liveTick < upper && _rangeSkewWithinBounds(lower, upper, liveTick);
+    }
+
     function _liveDecision() private view returns (Decision memory decision) {
         decision = _canonicalDecision;
         // A saved progressive target is bound to this canonical hash too.
@@ -515,11 +534,11 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
                 && (position.lower != decision.currentTickLower || position.upper != decision.currentTickUpper));
         uint256 maxExecutionDrift =
             _max(uint256(strategyConfig.minHalfRangeTicks) / 2, uint256(uint24(_strategyTickSpacing)) * 2);
-        bool rangeUnsafe = decision.action == Action.RANGE_REBALANCE
-            && (liveTick <= decision.targetTickLower
-                || liveTick >= decision.targetTickUpper
-                || !_rangeSkewWithinBounds(decision.targetTickLower, decision.targetTickUpper, liveTick));
-        bool oracleGuard = !oracleValid || (profile == StrategyProfile.STABLE && _depegBps(price0, price1) > 200);
+        bool rangeUnsafe = (decision.action == Action.RANGE_REBALANCE || decision.reason == ReasonCode.INITIAL_MINT_REQUIRED)
+            && !_validMintRange(decision.targetTickLower, decision.targetTickUpper, liveTick);
+        // A burned NFT makes the ordinary action stale. Its saved plan still has to respect the live skew.
+        if (rangeUnsafe) decision.decisionHash = bytes32(0);
+        bool oracleGuard = !oracleValid || (profile == StrategyProfile.STABLE && ProtocolAccountingLib.stablePegBreached(price0, price1));
         bool due = checkpointDue();
 
         if (
@@ -570,7 +589,7 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
         // A Stable profile assumes two assets tracking the same reference value. A material depeg is a
         // product-risk event, not an opportunity to tighten or chase the range. Fail closed until both
         // independent oracle prices converge again; the Safe cannot bypass this guard.
-        if (profile == StrategyProfile.STABLE && _depegBps(price0, price1) > 200) {
+        if (profile == StrategyProfile.STABLE && ProtocolAccountingLib.stablePegBreached(price0, price1)) {
             decision.action = Action.NO_ACTION;
             decision.reason = ReasonCode.ORACLE_GUARD;
             return _finishDecision(decision, summary);
@@ -979,11 +998,6 @@ contract RangeStrategyEngine is Ownable, ReentrancyGuard, IRangeStrategyEngine {
 
     function _absDiff(uint256 a, uint256 b) private pure returns (uint256) {
         return a > b ? a - b : b - a;
-    }
-
-    function _depegBps(uint256 price0, uint256 price1) private pure returns (uint256) {
-        if (price0 == 0 || price1 == 0) return type(uint256).max;
-        return (_absDiff(price0, price1) * BPS) / _max(price0, price1);
     }
 
     function _min(uint256 a, uint256 b) private pure returns (uint256) {

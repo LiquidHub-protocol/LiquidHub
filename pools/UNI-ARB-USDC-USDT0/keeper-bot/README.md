@@ -12,6 +12,8 @@ USDT0 is the display name for Arbitrum token `0xFd086bC7CD5C481DCC9C85ebE478A1C0
 
 ## Existing pool configuration
 
+Configure three public RPCs for routine reads and three independent operational RPCs for critical checks. Free or self-hosted RPCs qualify when they pass the [pool capability checks](../../factory/ARB/README.md#pool-rpc-coverage).
+
 From this `keeper-bot` directory, install the pinned dependencies and copy the synchronized sample:
 
 ```sh
@@ -54,8 +56,8 @@ The keeper can maintain a retiring pool while its users withdraw. Treasury USDC 
 
 ## Operating the author’s keeper
 
-This pool runner can serve an approved member proposal. The author earns **1% of the LP trading fees collected across the whole Liquid Hub pool** while this registered signer maintains coverage. Before voting, the operator must fund its wallet on the pool’s chain and attest the exact dossier. The proof must be less than 72 hours old at ballot opening and again at activation. The seven-day vote outlasts the first proof, so renew before installation. [Prepare the keeper commitment](../../factory/ARB/README.md#prepare-and-inspect-the-keeper-commitment)
+This pool runner can serve an approved member proposal. The author earns **1% of the LP trading fees collected across the whole Liquid Hub pool** at the current rate while this registered signer maintains coverage. Before voting, the operator must fund its wallet on the pool’s chain and attest the exact dossier. The proof must be less than 72 hours old at ballot opening and again at activation. The seven-day vote outlasts the first proof, so renew before installation. [Prepare the keeper commitment](../../factory/ARB/README.md#prepare-and-inspect-the-keeper-commitment) · [See how the Safe can adjust the author rate](https://liquidhub.org/governance/charter#pool-author-coverage)
 
 Once activated, load the confirmed descriptor with `--pool-manifest`, verify it with `--check-only`, then run continuously with signing enabled. When no completed eligible work has renewed coverage, the keeper submits `confirmKeeper()` at its own expense once 24 hours have elapsed. Monitor the gas balance, confirmed transactions and `lastKeeperProof()` on the escrow returned by the vault’s `feeRebate()`. The confirmation carries no bounty.
 
-At **72 hours** without proof, the Treasury receives the author point on new collections. Restore the funded signer and confirm that the outstanding fees were settled for the Treasury and `authorCovered()` is true. Only subsequent collections accrue to the author again. Ordinary public bounties remain separate. [Runner setup, PM2, recovery and claims](../../factory/ARB/README.md#run-the-dedicated-pool-keeper)
+At **72 hours** without proof, the Treasury receives the author share on new collections. Restore the funded signer and confirm that the outstanding fees were settled for the Treasury and `authorCovered()` is true. Only subsequent collections accrue to the author again. Ordinary public bounties remain separate. [Runner setup, PM2, recovery and claims](../../factory/ARB/README.md#run-the-dedicated-pool-keeper)

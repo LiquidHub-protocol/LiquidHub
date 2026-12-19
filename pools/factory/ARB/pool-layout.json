@@ -6,25 +6,25 @@
       "vault": {
         "name": "MultiUserVault",
         "source": "src/MultiUserVault.sol",
-        "runtimeBytes": 21936,
-        "normalizedRuntimeHash": "0xc1dd919242002301437656eb4f3fd74b3dc06a7c254a2e51df324524112df4d5",
+        "runtimeBytes": 22013,
+        "normalizedRuntimeHash": "0xad6371f5e105a11d4cff49453d2a6e1360640a2b3b0216142fc8c511dc7007d5",
         "linkReferences": {
           "src/ProtocolAccountingLib.sol": {
             "ProtocolAccountingLib": [
               {
-                "start": 1251,
+                "start": 1262,
                 "length": 20
               },
               {
-                "start": 16516,
+                "start": 15891,
                 "length": 20
               },
               {
-                "start": 17917,
+                "start": 17292,
                 "length": 20
               },
               {
-                "start": 19515,
+                "start": 19592,
                 "length": 20
               }
             ]
@@ -32,19 +32,19 @@
           "src/ProtocolSafetyLib.sol": {
             "ProtocolSafetyLib": [
               {
-                "start": 1920,
+                "start": 1931,
                 "length": 20
               },
               {
-                "start": 10825,
+                "start": 10152,
                 "length": 20
               },
               {
-                "start": 13664,
+                "start": 13135,
                 "length": 20
               },
               {
-                "start": 16983,
+                "start": 16358,
                 "length": 20
               }
             ]
@@ -52,7 +52,7 @@
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 15132,
+                "start": 14603,
                 "length": 20
               }
             ]
@@ -60,180 +60,180 @@
           "src/VaultAccountingLib.sol": {
             "VaultAccountingLib": [
               {
-                "start": 3383,
+                "start": 3394,
                 "length": 20
               },
               {
-                "start": 4771,
+                "start": 4782,
                 "length": 20
               },
               {
-                "start": 5991,
+                "start": 6001,
                 "length": 20
               },
               {
-                "start": 6058,
+                "start": 6068,
                 "length": 20
               },
               {
-                "start": 6671,
+                "start": 6682,
                 "length": 20
               },
               {
-                "start": 6746,
+                "start": 6757,
                 "length": 20
               },
               {
-                "start": 6834,
+                "start": 6845,
                 "length": 20
               },
               {
-                "start": 9328,
+                "start": 8655,
                 "length": 20
               },
               {
-                "start": 10134,
+                "start": 9461,
                 "length": 20
               },
               {
-                "start": 11447,
+                "start": 10918,
                 "length": 20
               },
               {
-                "start": 17525,
+                "start": 16900,
                 "length": 20
               },
               {
-                "start": 20296,
+                "start": 20373,
                 "length": 20
               },
               {
-                "start": 21153,
+                "start": 21230,
                 "length": 20
               }
             ]
           }
         },
         "immutableReferences": {
-          "44947": [
+          "48905": [
             {
-              "start": 2032,
+              "start": 2043,
               "length": 32
             },
             {
-              "start": 3848,
+              "start": 3859,
               "length": 32
             },
             {
-              "start": 4500,
+              "start": 4511,
               "length": 32
             },
             {
-              "start": 8816,
+              "start": 8131,
               "length": 32
             },
             {
-              "start": 13374,
+              "start": 12845,
               "length": 32
             },
             {
-              "start": 17675,
+              "start": 17050,
               "length": 32
             },
             {
-              "start": 19779,
+              "start": 19856,
               "length": 32
             }
           ],
-          "44950": [
+          "48908": [
             {
-              "start": 2076,
+              "start": 2087,
               "length": 32
             },
             {
-              "start": 3801,
+              "start": 3812,
               "length": 32
             },
             {
-              "start": 4345,
+              "start": 4356,
               "length": 32
             },
             {
-              "start": 4543,
+              "start": 4554,
               "length": 32
             },
             {
-              "start": 8755,
+              "start": 8070,
               "length": 32
             },
             {
-              "start": 17765,
+              "start": 17140,
               "length": 32
             },
             {
-              "start": 19719,
+              "start": 19796,
               "length": 32
             }
           ],
-          "44952": [
+          "48910": [
             {
               "start": 41,
               "length": 32
             },
             {
-              "start": 1858,
+              "start": 1869,
               "length": 32
             },
             {
-              "start": 2690,
+              "start": 2701,
               "length": 32
             },
             {
-              "start": 3143,
+              "start": 3154,
               "length": 32
             },
             {
-              "start": 4584,
+              "start": 4595,
               "length": 32
             },
             {
-              "start": 5763,
+              "start": 5773,
               "length": 32
             },
             {
-              "start": 9691,
+              "start": 9018,
               "length": 32
             },
             {
-              "start": 10193,
+              "start": 9520,
               "length": 32
             },
             {
-              "start": 10757,
+              "start": 10084,
               "length": 32
             },
             {
-              "start": 11506,
+              "start": 10977,
               "length": 32
             },
             {
-              "start": 11690,
+              "start": 11161,
               "length": 32
             },
             {
-              "start": 13870,
+              "start": 13341,
               "length": 32
             },
             {
-              "start": 15308,
+              "start": 14779,
               "length": 32
             },
             {
-              "start": 17280,
+              "start": 16655,
               "length": 32
             },
             {
-              "start": 19872,
+              "start": 19949,
               "length": 32
             }
           ]
@@ -242,13 +242,13 @@
       "rangeManager": {
         "name": "RangeManager",
         "source": "src/RangeManager.sol",
-        "runtimeBytes": 22129,
-        "normalizedRuntimeHash": "0xc0ca463242ddf899058dad92b00d2bb7e822d561eeba768b2f4c052f63b311e3",
+        "runtimeBytes": 22573,
+        "normalizedRuntimeHash": "0x1126f0e6fd40c9724b6d22a82afb641160418c4add7d158104f33fd8043ce120",
         "linkReferences": {
           "src/AutonomousRevenueLib.sol": {
             "AutonomousRevenueLib": [
               {
-                "start": 9836,
+                "start": 10302,
                 "length": 20
               }
             ]
@@ -256,27 +256,27 @@
           "src/ProtocolAccountingLib.sol": {
             "ProtocolAccountingLib": [
               {
-                "start": 3355,
+                "start": 3368,
                 "length": 20
               },
               {
-                "start": 5551,
+                "start": 6034,
                 "length": 20
               },
               {
-                "start": 7120,
+                "start": 7556,
                 "length": 20
               },
               {
-                "start": 13743,
+                "start": 14097,
                 "length": 20
               },
               {
-                "start": 19898,
+                "start": 20404,
                 "length": 20
               },
               {
-                "start": 21432,
+                "start": 21876,
                 "length": 20
               }
             ]
@@ -284,43 +284,43 @@
           "src/ProtocolSafetyLib.sol": {
             "ProtocolSafetyLib": [
               {
-                "start": 1373,
+                "start": 1343,
                 "length": 20
               },
               {
-                "start": 4711,
+                "start": 4706,
                 "length": 20
               },
               {
-                "start": 6599,
+                "start": 7073,
                 "length": 20
               },
               {
-                "start": 7000,
+                "start": 7436,
                 "length": 20
               },
               {
-                "start": 7685,
+                "start": 8121,
                 "length": 20
               },
               {
-                "start": 11233,
+                "start": 11519,
                 "length": 20
               },
               {
-                "start": 15476,
+                "start": 15755,
                 "length": 20
               },
               {
-                "start": 15805,
+                "start": 16084,
                 "length": 20
               },
               {
-                "start": 19770,
+                "start": 20276,
                 "length": 20
               },
               {
-                "start": 20333,
+                "start": 20839,
                 "length": 20
               }
             ]
@@ -328,31 +328,31 @@
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 8013,
+                "start": 8449,
                 "length": 20
               },
               {
-                "start": 10815,
+                "start": 11169,
                 "length": 20
               },
               {
-                "start": 11948,
+                "start": 12234,
                 "length": 20
               },
               {
-                "start": 12758,
+                "start": 13112,
                 "length": 20
               },
               {
-                "start": 13961,
+                "start": 14339,
                 "length": 20
               },
               {
-                "start": 18916,
+                "start": 19422,
                 "length": 20
               },
               {
-                "start": 20651,
+                "start": 21157,
                 "length": 20
               }
             ]
@@ -360,11 +360,11 @@
           "src/StrategyStateLib.sol": {
             "StrategyStateLib": [
               {
-                "start": 8445,
+                "start": 8881,
                 "length": 20
               },
               {
-                "start": 13641,
+                "start": 13995,
                 "length": 20
               }
             ]
@@ -372,302 +372,304 @@
           "src/VaultAccountingLib.sol": {
             "VaultAccountingLib": [
               {
-                "start": 2998,
+                "start": 3011,
                 "length": 20
               },
               {
-                "start": 10043,
+                "start": 5298,
+                "length": 20
+              },
+              {
+                "start": 10509,
                 "length": 20
               }
             ]
           }
         },
         "immutableReferences": {
-          "56557": [
+          "60804": [
             {
-              "start": 6318,
+              "start": 6792,
               "length": 32
             },
             {
-              "start": 7881,
+              "start": 8317,
               "length": 32
             },
             {
-              "start": 10770,
+              "start": 11057,
               "length": 32
             },
             {
-              "start": 12032,
+              "start": 12318,
               "length": 32
             },
             {
-              "start": 12779,
+              "start": 13133,
               "length": 32
             },
             {
-              "start": 13916,
+              "start": 14294,
               "length": 32
             },
             {
-              "start": 18808,
+              "start": 19314,
               "length": 32
             },
             {
-              "start": 20598,
+              "start": 21104,
               "length": 32
             }
           ],
-          "56560": [
+          "60807": [
             {
-              "start": 10223,
+              "start": 10661,
               "length": 32
             }
           ],
-          "56563": [
+          "60810": [
             {
-              "start": 1305,
+              "start": 1283,
               "length": 32
             },
             {
-              "start": 1823,
+              "start": 1836,
               "length": 32
             },
             {
-              "start": 7235,
+              "start": 7671,
               "length": 32
             },
             {
-              "start": 12072,
+              "start": 12358,
               "length": 32
             },
             {
-              "start": 18848,
+              "start": 19354,
               "length": 32
             }
           ],
-          "56565": [
+          "60812": [
             {
-              "start": 1754,
+              "start": 1767,
               "length": 32
             },
             {
-              "start": 8788,
+              "start": 9254,
               "length": 32
             },
             {
-              "start": 9282,
+              "start": 9748,
               "length": 32
             },
             {
-              "start": 9723,
+              "start": 10189,
               "length": 32
             },
             {
-              "start": 10542,
+              "start": 11125,
               "length": 32
             },
             {
-              "start": 11298,
+              "start": 11584,
               "length": 32
             },
             {
-              "start": 12181,
+              "start": 12467,
               "length": 32
             },
             {
-              "start": 12910,
+              "start": 13264,
               "length": 32
             },
             {
-              "start": 18674,
+              "start": 19180,
               "length": 32
             },
             {
-              "start": 20464,
+              "start": 20970,
               "length": 32
             }
           ],
-          "56567": [
+          "60814": [
             {
-              "start": 8885,
+              "start": 9351,
               "length": 32
             },
             {
-              "start": 9445,
+              "start": 9911,
               "length": 32
             },
             {
-              "start": 9537,
+              "start": 10003,
               "length": 32
             },
             {
-              "start": 9763,
+              "start": 10229,
               "length": 32
             },
             {
-              "start": 10333,
+              "start": 10771,
               "length": 32
             },
             {
-              "start": 10635,
+              "start": 11092,
               "length": 32
             },
             {
-              "start": 11338,
+              "start": 11624,
               "length": 32
             },
             {
-              "start": 12950,
+              "start": 13304,
               "length": 32
             },
             {
-              "start": 18714,
+              "start": 19220,
               "length": 32
             },
             {
-              "start": 20504,
+              "start": 21010,
               "length": 32
             }
           ],
-          "56569": [
+          "60816": [
             {
-              "start": 1134,
+              "start": 1165,
               "length": 32
             },
             {
-              "start": 1963,
+              "start": 1976,
               "length": 32
             },
             {
-              "start": 2349,
+              "start": 2362,
               "length": 32
             },
             {
-              "start": 2807,
+              "start": 2820,
               "length": 32
             },
             {
-              "start": 2960,
+              "start": 2973,
               "length": 32
             },
             {
-              "start": 3519,
+              "start": 3532,
               "length": 32
             },
             {
-              "start": 4162,
+              "start": 4175,
               "length": 32
             },
             {
-              "start": 4456,
+              "start": 4451,
               "length": 32
             },
             {
-              "start": 4760,
+              "start": 4755,
               "length": 32
             },
             {
-              "start": 5686,
+              "start": 6169,
               "length": 32
             },
             {
-              "start": 6746,
+              "start": 7219,
               "length": 32
             },
             {
-              "start": 7740,
+              "start": 8176,
               "length": 32
             },
             {
-              "start": 8261,
+              "start": 8697,
               "length": 32
             },
             {
-              "start": 8727,
+              "start": 9193,
               "length": 32
             },
             {
-              "start": 9622,
+              "start": 10088,
               "length": 32
             },
             {
-              "start": 11442,
+              "start": 11728,
               "length": 32
             },
             {
-              "start": 11831,
+              "start": 12117,
               "length": 32
             },
             {
-              "start": 12307,
+              "start": 12593,
               "length": 32
             },
             {
-              "start": 14627,
+              "start": 15005,
               "length": 32
             },
             {
-              "start": 15086,
+              "start": 15365,
               "length": 32
             },
             {
-              "start": 15428,
+              "start": 15707,
               "length": 32
             },
             {
-              "start": 16019,
+              "start": 16298,
               "length": 32
             },
             {
-              "start": 16239,
+              "start": 16518,
               "length": 32
             },
             {
-              "start": 16510,
+              "start": 16789,
               "length": 32
             },
             {
-              "start": 18768,
+              "start": 19274,
               "length": 32
             },
             {
-              "start": 20558,
+              "start": 21064,
               "length": 32
             },
             {
-              "start": 20861,
+              "start": 21367,
               "length": 32
             },
             {
-              "start": 21577,
+              "start": 22021,
               "length": 32
             }
           ],
-          "56572": [
+          "60858": [
             {
-              "start": 10154,
-              "length": 32
-            }
-          ],
-          "56614": [
-            {
-              "start": 3788,
+              "start": 3801,
               "length": 32
             },
             {
-              "start": 5388,
+              "start": 5006,
               "length": 32
             },
             {
-              "start": 12699,
+              "start": 5871,
               "length": 32
             },
             {
-              "start": 14543,
+              "start": 13053,
               "length": 32
             },
             {
-              "start": 15700,
+              "start": 14921,
+              "length": 32
+            },
+            {
+              "start": 15979,
               "length": 32
             }
           ]
@@ -676,13 +678,13 @@
       "engine": {
         "name": "RangeStrategyEngine",
         "source": "src/RangeStrategyEngine.sol",
-        "runtimeBytes": 21221,
-        "normalizedRuntimeHash": "0xbf3ea6424e0045e792a64ef7dc89c72a31e909959ad6c72e81bb010e6f51b526",
+        "runtimeBytes": 21555,
+        "normalizedRuntimeHash": "0x4c8bf51ea4318d91331254d9f62472ac5b34137cfcfa7a21258b9601a583ebe6",
         "linkReferences": {
           "src/ProtocolAccountingLib.sol": {
             "ProtocolAccountingLib": [
               {
-                "start": 3377,
+                "start": 3648,
                 "length": 20
               }
             ]
@@ -690,11 +692,11 @@
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 12524,
+                "start": 12738,
                 "length": 20
               },
               {
-                "start": 18998,
+                "start": 19139,
                 "length": 20
               }
             ]
@@ -702,164 +704,168 @@
           "src/StrategyStateLib.sol": {
             "StrategyStateLib": [
               {
-                "start": 756,
+                "start": 778,
                 "length": 20
               },
               {
-                "start": 1357,
+                "start": 1556,
                 "length": 20
               },
               {
-                "start": 1807,
+                "start": 2006,
                 "length": 20
               },
               {
-                "start": 2625,
+                "start": 2824,
                 "length": 20
               },
               {
-                "start": 3754,
+                "start": 4025,
                 "length": 20
               }
             ]
           }
         },
         "immutableReferences": {
-          "64402": [
+          "68782": [
             {
-              "start": 1226,
+              "start": 1425,
               "length": 32
             },
             {
-              "start": 3097,
+              "start": 3136,
               "length": 32
             },
             {
-              "start": 8056,
+              "start": 3368,
               "length": 32
             },
             {
-              "start": 11116,
+              "start": 8309,
               "length": 32
             },
             {
-              "start": 12278,
+              "start": 11348,
               "length": 32
             },
             {
-              "start": 13147,
+              "start": 12492,
               "length": 32
             },
             {
-              "start": 14908,
+              "start": 13361,
               "length": 32
             },
             {
-              "start": 17152,
+              "start": 15124,
+              "length": 32
+            },
+            {
+              "start": 17417,
               "length": 32
             }
           ],
-          "64405": [
+          "68785": [
             {
-              "start": 3288,
+              "start": 3559,
               "length": 32
             },
             {
-              "start": 8438,
+              "start": 8691,
               "length": 32
             }
           ],
-          "64408": [
+          "68788": [
             {
-              "start": 1157,
+              "start": 1356,
               "length": 32
             },
             {
-              "start": 2335,
+              "start": 2534,
               "length": 32
             }
           ],
-          "64411": [
-            {
-              "start": 2458,
-              "length": 32
-            },
-            {
-              "start": 5662,
-              "length": 32
-            }
-          ],
-          "64415": [
-            {
-              "start": 788,
-              "length": 32
-            },
-            {
-              "start": 1664,
-              "length": 32
-            },
+          "68791": [
             {
               "start": 2657,
               "length": 32
             },
             {
-              "start": 11689,
-              "length": 32
-            },
-            {
-              "start": 13609,
+              "start": 6002,
               "length": 32
             }
           ],
-          "64417": [
+          "68795": [
             {
-              "start": 887,
+              "start": 810,
               "length": 32
             },
             {
-              "start": 2756,
+              "start": 1863,
               "length": 32
             },
             {
-              "start": 2945,
+              "start": 2856,
+              "length": 32
+            },
+            {
+              "start": 11936,
+              "length": 32
+            },
+            {
+              "start": 13825,
               "length": 32
             }
           ],
-          "64419": [
+          "68797": [
             {
-              "start": 6119,
+              "start": 909,
               "length": 32
             },
             {
-              "start": 11238,
+              "start": 2955,
               "length": 32
             },
             {
-              "start": 13487,
+              "start": 3216,
+              "length": 32
+            }
+          ],
+          "68799": [
+            {
+              "start": 6372,
               "length": 32
             },
             {
-              "start": 17940,
+              "start": 11470,
               "length": 32
             },
             {
-              "start": 18348,
+              "start": 13703,
               "length": 32
             },
             {
-              "start": 18423,
+              "start": 18502,
               "length": 32
             },
             {
-              "start": 20630,
+              "start": 18577,
               "length": 32
             },
             {
-              "start": 20935,
+              "start": 20771,
               "length": 32
             },
             {
-              "start": 21032,
+              "start": 21081,
+              "length": 32
+            },
+            {
+              "start": 21242,
+              "length": 32
+            },
+            {
+              "start": 21339,
               "length": 32
             }
           ]
@@ -925,7 +931,7 @@
           }
         },
         "immutableReferences": {
-          "69037": [
+          "73479": [
             {
               "start": 2471,
               "length": 32
@@ -943,13 +949,13 @@
               "length": 32
             }
           ],
-          "69040": [
+          "73482": [
             {
               "start": 1284,
               "length": 32
             }
           ],
-          "69042": [
+          "73484": [
             {
               "start": 1713,
               "length": 32
@@ -1039,7 +1045,7 @@
               "length": 32
             }
           ],
-          "69044": [
+          "73486": [
             {
               "start": 2608,
               "length": 32
@@ -1073,7 +1079,7 @@
               "length": 32
             }
           ],
-          "69046": [
+          "73488": [
             {
               "start": 1492,
               "length": 32
@@ -1143,7 +1149,7 @@
               "length": 32
             }
           ],
-          "69048": [
+          "73490": [
             {
               "start": 3724,
               "length": 32
@@ -1185,7 +1191,7 @@
               "length": 32
             }
           ],
-          "69050": [
+          "73492": [
             {
               "start": 3088,
               "length": 32
@@ -1203,7 +1209,7 @@
               "length": 32
             }
           ],
-          "69052": [
+          "73494": [
             {
               "start": 2246,
               "length": 32
@@ -1483,7 +1489,7 @@
           }
         },
         "immutableReferences": {
-          "75861": [
+          "80110": [
             {
               "start": 6955,
               "length": 32
@@ -1501,7 +1507,7 @@
               "length": 32
             }
           ],
-          "75916": [
+          "80165": [
             {
               "start": 3251,
               "length": 32
@@ -1595,7 +1601,7 @@
               "length": 32
             }
           ],
-          "75918": [
+          "80167": [
             {
               "start": 5624,
               "length": 32
@@ -1613,7 +1619,7 @@
               "length": 32
             }
           ],
-          "75921": [
+          "80170": [
             {
               "start": 6658,
               "length": 32
@@ -1628,89 +1634,89 @@
       "pause": {
         "name": "PauseController",
         "source": "src/PauseController.sol",
-        "runtimeBytes": 22419,
-        "normalizedRuntimeHash": "0x11f1a89dfabda96b57ffcadf9feac59e2bf192559ca3632f77eea0dd0c744c9c",
+        "runtimeBytes": 20873,
+        "normalizedRuntimeHash": "0x44bdc0b3e86fa6515492c81e2b36da9d6960f30c781cad021087f145c36b9c36",
         "linkReferences": {},
         "immutableReferences": {
-          "48921": [
+          "52932": [
             {
-              "start": 1377,
+              "start": 1407,
               "length": 32
             },
             {
-              "start": 1619,
+              "start": 1649,
               "length": 32
             },
             {
-              "start": 2578,
+              "start": 4141,
               "length": 32
             },
             {
-              "start": 2914,
+              "start": 4449,
               "length": 32
             },
             {
-              "start": 3959,
+              "start": 5402,
               "length": 32
             },
             {
-              "start": 4216,
+              "start": 5659,
               "length": 32
             },
             {
-              "start": 4530,
+              "start": 5973,
               "length": 32
             },
             {
-              "start": 6144,
+              "start": 7570,
               "length": 32
             },
             {
-              "start": 8202,
+              "start": 9471,
               "length": 32
             },
             {
-              "start": 8652,
+              "start": 9921,
               "length": 32
             },
             {
-              "start": 9263,
+              "start": 10532,
               "length": 32
             },
             {
-              "start": 9341,
+              "start": 10610,
               "length": 32
             },
             {
-              "start": 9935,
+              "start": 11204,
               "length": 32
             }
           ],
-          "48923": [
+          "52934": [
             {
-              "start": 3849,
+              "start": 5292,
               "length": 32
             },
             {
-              "start": 4873,
+              "start": 6316,
               "length": 32
             },
             {
-              "start": 6649,
+              "start": 8081,
               "length": 32
             },
             {
-              "start": 8993,
+              "start": 10262,
               "length": 32
             }
           ],
-          "48949": [
+          "52960": [
             {
-              "start": 680,
+              "start": 691,
               "length": 32
             },
             {
-              "start": 1152,
+              "start": 1158,
               "length": 32
             }
           ]
@@ -1719,175 +1725,183 @@
       "rebate": {
         "name": "GovernanceFeeRebate",
         "source": "src/GovernanceFeeRebate.sol",
-        "runtimeBytes": 9992,
-        "normalizedRuntimeHash": "0x640d8be031f20cfbd2b2f6c51e0897fa05992895a29c555a2396f792693510bf",
+        "runtimeBytes": 10521,
+        "normalizedRuntimeHash": "0xc5aa1617a3d46872020be81eb7b1275717178a69b080594c23529853b11053d1",
         "linkReferences": {},
         "immutableReferences": {
-          "32057": [
+          "74443": [
             {
-              "start": 1516,
+              "start": 1605,
               "length": 32
             },
             {
-              "start": 3146,
+              "start": 3280,
               "length": 32
             },
             {
-              "start": 3407,
+              "start": 3541,
               "length": 32
             },
             {
-              "start": 3684,
+              "start": 3818,
               "length": 32
             },
             {
-              "start": 6737,
+              "start": 6896,
               "length": 32
             }
           ],
-          "32073": [
+          "74459": [
             {
-              "start": 3052,
+              "start": 3186,
               "length": 32
             }
           ],
-          "32115": [
+          "74503": [
             {
-              "start": 2166,
+              "start": 2255,
               "length": 32
             },
             {
-              "start": 5857,
+              "start": 6007,
               "length": 32
             },
             {
-              "start": 7165,
+              "start": 7480,
               "length": 32
             },
             {
-              "start": 7206,
+              "start": 7521,
               "length": 32
             }
           ],
-          "32117": [
+          "74505": [
             {
-              "start": 2997,
+              "start": 3131,
               "length": 32
             },
             {
-              "start": 6069,
+              "start": 6219,
               "length": 32
             },
             {
-              "start": 7129,
+              "start": 7444,
               "length": 32
             }
           ],
-          "32125": [
+          "74513": [
             {
-              "start": 2365,
+              "start": 2499,
               "length": 32
             },
             {
-              "start": 3943,
+              "start": 4081,
               "length": 32
             },
             {
-              "start": 4856,
+              "start": 4994,
               "length": 32
             },
             {
-              "start": 5797,
+              "start": 5947,
               "length": 32
             },
             {
-              "start": 7419,
+              "start": 7737,
               "length": 32
             },
             {
-              "start": 7656,
+              "start": 7946,
+              "length": 32
+            },
+            {
+              "start": 8299,
               "length": 32
             }
           ],
-          "32127": [
+          "74515": [
             {
-              "start": 1884,
+              "start": 1973,
               "length": 32
             },
             {
-              "start": 4997,
+              "start": 5141,
               "length": 32
             }
           ],
-          "32129": [
+          "74517": [
             {
-              "start": 3214,
+              "start": 3348,
               "length": 32
             },
             {
-              "start": 8822,
+              "start": 9380,
               "length": 32
             }
           ],
-          "32131": [
+          "74519": [
             {
-              "start": 2926,
+              "start": 3060,
               "length": 32
             },
             {
-              "start": 7351,
+              "start": 7287,
               "length": 32
             },
             {
-              "start": 8306,
+              "start": 7669,
               "length": 32
             },
             {
-              "start": 8516,
+              "start": 8864,
+              "length": 32
+            },
+            {
+              "start": 9074,
               "length": 32
             }
           ],
-          "32134": [
+          "74522": [
             {
-              "start": 1286,
+              "start": 1335,
               "length": 32
             },
             {
-              "start": 1404,
+              "start": 1493,
               "length": 32
             },
             {
-              "start": 4790,
+              "start": 4928,
               "length": 32
             },
             {
-              "start": 5045,
+              "start": 5189,
               "length": 32
             },
             {
-              "start": 8482,
+              "start": 9040,
               "length": 32
             }
           ],
-          "32137": [
+          "74525": [
             {
-              "start": 1236,
+              "start": 1285,
               "length": 32
             },
             {
-              "start": 1584,
+              "start": 1673,
               "length": 32
             },
             {
-              "start": 1697,
+              "start": 1786,
               "length": 32
             },
             {
-              "start": 5459,
+              "start": 5603,
               "length": 32
             },
             {
-              "start": 8272,
+              "start": 8830,
               "length": 32
             }
           ]
@@ -2453,13 +2467,13 @@
       "ProtocolSafetyLib": {
         "name": "ProtocolSafetyLib",
         "source": "src/ProtocolSafetyLib.sol",
-        "runtimeBytes": 16681,
-        "normalizedRuntimeHash": "0x5ce4f6cd77e46e9c3bf28bbaebb2bb1353e73f3577e28d19899cb8803328fb7a",
+        "runtimeBytes": 16542,
+        "normalizedRuntimeHash": "0x88b90077bdc07d543ce0dfe371c926bfb0dfe77b8c8891d65d60f29cba74d18d",
         "linkReferences": {
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 13676,
+                "start": 13537,
                 "length": 20
               }
             ]
@@ -2920,6 +2934,45 @@
           },
           {
             "type": "function",
+            "name": "validateEngine",
+            "inputs": [
+              {
+                "name": "engine",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "bot",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "pool",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "hedge",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "dn",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "operator",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
             "name": "validateVaultInstallation",
             "inputs": [
               {
@@ -3091,17 +3144,17 @@
       "RangeOperations": {
         "name": "RangeOperations",
         "source": "src/RangeOperations.sol",
-        "runtimeBytes": 21735,
-        "normalizedRuntimeHash": "0x1cac819296212ce882813dbdbdce930e27645950783428365dae137ae5b4f8f1",
+        "runtimeBytes": 22048,
+        "normalizedRuntimeHash": "0xae5c22a77a18d1624cf2ca171b7634cfc5bc42212b03993af6f6b581e5ef51d7",
         "linkReferences": {
           "src/AutonomousRevenueLib.sol": {
             "AutonomousRevenueLib": [
               {
-                "start": 4494,
+                "start": 4521,
                 "length": 20
               },
               {
-                "start": 5610,
+                "start": 5637,
                 "length": 20
               }
             ]
@@ -4317,8 +4370,8 @@
       "AutonomousRevenueLib": {
         "name": "AutonomousRevenueLib",
         "source": "src/AutonomousRevenueLib.sol",
-        "runtimeBytes": 21923,
-        "normalizedRuntimeHash": "0xc6c1d1a1484b44f05e92151bbbd5b7eef65cbadf932c81e5f9abc8d6753000a2",
+        "runtimeBytes": 22071,
+        "normalizedRuntimeHash": "0x0682b77ea3c5422a2875c2e1809ac37c5e880371f131f9122ff7c01723c220a3",
         "linkReferences": {
           "src/TreasuryPolicyLib.sol": {
             "TreasuryPolicyLib": [
@@ -4339,7 +4392,7 @@
                 "length": 20
               },
               {
-                "start": 12415,
+                "start": 12490,
                 "length": 20
               }
             ]
@@ -4359,7 +4412,7 @@
                 "length": 20
               },
               {
-                "start": 17691,
+                "start": 17510,
                 "length": 20
               }
             ]
@@ -6215,45 +6268,49 @@
       "vault": {
         "name": "MultiUserVault",
         "source": "src/MultiUserVault.sol",
-        "runtimeBytes": 22957,
-        "normalizedRuntimeHash": "0xb0988178c62cfe2a82a30dc478c944c065def48cc71a4163a9cdcf51c5b7b6c4",
+        "runtimeBytes": 22879,
+        "normalizedRuntimeHash": "0x0d01e0c0cbcc735587496acda57ddb79fa43778259f6116552d5898a1e931d7b",
         "linkReferences": {
           "src/DnDepositLib.sol": {
             "DnDepositLib": [
               {
-                "start": 4021,
+                "start": 3728,
                 "length": 20
               },
               {
-                "start": 6673,
+                "start": 3915,
                 "length": 20
               },
               {
-                "start": 6815,
+                "start": 6591,
                 "length": 20
               },
               {
-                "start": 7449,
+                "start": 6733,
                 "length": 20
               },
               {
-                "start": 8843,
+                "start": 7367,
                 "length": 20
               },
               {
-                "start": 8930,
+                "start": 8702,
                 "length": 20
               },
               {
-                "start": 9380,
+                "start": 8789,
                 "length": 20
               },
               {
-                "start": 9476,
+                "start": 9239,
                 "length": 20
               },
               {
-                "start": 16376,
+                "start": 9335,
+                "length": 20
+              },
+              {
+                "start": 15197,
                 "length": 20
               }
             ]
@@ -6261,19 +6318,19 @@
           "src/ProtocolAccountingLib.sol": {
             "ProtocolAccountingLib": [
               {
-                "start": 1357,
+                "start": 1368,
                 "length": 20
               },
               {
-                "start": 17682,
+                "start": 16816,
                 "length": 20
               },
               {
-                "start": 19009,
+                "start": 18138,
                 "length": 20
               },
               {
-                "start": 21044,
+                "start": 20921,
                 "length": 20
               }
             ]
@@ -6281,23 +6338,27 @@
           "src/ProtocolSafetyLib.sol": {
             "ProtocolSafetyLib": [
               {
-                "start": 2020,
+                "start": 2031,
                 "length": 20
               },
               {
-                "start": 12669,
+                "start": 11452,
                 "length": 20
               },
               {
-                "start": 15012,
+                "start": 13833,
                 "length": 20
               },
               {
-                "start": 17541,
+                "start": 16675,
                 "length": 20
               },
               {
-                "start": 18052,
+                "start": 17181,
+                "length": 20
+              },
+              {
+                "start": 19766,
                 "length": 20
               }
             ]
@@ -6305,11 +6366,11 @@
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 3318,
+                "start": 3329,
                 "length": 20
               },
               {
-                "start": 19850,
+                "start": 18976,
                 "length": 20
               }
             ]
@@ -6317,200 +6378,204 @@
           "src/VaultAccountingLib.sol": {
             "VaultAccountingLib": [
               {
-                "start": 3592,
+                "start": 3602,
                 "length": 20
               },
               {
-                "start": 5074,
+                "start": 4968,
                 "length": 20
               },
               {
-                "start": 7057,
+                "start": 6975,
                 "length": 20
               },
               {
-                "start": 7158,
+                "start": 7076,
                 "length": 20
               },
               {
-                "start": 7871,
+                "start": 7789,
                 "length": 20
               },
               {
-                "start": 7954,
+                "start": 7872,
                 "length": 20
               },
               {
-                "start": 8081,
+                "start": 7999,
                 "length": 20
               },
               {
-                "start": 11219,
+                "start": 10002,
                 "length": 20
               },
               {
-                "start": 12061,
+                "start": 10844,
                 "length": 20
               },
               {
-                "start": 13126,
+                "start": 11947,
                 "length": 20
               },
               {
-                "start": 18603,
+                "start": 17732,
                 "length": 20
               },
               {
-                "start": 21399,
+                "start": 21276,
                 "length": 20
               },
               {
-                "start": 22405,
+                "start": 22282,
                 "length": 20
               }
             ]
           }
         },
         "immutableReferences": {
-          "52295": [
+          "56899": [
             {
-              "start": 2133,
+              "start": 2144,
               "length": 32
             },
             {
-              "start": 4802,
+              "start": 4696,
               "length": 32
             },
             {
-              "start": 8756,
+              "start": 8615,
               "length": 32
             },
             {
-              "start": 9280,
+              "start": 9139,
               "length": 32
             },
             {
-              "start": 9613,
+              "start": 9472,
               "length": 32
             },
             {
-              "start": 14724,
+              "start": 13545,
               "length": 32
             },
             {
-              "start": 18755,
+              "start": 17884,
               "length": 32
             },
             {
-              "start": 22361,
+              "start": 22238,
               "length": 32
             }
           ],
-          "52298": [
+          "56902": [
             {
-              "start": 2179,
+              "start": 2190,
               "length": 32
             },
             {
-              "start": 4075,
+              "start": 3969,
               "length": 32
             },
             {
-              "start": 4641,
+              "start": 4535,
               "length": 32
             },
             {
-              "start": 4845,
+              "start": 4739,
               "length": 32
             },
             {
-              "start": 8796,
+              "start": 8655,
               "length": 32
             },
             {
-              "start": 9326,
+              "start": 9185,
               "length": 32
             },
             {
-              "start": 9552,
+              "start": 9411,
               "length": 32
             },
             {
-              "start": 18845,
+              "start": 17974,
               "length": 32
             },
             {
-              "start": 22318,
+              "start": 22195,
               "length": 32
             }
           ],
-          "52300": [
+          "56904": [
             {
               "start": 39,
               "length": 32
             },
             {
-              "start": 1957,
+              "start": 1968,
               "length": 32
             },
             {
-              "start": 2788,
+              "start": 2799,
               "length": 32
             },
             {
-              "start": 3257,
+              "start": 3268,
               "length": 32
             },
             {
-              "start": 4886,
+              "start": 4780,
               "length": 32
             },
             {
-              "start": 6967,
+              "start": 6885,
               "length": 32
             },
             {
-              "start": 7097,
+              "start": 7015,
               "length": 32
             },
             {
-              "start": 7994,
+              "start": 7912,
               "length": 32
             },
             {
-              "start": 11633,
+              "start": 10416,
               "length": 32
             },
             {
-              "start": 12103,
+              "start": 10886,
               "length": 32
             },
             {
-              "start": 12606,
+              "start": 11389,
               "length": 32
             },
             {
-              "start": 13189,
+              "start": 12010,
               "length": 32
             },
             {
-              "start": 13325,
+              "start": 12146,
               "length": 32
             },
             {
-              "start": 15253,
+              "start": 14074,
               "length": 32
             },
             {
-              "start": 16552,
+              "start": 15373,
               "length": 32
             },
             {
-              "start": 18358,
+              "start": 17487,
               "length": 32
             },
             {
-              "start": 21272,
+              "start": 21149,
+              "length": 32
+            },
+            {
+              "start": 22395,
               "length": 32
             }
           ]
@@ -6519,13 +6584,13 @@
       "rangeManager": {
         "name": "RangeManager",
         "source": "src/RangeManager.sol",
-        "runtimeBytes": 22483,
-        "normalizedRuntimeHash": "0x53db5570bad677e12dd48be15c2c2779230003626e64d116331625f4def608b7",
+        "runtimeBytes": 22993,
+        "normalizedRuntimeHash": "0xf272b27a5062e2a1711cfb1bad463cda47dc811623f289f6e1a892ff45f0e82f",
         "linkReferences": {
           "src/AutonomousRevenueLib.sol": {
             "AutonomousRevenueLib": [
               {
-                "start": 10266,
+                "start": 10739,
                 "length": 20
               }
             ]
@@ -6533,31 +6598,31 @@
           "src/ProtocolAccountingLib.sol": {
             "ProtocolAccountingLib": [
               {
-                "start": 3617,
+                "start": 3637,
                 "length": 20
               },
               {
-                "start": 5797,
+                "start": 6287,
                 "length": 20
               },
               {
-                "start": 7235,
+                "start": 7678,
                 "length": 20
               },
               {
-                "start": 8004,
+                "start": 8447,
                 "length": 20
               },
               {
-                "start": 14203,
+                "start": 14565,
                 "length": 20
               },
               {
-                "start": 20263,
+                "start": 20773,
                 "length": 20
               },
               {
-                "start": 21786,
+                "start": 22296,
                 "length": 20
               }
             ]
@@ -6565,43 +6630,43 @@
           "src/ProtocolSafetyLib.sol": {
             "ProtocolSafetyLib": [
               {
-                "start": 1449,
+                "start": 1428,
                 "length": 20
               },
               {
-                "start": 4969,
+                "start": 4971,
                 "length": 20
               },
               {
-                "start": 6714,
+                "start": 7195,
                 "length": 20
               },
               {
-                "start": 7115,
+                "start": 7558,
                 "length": 20
               },
               {
-                "start": 7804,
+                "start": 8247,
                 "length": 20
               },
               {
-                "start": 11697,
+                "start": 11991,
                 "length": 20
               },
               {
-                "start": 15943,
+                "start": 16230,
                 "length": 20
               },
               {
-                "start": 20135,
+                "start": 20645,
                 "length": 20
               },
               {
-                "start": 20812,
+                "start": 21322,
                 "length": 20
               },
               {
-                "start": 21324,
+                "start": 21834,
                 "length": 20
               }
             ]
@@ -6609,31 +6674,31 @@
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 3321,
+                "start": 3341,
                 "length": 20
               },
               {
-                "start": 8443,
+                "start": 8886,
                 "length": 20
               },
               {
-                "start": 11279,
+                "start": 11641,
                 "length": 20
               },
               {
-                "start": 12412,
+                "start": 12706,
                 "length": 20
               },
               {
-                "start": 13222,
+                "start": 13584,
                 "length": 20
               },
               {
-                "start": 19281,
+                "start": 19791,
                 "length": 20
               },
               {
-                "start": 21130,
+                "start": 21640,
                 "length": 20
               }
             ]
@@ -6641,11 +6706,11 @@
           "src/StrategyStateLib.sol": {
             "StrategyStateLib": [
               {
-                "start": 8875,
+                "start": 9318,
                 "length": 20
               },
               {
-                "start": 14101,
+                "start": 14463,
                 "length": 20
               }
             ]
@@ -6653,318 +6718,320 @@
           "src/VaultAccountingLib.sol": {
             "VaultAccountingLib": [
               {
-                "start": 3105,
+                "start": 3125,
                 "length": 20
               },
               {
-                "start": 10473,
+                "start": 5563,
                 "length": 20
               },
               {
-                "start": 20507,
+                "start": 10946,
+                "length": 20
+              },
+              {
+                "start": 21017,
                 "length": 20
               }
             ]
           }
         },
         "immutableReferences": {
-          "66737": [
+          "71872": [
             {
-              "start": 3274,
+              "start": 3294,
               "length": 32
             },
             {
-              "start": 6433,
+              "start": 6914,
               "length": 32
             },
             {
-              "start": 8311,
+              "start": 8754,
               "length": 32
             },
             {
-              "start": 11234,
+              "start": 11529,
               "length": 32
             },
             {
-              "start": 12496,
+              "start": 12790,
               "length": 32
             },
             {
-              "start": 13243,
+              "start": 13605,
               "length": 32
             },
             {
-              "start": 19173,
+              "start": 19683,
               "length": 32
             },
             {
-              "start": 21077,
+              "start": 21587,
               "length": 32
             }
           ],
-          "66740": [
+          "71875": [
             {
-              "start": 10653,
+              "start": 11098,
               "length": 32
             }
           ],
-          "66743": [
+          "71878": [
             {
-              "start": 1378,
+              "start": 1359,
               "length": 32
             },
             {
-              "start": 1930,
+              "start": 1950,
               "length": 32
             },
             {
-              "start": 7350,
+              "start": 7793,
               "length": 32
             },
             {
-              "start": 12536,
+              "start": 12830,
               "length": 32
             },
             {
-              "start": 19213,
+              "start": 19723,
               "length": 32
             }
           ],
-          "66745": [
+          "71880": [
             {
-              "start": 1861,
+              "start": 1881,
               "length": 32
             },
             {
-              "start": 8163,
+              "start": 8606,
               "length": 32
             },
             {
-              "start": 9218,
+              "start": 9691,
               "length": 32
             },
             {
-              "start": 9712,
+              "start": 10185,
               "length": 32
             },
             {
-              "start": 10153,
+              "start": 10626,
               "length": 32
             },
             {
-              "start": 11008,
+              "start": 11597,
               "length": 32
             },
             {
-              "start": 11762,
+              "start": 12056,
               "length": 32
             },
             {
-              "start": 12645,
+              "start": 12939,
               "length": 32
             },
             {
-              "start": 13374,
+              "start": 13736,
               "length": 32
             },
             {
-              "start": 19039,
+              "start": 19549,
               "length": 32
             },
             {
-              "start": 20943,
+              "start": 21453,
               "length": 32
             }
           ],
-          "66747": [
+          "71882": [
             {
-              "start": 8203,
+              "start": 8646,
               "length": 32
             },
             {
-              "start": 9315,
+              "start": 9788,
               "length": 32
             },
             {
-              "start": 9875,
+              "start": 10348,
               "length": 32
             },
             {
-              "start": 9967,
+              "start": 10440,
               "length": 32
             },
             {
-              "start": 10193,
+              "start": 10666,
               "length": 32
             },
             {
-              "start": 10763,
+              "start": 11208,
               "length": 32
             },
             {
-              "start": 11102,
+              "start": 11564,
               "length": 32
             },
             {
-              "start": 11802,
+              "start": 12096,
               "length": 32
             },
             {
-              "start": 13414,
+              "start": 13776,
               "length": 32
             },
             {
-              "start": 19079,
+              "start": 19589,
               "length": 32
             },
             {
-              "start": 20983,
+              "start": 21493,
               "length": 32
             }
           ],
-          "66749": [
+          "71884": [
             {
-              "start": 1147,
+              "start": 1178,
               "length": 32
             },
             {
-              "start": 2070,
+              "start": 2090,
               "length": 32
             },
             {
-              "start": 2456,
+              "start": 2476,
               "length": 32
             },
             {
-              "start": 2914,
+              "start": 2934,
               "length": 32
             },
             {
-              "start": 3067,
+              "start": 3087,
               "length": 32
             },
             {
-              "start": 3781,
+              "start": 3801,
               "length": 32
             },
             {
-              "start": 4420,
+              "start": 4440,
               "length": 32
             },
             {
-              "start": 4714,
+              "start": 4716,
               "length": 32
             },
             {
-              "start": 5018,
+              "start": 5020,
               "length": 32
             },
             {
-              "start": 5932,
+              "start": 6422,
               "length": 32
             },
             {
-              "start": 6861,
+              "start": 7341,
               "length": 32
             },
             {
-              "start": 7859,
+              "start": 8302,
               "length": 32
             },
             {
-              "start": 8123,
+              "start": 8566,
               "length": 32
             },
             {
-              "start": 8691,
+              "start": 9134,
               "length": 32
             },
             {
-              "start": 9157,
+              "start": 9630,
               "length": 32
             },
             {
-              "start": 10052,
+              "start": 10525,
               "length": 32
             },
             {
-              "start": 11906,
+              "start": 12200,
               "length": 32
             },
             {
-              "start": 12295,
+              "start": 12589,
               "length": 32
             },
             {
-              "start": 12771,
+              "start": 13065,
               "length": 32
             },
             {
-              "start": 14933,
+              "start": 15319,
               "length": 32
             },
             {
-              "start": 15389,
+              "start": 15676,
               "length": 32
             },
             {
-              "start": 16166,
+              "start": 16453,
               "length": 32
             },
             {
-              "start": 16386,
+              "start": 16673,
               "length": 32
             },
             {
-              "start": 16623,
+              "start": 16910,
               "length": 32
             },
             {
-              "start": 16976,
+              "start": 17263,
               "length": 32
             },
             {
-              "start": 19133,
+              "start": 19643,
               "length": 32
             },
             {
-              "start": 21037,
+              "start": 21547,
               "length": 32
             },
             {
-              "start": 21386,
+              "start": 21896,
               "length": 32
             },
             {
-              "start": 21931,
+              "start": 22441,
               "length": 32
             }
           ],
-          "66752": [
+          "71932": [
             {
-              "start": 10584,
-              "length": 32
-            }
-          ],
-          "66800": [
-            {
-              "start": 4050,
+              "start": 4070,
               "length": 32
             },
             {
-              "start": 5646,
+              "start": 5271,
               "length": 32
             },
             {
-              "start": 13163,
+              "start": 6136,
               "length": 32
             },
             {
-              "start": 14852,
+              "start": 13525,
               "length": 32
             },
             {
-              "start": 15826,
+              "start": 15238,
+              "length": 32
+            },
+            {
+              "start": 16113,
               "length": 32
             }
           ]
@@ -6973,13 +7040,13 @@
       "engine": {
         "name": "RangeStrategyEngine",
         "source": "src/RangeStrategyEngine.sol",
-        "runtimeBytes": 20859,
-        "normalizedRuntimeHash": "0xef05ad220a3970c4bacf0fd80714fd78774485ce13733e610e4cef20efb2abbe",
+        "runtimeBytes": 22643,
+        "normalizedRuntimeHash": "0x13760d83cc114048b75c8921bad221db63bc09a9f339d6924922027465d6ca18",
         "linkReferences": {
           "src/ProtocolAccountingLib.sol": {
             "ProtocolAccountingLib": [
               {
-                "start": 3177,
+                "start": 3513,
                 "length": 20
               }
             ]
@@ -6987,7 +7054,7 @@
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 16245,
+                "start": 17620,
                 "length": 20
               }
             ]
@@ -6995,35 +7062,35 @@
           "src/RangeStrategyDnLib.sol": {
             "RangeStrategyDnLib": [
               {
-                "start": 3849,
+                "start": 4185,
                 "length": 20
               },
               {
-                "start": 6620,
+                "start": 6938,
                 "length": 20
               },
               {
-                "start": 11606,
+                "start": 11918,
                 "length": 20
               },
               {
-                "start": 13228,
+                "start": 15565,
                 "length": 20
               },
               {
-                "start": 13832,
+                "start": 18218,
                 "length": 20
               },
               {
-                "start": 16843,
+                "start": 19428,
                 "length": 20
               },
               {
-                "start": 18053,
+                "start": 21523,
                 "length": 20
               },
               {
-                "start": 20375,
+                "start": 22159,
                 "length": 20
               }
             ]
@@ -7031,152 +7098,164 @@
           "src/StrategyStateLib.sol": {
             "StrategyStateLib": [
               {
-                "start": 852,
+                "start": 1070,
                 "length": 20
               },
               {
-                "start": 1302,
+                "start": 1580,
                 "length": 20
               },
               {
-                "start": 2131,
+                "start": 2399,
                 "length": 20
               },
               {
-                "start": 3599,
+                "start": 3935,
                 "length": 20
               }
             ]
           }
         },
         "immutableReferences": {
-          "80843": [
+          "86113": [
             {
-              "start": 721,
+              "start": 939,
               "length": 32
             },
             {
-              "start": 2908,
+              "start": 2748,
               "length": 32
             },
             {
-              "start": 8445,
+              "start": 3244,
               "length": 32
             },
             {
-              "start": 11459,
+              "start": 8763,
               "length": 32
             },
             {
-              "start": 12224,
+              "start": 11771,
               "length": 32
             },
             {
-              "start": 13740,
+              "start": 12971,
               "length": 32
             },
             {
-              "start": 14624,
+              "start": 14079,
               "length": 32
             },
             {
-              "start": 15707,
+              "start": 15473,
               "length": 32
             },
             {
-              "start": 18264,
+              "start": 16337,
+              "length": 32
+            },
+            {
+              "start": 17082,
+              "length": 32
+            },
+            {
+              "start": 19635,
               "length": 32
             }
           ],
-          "80846": [
+          "86116": [
             {
-              "start": 3109,
+              "start": 3445,
               "length": 32
             },
             {
-              "start": 8992,
+              "start": 9310,
+              "length": 32
+            },
+            {
+              "start": 13281,
               "length": 32
             }
           ],
-          "80849": [
+          "86119": [
             {
-              "start": 652,
+              "start": 870,
               "length": 32
             },
             {
-              "start": 1841,
+              "start": 2109,
               "length": 32
             },
             {
-              "start": 8787,
+              "start": 9105,
               "length": 32
             },
             {
-              "start": 13694,
+              "start": 15427,
               "length": 32
             }
           ],
-          "80852": [
+          "86122": [
             {
-              "start": 1964,
+              "start": 2232,
               "length": 32
             },
             {
-              "start": 5688,
+              "start": 6093,
               "length": 32
             }
           ],
-          "80854": [
+          "86124": [
             {
-              "start": 13786,
+              "start": 15519,
               "length": 32
             }
           ],
-          "80858": [
+          "86128": [
             {
-              "start": 1159,
+              "start": 1377,
               "length": 32
             },
             {
-              "start": 2163,
+              "start": 2431,
               "length": 32
             }
           ],
-          "80860": [
+          "86130": [
             {
-              "start": 2262,
+              "start": 2530,
               "length": 32
             },
             {
-              "start": 2492,
+              "start": 2828,
               "length": 32
             }
           ],
-          "80862": [
+          "86132": [
             {
-              "start": 3777,
+              "start": 4113,
               "length": 32
             },
             {
-              "start": 6415,
+              "start": 6733,
               "length": 32
             },
             {
-              "start": 13176,
+              "start": 17770,
               "length": 32
             },
             {
-              "start": 16395,
+              "start": 21471,
               "length": 32
             },
             {
-              "start": 20083,
+              "start": 21867,
               "length": 32
             }
           ],
-          "80899": [
+          "86169": [
             {
-              "start": 13900,
+              "start": 15633,
               "length": 32
             }
           ]
@@ -7242,7 +7321,7 @@
           }
         },
         "immutableReferences": {
-          "84489": [
+          "90033": [
             {
               "start": 2273,
               "length": 32
@@ -7280,13 +7359,13 @@
               "length": 32
             }
           ],
-          "84492": [
+          "90036": [
             {
               "start": 1311,
               "length": 32
             }
           ],
-          "84494": [
+          "90038": [
             {
               "start": 1740,
               "length": 32
@@ -7376,7 +7455,7 @@
               "length": 32
             }
           ],
-          "84496": [
+          "90040": [
             {
               "start": 2590,
               "length": 32
@@ -7410,7 +7489,7 @@
               "length": 32
             }
           ],
-          "84498": [
+          "90042": [
             {
               "start": 1519,
               "length": 32
@@ -7480,7 +7559,7 @@
               "length": 32
             }
           ],
-          "84500": [
+          "90044": [
             {
               "start": 3745,
               "length": 32
@@ -7522,7 +7601,7 @@
               "length": 32
             }
           ],
-          "84502": [
+          "90046": [
             {
               "start": 6826,
               "length": 32
@@ -7540,7 +7619,7 @@
               "length": 32
             }
           ],
-          "84504": [
+          "90048": [
             {
               "start": 3079,
               "length": 32
@@ -7800,7 +7879,7 @@
           }
         },
         "immutableReferences": {
-          "91527": [
+          "96352": [
             {
               "start": 6955,
               "length": 32
@@ -7818,7 +7897,7 @@
               "length": 32
             }
           ],
-          "91582": [
+          "96407": [
             {
               "start": 3251,
               "length": 32
@@ -7912,7 +7991,7 @@
               "length": 32
             }
           ],
-          "91584": [
+          "96409": [
             {
               "start": 5624,
               "length": 32
@@ -7930,7 +8009,7 @@
               "length": 32
             }
           ],
-          "91587": [
+          "96412": [
             {
               "start": 6658,
               "length": 32
@@ -7945,89 +8024,89 @@
       "pause": {
         "name": "PauseController",
         "source": "src/PauseController.sol",
-        "runtimeBytes": 22419,
-        "normalizedRuntimeHash": "0x11f1a89dfabda96b57ffcadf9feac59e2bf192559ca3632f77eea0dd0c744c9c",
+        "runtimeBytes": 20873,
+        "normalizedRuntimeHash": "0xf7a9f1dc038625e27af6a23fdd07728e4a912994727b0266e75cfcd7b737e4ad",
         "linkReferences": {},
         "immutableReferences": {
-          "56385": [
+          "61092": [
             {
-              "start": 1377,
+              "start": 1407,
               "length": 32
             },
             {
-              "start": 1619,
+              "start": 1649,
               "length": 32
             },
             {
-              "start": 2578,
+              "start": 4141,
               "length": 32
             },
             {
-              "start": 2914,
+              "start": 4449,
               "length": 32
             },
             {
-              "start": 3959,
+              "start": 5402,
               "length": 32
             },
             {
-              "start": 4216,
+              "start": 5659,
               "length": 32
             },
             {
-              "start": 4530,
+              "start": 5973,
               "length": 32
             },
             {
-              "start": 6144,
+              "start": 7570,
               "length": 32
             },
             {
-              "start": 8202,
+              "start": 9471,
               "length": 32
             },
             {
-              "start": 8652,
+              "start": 9921,
               "length": 32
             },
             {
-              "start": 9263,
+              "start": 10532,
               "length": 32
             },
             {
-              "start": 9341,
+              "start": 10610,
               "length": 32
             },
             {
-              "start": 9935,
+              "start": 11204,
               "length": 32
             }
           ],
-          "56387": [
+          "61094": [
             {
-              "start": 3849,
+              "start": 5292,
               "length": 32
             },
             {
-              "start": 4873,
+              "start": 6316,
               "length": 32
             },
             {
-              "start": 6649,
+              "start": 8081,
               "length": 32
             },
             {
-              "start": 8993,
+              "start": 10262,
               "length": 32
             }
           ],
-          "56413": [
+          "61120": [
             {
-              "start": 680,
+              "start": 691,
               "length": 32
             },
             {
-              "start": 1152,
+              "start": 1158,
               "length": 32
             }
           ]
@@ -8036,21 +8115,21 @@
       "hedge": {
         "name": "AaveHedgeManager",
         "source": "src/AaveHedgeManager.sol",
-        "runtimeBytes": 21398,
-        "normalizedRuntimeHash": "0x8dd4b8d2d9f4986db214d38588b86bf762dd1ad20337beacd8eeafd629742a51",
+        "runtimeBytes": 21563,
+        "normalizedRuntimeHash": "0xfdf485e8f4d32ff2a4fcef5cb6f7f28751f52c46501d13bd2c1920eac1e07845",
         "linkReferences": {
           "src/AutonomousRevenueLib.sol": {
             "AutonomousRevenueLib": [
               {
-                "start": 18622,
+                "start": 18787,
                 "length": 20
               },
               {
-                "start": 19100,
+                "start": 19265,
                 "length": 20
               },
               {
-                "start": 19984,
+                "start": 20149,
                 "length": 20
               }
             ]
@@ -8058,23 +8137,23 @@
           "src/DnDepositLib.sol": {
             "DnDepositLib": [
               {
-                "start": 10796,
+                "start": 11170,
                 "length": 20
               },
               {
-                "start": 11545,
+                "start": 11893,
                 "length": 20
               },
               {
-                "start": 12841,
+                "start": 13165,
                 "length": 20
               },
               {
-                "start": 16307,
+                "start": 16565,
                 "length": 20
               },
               {
-                "start": 19760,
+                "start": 19925,
                 "length": 20
               }
             ]
@@ -8082,7 +8161,7 @@
           "src/ProtocolAccountingLib.sol": {
             "ProtocolAccountingLib": [
               {
-                "start": 13219,
+                "start": 13543,
                 "length": 20
               }
             ]
@@ -8090,71 +8169,71 @@
           "src/ProtocolSafetyLib.sol": {
             "ProtocolSafetyLib": [
               {
-                "start": 892,
+                "start": 903,
                 "length": 20
               },
               {
-                "start": 2373,
+                "start": 2384,
                 "length": 20
               },
               {
-                "start": 2748,
+                "start": 2760,
                 "length": 20
               },
               {
-                "start": 3232,
+                "start": 3293,
                 "length": 20
               },
               {
-                "start": 3496,
+                "start": 3557,
                 "length": 20
               },
               {
-                "start": 4521,
+                "start": 4550,
                 "length": 20
               },
               {
-                "start": 5338,
+                "start": 5366,
                 "length": 20
               },
               {
-                "start": 6673,
+                "start": 7023,
                 "length": 20
               },
               {
-                "start": 6831,
+                "start": 7181,
                 "length": 20
               },
               {
-                "start": 8542,
+                "start": 8892,
                 "length": 20
               },
               {
-                "start": 9504,
+                "start": 9854,
                 "length": 20
               },
               {
-                "start": 11836,
+                "start": 12184,
                 "length": 20
               },
               {
-                "start": 16015,
+                "start": 16273,
                 "length": 20
               },
               {
-                "start": 16971,
+                "start": 17136,
                 "length": 20
               },
               {
-                "start": 17841,
+                "start": 18006,
                 "length": 20
               },
               {
-                "start": 20591,
+                "start": 20756,
                 "length": 20
               },
               {
-                "start": 20881,
+                "start": 21046,
                 "length": 20
               }
             ]
@@ -8162,35 +8241,35 @@
           "src/StrategyStateLib.sol": {
             "StrategyStateLib": [
               {
-                "start": 2628,
+                "start": 2640,
                 "length": 20
               },
               {
-                "start": 4808,
+                "start": 4837,
                 "length": 20
               },
               {
-                "start": 5042,
+                "start": 5071,
                 "length": 20
               },
               {
-                "start": 5543,
+                "start": 5620,
                 "length": 20
               },
               {
-                "start": 7239,
+                "start": 7589,
                 "length": 20
               },
               {
-                "start": 7461,
+                "start": 7811,
                 "length": 20
               },
               {
-                "start": 8614,
+                "start": 8964,
                 "length": 20
               },
               {
-                "start": 8854,
+                "start": 9204,
                 "length": 20
               }
             ]
@@ -8198,404 +8277,394 @@
           "src/VaultAccountingLib.sol": {
             "VaultAccountingLib": [
               {
-                "start": 3809,
+                "start": 3866,
                 "length": 20
               },
               {
-                "start": 13452,
+                "start": 13776,
                 "length": 20
               }
             ]
           }
         },
         "immutableReferences": {
-          "38811": [
+          "43976": [
             {
-              "start": 829,
+              "start": 840,
               "length": 32
             },
             {
-              "start": 1140,
+              "start": 1151,
               "length": 32
             },
             {
-              "start": 2324,
+              "start": 2335,
               "length": 32
             },
             {
-              "start": 3179,
+              "start": 3240,
               "length": 32
             },
             {
-              "start": 3432,
+              "start": 3493,
               "length": 32
             },
             {
-              "start": 4471,
+              "start": 4500,
               "length": 32
             },
             {
-              "start": 5265,
+              "start": 5294,
               "length": 32
             },
             {
-              "start": 6623,
+              "start": 6973,
               "length": 32
             },
             {
-              "start": 6781,
+              "start": 7131,
               "length": 32
             },
             {
-              "start": 7040,
+              "start": 7390,
               "length": 32
             },
             {
-              "start": 7411,
+              "start": 7761,
               "length": 32
             },
             {
-              "start": 7944,
+              "start": 8294,
               "length": 32
             },
             {
-              "start": 8476,
+              "start": 8826,
               "length": 32
             },
             {
-              "start": 9304,
+              "start": 9654,
               "length": 32
             },
             {
-              "start": 9453,
-              "length": 32
-            }
-          ],
-          "39043": [
-            {
-              "start": 1064,
-              "length": 32
-            },
-            {
-              "start": 2670,
-              "length": 32
-            },
-            {
-              "start": 4652,
-              "length": 32
-            },
-            {
-              "start": 5721,
-              "length": 32
-            },
-            {
-              "start": 7154,
-              "length": 32
-            },
-            {
-              "start": 8261,
-              "length": 32
-            },
-            {
-              "start": 13669,
-              "length": 32
-            },
-            {
-              "start": 17237,
-              "length": 32
-            },
-            {
-              "start": 17882,
+              "start": 9803,
               "length": 32
             }
           ],
-          "39046": [
+          "44208": [
             {
-              "start": 1277,
+              "start": 1075,
               "length": 32
             },
             {
-              "start": 1851,
+              "start": 2682,
               "length": 32
             },
             {
-              "start": 1960,
+              "start": 4681,
               "length": 32
             },
             {
-              "start": 5884,
+              "start": 5794,
               "length": 32
             },
             {
-              "start": 9373,
+              "start": 6723,
               "length": 32
             },
             {
-              "start": 10265,
+              "start": 7504,
               "length": 32
             },
             {
-              "start": 13953,
+              "start": 8611,
               "length": 32
             },
             {
-              "start": 16063,
+              "start": 13993,
               "length": 32
             },
             {
-              "start": 16169,
+              "start": 17402,
               "length": 32
             },
             {
-              "start": 16883,
-              "length": 32
-            },
-            {
-              "start": 18054,
-              "length": 32
-            },
-            {
-              "start": 18362,
-              "length": 32
-            },
-            {
-              "start": 20377,
-              "length": 32
-            },
-            {
-              "start": 20930,
+              "start": 18047,
               "length": 32
             }
           ],
-          "39049": [
+          "44211": [
             {
-              "start": 1477,
+              "start": 1288,
               "length": 32
             },
             {
-              "start": 1533,
+              "start": 1862,
               "length": 32
             },
             {
-              "start": 5946,
+              "start": 1971,
               "length": 32
             },
             {
-              "start": 7820,
+              "start": 5957,
               "length": 32
             },
             {
-              "start": 10530,
+              "start": 9723,
               "length": 32
             },
             {
-              "start": 10726,
+              "start": 10625,
               "length": 32
             },
             {
-              "start": 10849,
+              "start": 14277,
               "length": 32
             },
             {
-              "start": 11639,
+              "start": 16321,
               "length": 32
             },
             {
-              "start": 11921,
+              "start": 16427,
               "length": 32
             },
             {
-              "start": 15579,
+              "start": 17048,
               "length": 32
             },
             {
-              "start": 16384,
+              "start": 18219,
               "length": 32
             },
             {
-              "start": 18486,
+              "start": 18527,
+              "length": 32
+            },
+            {
+              "start": 20542,
+              "length": 32
+            },
+            {
+              "start": 21095,
               "length": 32
             }
           ],
-          "39052": [
+          "44214": [
             {
-              "start": 1428,
+              "start": 1488,
               "length": 32
             },
             {
-              "start": 1797,
+              "start": 1544,
               "length": 32
             },
             {
-              "start": 2112,
+              "start": 6019,
               "length": 32
             },
             {
-              "start": 6058,
+              "start": 8170,
               "length": 32
             },
             {
-              "start": 7751,
+              "start": 10904,
               "length": 32
             },
             {
-              "start": 8104,
+              "start": 11100,
               "length": 32
             },
             {
-              "start": 10343,
+              "start": 11223,
               "length": 32
             },
             {
-              "start": 14090,
+              "start": 11987,
               "length": 32
             },
             {
-              "start": 15346,
+              "start": 12303,
               "length": 32
             },
             {
-              "start": 17999,
+              "start": 15837,
               "length": 32
             },
             {
-              "start": 18732,
+              "start": 16642,
               "length": 32
             },
             {
-              "start": 19046,
-              "length": 32
-            },
-            {
-              "start": 19157,
-              "length": 32
-            },
-            {
-              "start": 19329,
-              "length": 32
-            },
-            {
-              "start": 19544,
-              "length": 32
-            },
-            {
-              "start": 19714,
-              "length": 32
-            },
-            {
-              "start": 20459,
+              "start": 18651,
               "length": 32
             }
           ],
-          "39055": [
+          "44217": [
             {
-              "start": 7571,
+              "start": 1439,
               "length": 32
             },
             {
-              "start": 11492,
+              "start": 1808,
               "length": 32
             },
             {
-              "start": 11969,
+              "start": 2123,
               "length": 32
             },
             {
-              "start": 16240,
+              "start": 6131,
               "length": 32
             },
             {
-              "start": 18690,
+              "start": 8101,
               "length": 32
             },
             {
-              "start": 19829,
+              "start": 8454,
               "length": 32
             },
             {
-              "start": 20979,
+              "start": 10717,
+              "length": 32
+            },
+            {
+              "start": 14414,
+              "length": 32
+            },
+            {
+              "start": 15604,
+              "length": 32
+            },
+            {
+              "start": 18164,
+              "length": 32
+            },
+            {
+              "start": 18897,
+              "length": 32
+            },
+            {
+              "start": 19211,
+              "length": 32
+            },
+            {
+              "start": 19322,
+              "length": 32
+            },
+            {
+              "start": 19494,
+              "length": 32
+            },
+            {
+              "start": 19709,
+              "length": 32
+            },
+            {
+              "start": 19879,
+              "length": 32
+            },
+            {
+              "start": 20624,
               "length": 32
             }
           ],
-          "39058": [
+          "44220": [
             {
-              "start": 6972,
+              "start": 7921,
               "length": 32
             },
             {
-              "start": 15492,
+              "start": 11840,
               "length": 32
             },
             {
-              "start": 21019,
+              "start": 12353,
+              "length": 32
+            },
+            {
+              "start": 16498,
+              "length": 32
+            },
+            {
+              "start": 18855,
+              "length": 32
+            },
+            {
+              "start": 19994,
+              "length": 32
+            },
+            {
+              "start": 21144,
               "length": 32
             }
           ],
-          "39061": [
+          "44223": [
             {
-              "start": 4089,
+              "start": 7322,
               "length": 32
             },
             {
-              "start": 11087,
+              "start": 15750,
               "length": 32
             },
             {
-              "start": 12009,
+              "start": 21184,
               "length": 32
             }
           ],
-          "39063": [
+          "44225": [
             {
-              "start": 3645,
+              "start": 3702,
               "length": 32
             },
             {
-              "start": 11140,
+              "start": 11488,
               "length": 32
             },
             {
-              "start": 12054,
+              "start": 12401,
               "length": 32
             }
           ],
-          "39074": [
+          "44274": [
             {
-              "start": 2439,
+              "start": 2450,
               "length": 32
             },
             {
-              "start": 3707,
+              "start": 3764,
               "length": 32
             },
             {
-              "start": 10911,
+              "start": 11285,
               "length": 32
             },
             {
-              "start": 12095,
+              "start": 12442,
               "length": 32
             },
             {
-              "start": 13045,
+              "start": 13369,
               "length": 32
             }
           ],
-          "39076": [
+          "44276": [
             {
-              "start": 8728,
+              "start": 9078,
               "length": 32
             },
             {
-              "start": 10952,
+              "start": 11326,
               "length": 32
             },
             {
-              "start": 12135,
+              "start": 12483,
               "length": 32
             },
             {
-              "start": 13085,
+              "start": 13409,
               "length": 32
             }
           ]
@@ -8604,175 +8673,183 @@
       "rebate": {
         "name": "GovernanceFeeRebate",
         "source": "src/GovernanceFeeRebate.sol",
-        "runtimeBytes": 9992,
-        "normalizedRuntimeHash": "0x640d8be031f20cfbd2b2f6c51e0897fa05992895a29c555a2396f792693510bf",
+        "runtimeBytes": 10521,
+        "normalizedRuntimeHash": "0xc5aa1617a3d46872020be81eb7b1275717178a69b080594c23529853b11053d1",
         "linkReferences": {},
         "immutableReferences": {
-          "32057": [
+          "74443": [
             {
-              "start": 1516,
+              "start": 1605,
               "length": 32
             },
             {
-              "start": 3146,
+              "start": 3280,
               "length": 32
             },
             {
-              "start": 3407,
+              "start": 3541,
               "length": 32
             },
             {
-              "start": 3684,
+              "start": 3818,
               "length": 32
             },
             {
-              "start": 6737,
+              "start": 6896,
               "length": 32
             }
           ],
-          "32073": [
+          "74459": [
             {
-              "start": 3052,
+              "start": 3186,
               "length": 32
             }
           ],
-          "32115": [
+          "74503": [
             {
-              "start": 2166,
+              "start": 2255,
               "length": 32
             },
             {
-              "start": 5857,
+              "start": 6007,
               "length": 32
             },
             {
-              "start": 7165,
+              "start": 7480,
               "length": 32
             },
             {
-              "start": 7206,
+              "start": 7521,
               "length": 32
             }
           ],
-          "32117": [
+          "74505": [
             {
-              "start": 2997,
+              "start": 3131,
               "length": 32
             },
             {
-              "start": 6069,
+              "start": 6219,
               "length": 32
             },
             {
-              "start": 7129,
+              "start": 7444,
               "length": 32
             }
           ],
-          "32125": [
+          "74513": [
             {
-              "start": 2365,
+              "start": 2499,
               "length": 32
             },
             {
-              "start": 3943,
+              "start": 4081,
               "length": 32
             },
             {
-              "start": 4856,
+              "start": 4994,
               "length": 32
             },
             {
-              "start": 5797,
+              "start": 5947,
               "length": 32
             },
             {
-              "start": 7419,
+              "start": 7737,
               "length": 32
             },
             {
-              "start": 7656,
+              "start": 7946,
+              "length": 32
+            },
+            {
+              "start": 8299,
               "length": 32
             }
           ],
-          "32127": [
+          "74515": [
             {
-              "start": 1884,
+              "start": 1973,
               "length": 32
             },
             {
-              "start": 4997,
+              "start": 5141,
               "length": 32
             }
           ],
-          "32129": [
+          "74517": [
             {
-              "start": 3214,
+              "start": 3348,
               "length": 32
             },
             {
-              "start": 8822,
+              "start": 9380,
               "length": 32
             }
           ],
-          "32131": [
+          "74519": [
             {
-              "start": 2926,
+              "start": 3060,
               "length": 32
             },
             {
-              "start": 7351,
+              "start": 7287,
               "length": 32
             },
             {
-              "start": 8306,
+              "start": 7669,
               "length": 32
             },
             {
-              "start": 8516,
+              "start": 8864,
+              "length": 32
+            },
+            {
+              "start": 9074,
               "length": 32
             }
           ],
-          "32134": [
+          "74522": [
             {
-              "start": 1286,
+              "start": 1335,
               "length": 32
             },
             {
-              "start": 1404,
+              "start": 1493,
               "length": 32
             },
             {
-              "start": 4790,
+              "start": 4928,
               "length": 32
             },
             {
-              "start": 5045,
+              "start": 5189,
               "length": 32
             },
             {
-              "start": 8482,
+              "start": 9040,
               "length": 32
             }
           ],
-          "32137": [
+          "74525": [
             {
-              "start": 1236,
+              "start": 1285,
               "length": 32
             },
             {
-              "start": 1584,
+              "start": 1673,
               "length": 32
             },
             {
-              "start": 1697,
+              "start": 1786,
               "length": 32
             },
             {
-              "start": 5459,
+              "start": 5603,
               "length": 32
             },
             {
-              "start": 8272,
+              "start": 8830,
               "length": 32
             }
           ]
@@ -8783,13 +8860,13 @@
       "DnDepositLib": {
         "name": "DnDepositLib",
         "source": "src/DnDepositLib.sol",
-        "runtimeBytes": 21614,
-        "normalizedRuntimeHash": "0x1e3d2165e57eed312d80a613771d9288f8f5cbd8e3d08a6b8dd435b598a96688",
+        "runtimeBytes": 22276,
+        "normalizedRuntimeHash": "0x66e2aae0bc4a7425733569772e9e4bc2124ad6c2f5a4f7ff168013f6fb6b3387",
         "linkReferences": {
           "src/AutonomousRevenueLib.sol": {
             "AutonomousRevenueLib": [
               {
-                "start": 4258,
+                "start": 4408,
                 "length": 20
               }
             ]
@@ -8797,15 +8874,15 @@
           "src/ProtocolAccountingLib.sol": {
             "ProtocolAccountingLib": [
               {
-                "start": 8514,
+                "start": 9264,
                 "length": 20
               },
               {
-                "start": 10707,
+                "start": 11406,
                 "length": 20
               },
               {
-                "start": 19303,
+                "start": 19965,
                 "length": 20
               }
             ]
@@ -8813,39 +8890,39 @@
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 10244,
+                "start": 10943,
                 "length": 20
               },
               {
-                "start": 10775,
+                "start": 11474,
                 "length": 20
               },
               {
-                "start": 12447,
+                "start": 13146,
                 "length": 20
               },
               {
-                "start": 13044,
+                "start": 13743,
                 "length": 20
               },
               {
-                "start": 15698,
+                "start": 16397,
                 "length": 20
               },
               {
-                "start": 15953,
+                "start": 16652,
                 "length": 20
               },
               {
-                "start": 17234,
+                "start": 17900,
                 "length": 20
               },
               {
-                "start": 18649,
+                "start": 19315,
                 "length": 20
               },
               {
-                "start": 19371,
+                "start": 20033,
                 "length": 20
               }
             ]
@@ -10240,17 +10317,17 @@
       "ProtocolSafetyLib": {
         "name": "ProtocolSafetyLib",
         "source": "src/ProtocolSafetyLib.sol",
-        "runtimeBytes": 22438,
-        "normalizedRuntimeHash": "0x685301786f6841da6aff7b897bea3c1592c8e4f438524ab48708047c3bcde358",
+        "runtimeBytes": 22329,
+        "normalizedRuntimeHash": "0x9df8f222d542800f612c9f13145430b237f4853129e171b30d744a484eaa3633",
         "linkReferences": {
           "src/DnDepositLib.sol": {
             "DnDepositLib": [
               {
-                "start": 1986,
+                "start": 2187,
                 "length": 20
               },
               {
-                "start": 18053,
+                "start": 18015,
                 "length": 20
               }
             ]
@@ -10453,6 +10530,25 @@
                     "internalType": "bytes32"
                   }
                 ]
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "depositRangeReady",
+            "inputs": [
+              {
+                "name": "engine",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "",
+                "type": "bool",
+                "internalType": "bool"
               }
             ],
             "stateMutability": "view"
@@ -10795,6 +10891,45 @@
           },
           {
             "type": "function",
+            "name": "validateEngine",
+            "inputs": [
+              {
+                "name": "engine",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "bot",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "pool",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "hedge",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "dn",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "operator",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
             "name": "validateVaultInstallation",
             "inputs": [
               {
@@ -11043,8 +11178,8 @@
       "RangeOperations": {
         "name": "RangeOperations",
         "source": "src/RangeOperations.sol",
-        "runtimeBytes": 22392,
-        "normalizedRuntimeHash": "0x9140d6ef57f44739d7e36b38b9fa7cb01f085bdf3a6d332aaef0f75e061a7378",
+        "runtimeBytes": 22710,
+        "normalizedRuntimeHash": "0x6ad39ab4f65afb0780a5d2f7ba08998a3dd8e5db766b45654b6c703681559d93",
         "linkReferences": {
           "src/AutonomousRevenueLib.sol": {
             "AutonomousRevenueLib": [
@@ -12444,21 +12579,21 @@
       "VaultAccountingLib": {
         "name": "VaultAccountingLib",
         "source": "src/VaultAccountingLib.sol",
-        "runtimeBytes": 22182,
-        "normalizedRuntimeHash": "0x59cdd591bb43ce67e61c48f30ddc7b6ac569c1fea64af4537b1b8e1c23805943",
+        "runtimeBytes": 22413,
+        "normalizedRuntimeHash": "0x9ed4a8782b66218001c0ad7b308ba758edb28e7b667eb22a1e08ae39f35afa12",
         "linkReferences": {
           "src/AutonomousRevenueLib.sol": {
             "AutonomousRevenueLib": [
               {
-                "start": 2822,
+                "start": 2728,
                 "length": 20
               },
               {
-                "start": 18327,
+                "start": 18369,
                 "length": 20
               },
               {
-                "start": 18396,
+                "start": 18438,
                 "length": 20
               }
             ]
@@ -12466,11 +12601,11 @@
           "src/DnDepositLib.sol": {
             "DnDepositLib": [
               {
-                "start": 2098,
+                "start": 2004,
                 "length": 20
               },
               {
-                "start": 17872,
+                "start": 17914,
                 "length": 20
               }
             ]
@@ -12478,11 +12613,11 @@
           "src/ProtocolSafetyLib.sol": {
             "ProtocolSafetyLib": [
               {
-                "start": 8240,
+                "start": 8267,
                 "length": 20
               },
               {
-                "start": 10737,
+                "start": 10764,
                 "length": 20
               }
             ]
@@ -12490,7 +12625,7 @@
           "src/RangeOperations.sol": {
             "RangeOperations": [
               {
-                "start": 1326,
+                "start": 1232,
                 "length": 20
               }
             ]
@@ -12498,15 +12633,15 @@
           "src/RangeStrategyDnLib.sol": {
             "RangeStrategyDnLib": [
               {
-                "start": 17951,
+                "start": 17993,
                 "length": 20
               },
               {
-                "start": 18021,
+                "start": 18063,
                 "length": 20
               },
               {
-                "start": 18682,
+                "start": 18724,
                 "length": 20
               }
             ]
@@ -12729,8 +12864,8 @@
       "AutonomousRevenueLib": {
         "name": "AutonomousRevenueLib",
         "source": "src/AutonomousRevenueLib.sol",
-        "runtimeBytes": 21923,
-        "normalizedRuntimeHash": "0xc6c1d1a1484b44f05e92151bbbd5b7eef65cbadf932c81e5f9abc8d6753000a2",
+        "runtimeBytes": 22071,
+        "normalizedRuntimeHash": "0x0682b77ea3c5422a2875c2e1809ac37c5e880371f131f9122ff7c01723c220a3",
         "linkReferences": {
           "src/TreasuryPolicyLib.sol": {
             "TreasuryPolicyLib": [
@@ -12751,7 +12886,7 @@
                 "length": 20
               },
               {
-                "start": 12415,
+                "start": 12490,
                 "length": 20
               }
             ]
@@ -12771,7 +12906,7 @@
                 "length": 20
               },
               {
-                "start": 17691,
+                "start": 17510,
                 "length": 20
               }
             ]

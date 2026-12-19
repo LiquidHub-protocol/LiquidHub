@@ -329,6 +329,37 @@ contract RangeStrategyEngineDnTest is Test {
         vm.warp(1_000_000);
     }
 
+    function testDepositFeeGrowthBoundIncludesCrossingsAndCrystallizedAmounts() public {
+        RangeStrategyEngine engine = _deploy();
+        rangeManager.setPositionExists(true);
+        bytes memory positionQuery = abi.encodeWithSignature("positions(uint256)", uint256(1));
+        uint256 q = 1 << 128;
+        vm.mockCall(address(positionManager), positionQuery,
+            abi.encode(uint96(0), address(0), address(0), address(0), uint24(3000), int24(-10), int24(10),
+                uint128(20), 2 * q, uint256(0), uint128(40), uint128(0)));
+        vm.mockCall(address(pool), abi.encodeWithSignature("feeGrowthGlobal0X128()"), abi.encode(10 * q));
+        vm.mockCall(address(pool), abi.encodeWithSignature("ticks(int24)", int24(-10)),
+            abi.encode(uint128(0), int128(0), 2 * q, uint256(0), int56(0), uint160(0), uint32(0), true));
+        vm.mockCall(address(pool), abi.encodeWithSignature("ticks(int24)", int24(10)),
+            abi.encode(uint128(0), int128(0), 3 * q, uint256(0), int56(0), uint160(0), uint32(0), true));
+        bytes memory slotQuery = abi.encodeWithSignature("slot0()");
+        vm.mockCall(address(pool), slotQuery,
+            abi.encode(uint160(1 << 96), int24(0), uint16(0), uint16(0), uint16(0), uint8(0), true));
+        // Inside growth is (10 - 2 - 3 - 2) * 20 = 60. Together with 40 owed the full bound is 100.
+        assertFalse(engine.depositFeesFitHedge(1000, 1000, 1000));
+        assertTrue(engine.depositFeesFitHedge(1000, 1001, 1000));
+        assertFalse(engine.depositFeesFitHedge(0, 99, 1000));
+        // At the upper boundary the prior inside growth can wrap.
+        vm.mockCall(address(positionManager), positionQuery,
+            abi.encode(uint96(0), address(0), address(0), address(0), uint24(3000), int24(-10), int24(10),
+                uint128(20), type(uint256).max - q + 1, uint256(0), uint128(40), uint128(0)));
+        vm.mockCall(address(pool), slotQuery,
+            abi.encode(uint160(1 << 96), int24(10), uint16(0), uint16(0), uint16(0), uint8(0), true));
+        // Inside is (3 - 2) * Q, up by 2 * Q since the wrapped snapshot: 40 growth + 40 owed.
+        assertFalse(engine.depositFeesFitHedge(0, 79, 1000));
+        assertTrue(engine.depositFeesFitHedge(0, 80, 1000));
+    }
+
     function testDeploymentStartsFullyHybridWithoutWarmupGate() public {
         RangeStrategyEngine engine = _deploy();
 
@@ -340,6 +371,62 @@ contract RangeStrategyEngineDnTest is Test {
         IRangeStrategyEngine.Decision memory decision = engine.checkpointMarketState();
         assertTrue(decision.dataFresh);
         assertFalse(engine.checkpointDue());
+    }
+
+    function testProgressiveMintSkewStopsOldPlanAndAcceptsNextCanonicalRange() public {
+        RangeStrategyEngine strategy = _deploy();
+        uint128 liquidity = 1e12;
+        positionManager.setPosition(-1200, -600, liquidity);
+        rangeManager.setPositionExists(true);
+        IRangeStrategyEngine.Decision memory plan = strategy.checkpointMarketState();
+        assertEq(uint8(plan.action), uint8(IRangeStrategyEngine.Action.RANGE_AND_HEDGE));
+        vm.prank(address(rangeManager));
+        strategy.recordExecution(plan.decisionHash, plan.action, address(this));
+        rangeManager.setPositionExists(false);
+        (, uint256 releasedStable) = RangeOperations.strategyAmountsAtTick(-1200, -600, 0, liquidity);
+        rangeManager.token1().mint(address(rangeManager), releasedStable);
+        assertEq(strategy.previewDecision().decisionHash, plan.decisionHash, "burn alone preserves the plan");
+        int24 liveTick = plan.targetTickUpper - 1;
+        rangeManager.setPriceCache(liveTick);
+        assertEq(strategy.previewDecision().decisionHash, bytes32(0), "continuation requires a new target");
+        vm.expectRevert(RangeStrategyEngine.DecisionMismatch.selector);
+        strategy.validateMintRange(plan.targetTickLower, plan.targetTickUpper, liveTick);
+
+        vm.warp(block.timestamp + 3600);
+        pool.setTwaps(liveTick, liveTick);
+        IRangeStrategyEngine.Decision memory replacement = strategy.checkpointMarketState();
+        assertEq(uint8(replacement.reason), uint8(IRangeStrategyEngine.ReasonCode.INITIAL_MINT_REQUIRED));
+        assertNotEq(replacement.decisionHash, plan.decisionHash);
+        strategy.validateMintRange(replacement.targetTickLower, replacement.targetTickUpper, liveTick);
+    }
+
+    function testMintSkewFollowsLivePriceAndAllowsFreshTarget() public {
+        hedge.setHedgeState(0, 0, 0, 0);
+        RangeStrategyEngine strategy = _deploy();
+        IRangeStrategyEngine.Decision memory initial = strategy.checkpointMarketState();
+        assertEq(uint8(initial.reason), uint8(IRangeStrategyEngine.ReasonCode.INITIAL_MINT_REQUIRED));
+        int24 lower = initial.targetTickLower;
+        int24 upper = initial.targetTickUpper;
+        int24 center = (lower + upper) / 2;
+        int24 allowedDistance = ((upper - lower) / 2) * 3 / 10 + pool.tickSpacing();
+        strategy.validateMintRange(lower, upper, center - allowedDistance);
+        strategy.validateMintRange(lower, upper, center + allowedDistance);
+
+        int24 driftedTick = center + allowedDistance + 1;
+        assertLt(driftedTick, upper, "the old range still contains the price");
+        rangeManager.setPriceCache(driftedTick);
+        assertEq(strategy.previewDecision().decisionHash, bytes32(0));
+        vm.expectRevert(RangeStrategyEngine.DecisionMismatch.selector);
+        strategy.validateMintRange(lower, upper, driftedTick);
+        vm.expectRevert(RangeStrategyEngine.DecisionMismatch.selector);
+        strategy.validateMintRange(lower, upper, center - allowedDistance - 1);
+
+        vm.warp(block.timestamp + 3600);
+        pool.setTwaps(driftedTick, driftedTick);
+        IRangeStrategyEngine.Decision memory fresh = strategy.checkpointMarketState();
+        assertEq(uint8(fresh.reason), uint8(IRangeStrategyEngine.ReasonCode.INITIAL_MINT_REQUIRED));
+        assertNotEq(fresh.decisionHash, initial.decisionHash);
+        strategy.validateMintRange(fresh.targetTickLower, fresh.targetTickUpper, driftedTick);
     }
 
     function testInitialMintUsesDnDepositLibBorrowRateAndRemainsAdmissible() public {

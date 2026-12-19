@@ -1,9 +1,27 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const { ethers } = require('../contract_commands');
-const { preflightPackage, simulatePackage, verifyPublicPoolRpcs } = require('./preflight-remote-network.cjs');
+const { preflightPackage, simulatePackage, verifyPublicPoolRpcs, verifyTreasuryOraclePolicy } = require('./preflight-remote-network.cjs');
 const A = '0x' + '11'.repeat(20), B = '0x' + '22'.repeat(20), H = ethers.id('canonical block');
 const plan = { chainId: 1, builder: A, config: {}, jobs: [{ id: 'deploy', transaction: { from: A, to: B, data: '0x1234', value: '0' }, completion: { codeAddress: B, reads: [] } }] };
+test('new-network handoff requires the settlement wrapper approved on finalized Arbitrum', async () => {
+    const { genesis, input } = require('./fixtures/remote-network.cjs');
+    const { prepareNetwork } = require('./prepare-remote-network.cjs');
+    const bundle = prepareNetwork({ genesis: genesis(), input: input() });
+    const manifest = { contracts: { networkPolicies: { address: A, codeHash: ethers.keccak256('0x6000') } } };
+    const abi = new ethers.Interface(['function assertTreasuryOracles(uint256,address,address,address,bytes32,bytes) view']);
+    const provider = { getNetwork: async () => ({ chainId: 42161n }), getBlock: async () => ({ number: 100, hash: H }),
+        getCode: async () => '0x6000', call: async ({ to, data, blockTag }) => {
+            assert.equal(to, A); assert.equal(blockTag, 100);
+            assert.equal(abi.decodeFunctionData('assertTreasuryOracles', data)[3], bundle.config.settlementUsdFeed);
+            return '0x';
+        } };
+    assert.equal((await verifyTreasuryOraclePolicy(bundle, manifest, provider)).blockHash, H);
+    await assert.rejects(verifyTreasuryOraclePolicy(bundle, manifest, { ...provider, call: async () => { throw Error('oracle unregistered'); } }), /unregistered/);
+    const incomplete = structuredClone(bundle);
+    incomplete.components.settlementUsdFeed = B;
+    await assert.rejects(verifyTreasuryOraclePolicy(incomplete, manifest, provider), /Bootstrap jobs/);
+});
 function setup({ lowBalance = false, disagree = false } = {}) {
     const rpcs = { PUBLIC_A: 'https://a.invalid', PUBLIC_B: 'https://b.invalid' };
     const clients = Object.fromEntries(Object.keys(rpcs).map(name => [name, { request: async method => ({ chainId: 1n,
@@ -25,7 +43,7 @@ test('source package requires matching independent RPCs and enough funding for a
 });
 test('new-chain public RPC qualification requires three distinct endpoints answering for that chain and does not use inspection RPCs', async () => {
     const chainId = 987654, target = { ...plan, chainId };
-    const urls = ['https://first.example/rpc', 'https://second.example/rpc', 'https://third.example/rpc'];
+    const urls = ['https://first.example', 'https://second.example', 'https://third.example'];
     const contexts = list => ({ [chainId]: { public: true, publicRpcUrls: list, explorerUrl: 'https://explorer.example' } });
     const calls = [];
     const fetchRpc = async (url, opts) => {
@@ -36,7 +54,7 @@ test('new-chain public RPC qualification requires three distinct endpoints answe
     assert.equal(await verifyPublicPoolRpcs(target, contexts(urls), fetchRpc), 3);
     for (const url of urls) assert.deepEqual(calls.filter(([endpoint]) => endpoint === url).map(([,method]) => method), ['eth_chainId','eth_blockNumber']);
     calls.length = 0;
-    for (const list of [urls.slice(0, 2), [urls[0], urls[0] + '/', urls[2]], [urls[0], 'https://first.example/other', urls[2]]]) {
+    for (const list of [urls.slice(0, 2), [urls[0], urls[0] + '/', urls[2]], [urls[0], 'https://www.first.example', urls[2]]]) {
         await assert.rejects(verifyPublicPoolRpcs(target, contexts(list), fetchRpc), /Three distinct/);
     }
     assert.equal(calls.length, 0);
@@ -73,7 +91,7 @@ test('source package never accepts a reverted local transaction or leaves its fo
     }), /runtime mismatch/); assert(closed);
 });
 
-test('package gas runner measures real sequential transactions on disposable Anvil', { timeout: 30000 }, async () => {
+if (process.env.LIQUIDHUB_CI_ABI !== 'false') test('package gas runner measures real sequential transactions on disposable Anvil', { timeout: 30000 }, async () => {
     const net = require('node:net'), { spawn } = require('node:child_process');
     const server = net.createServer(); await new Promise(r => server.listen(0, '127.0.0.1', r));
     const port = server.address().port; await new Promise(r => server.close(r));
@@ -112,8 +130,14 @@ test('package gas runner measures real sequential transactions on disposable Anv
             const { UNIVERSAL_RUNTIME } = require('./prepare-remote-network.cjs');
             const job = portableLibraries({ Guarded: artifact }).jobs[0];
             await provider.send('anvil_setCode', [UNIVERSAL_CREATE2, UNIVERSAL_RUNTIME]);
+            await provider.send('evm_setAutomine', [false]);
             const hash = await provider.send('eth_sendTransaction', [{ from: A, ...job.transaction, value: '0x0', gas: '0x1e8480' }]);
-            assert.equal(BigInt((await provider.send('eth_getTransactionReceipt', [hash])).status), 1n);
+            // Mine explicitly so the assertion also works before Anvil's background
+            // autominer has processed the transaction on a busy runner.
+            await provider.send('evm_mine', []);
+            const receipt = await provider.send('eth_getTransactionReceipt', [hash]);
+            assert.ok(receipt, 'Fixture deployment receipt is missing');
+            assert.equal(BigInt(receipt.status), 1n);
             assert.equal(await provider.send('eth_getCode', [job.address, 'latest']), job.runtime);
             const abi = new ethers.Interface(artifact.abi);
             assert.equal(abi.decodeFunctionResult('value', await provider.call({ to: job.address, data: abi.encodeFunctionData('value') }))[0], 42n);

@@ -6,7 +6,8 @@ library GovernanceTypes {
     uint16 internal constant MIN_POOL_COMMISSION_BPS = 1000;
     uint16 internal constant MAX_POOL_COMMISSION_BPS = 2000;
     uint16 internal constant MEMBER_REBATE_BPS = 200;
-    uint16 internal constant POOL_AUTHOR_BPS = 100;
+    uint16 internal constant MIN_POOL_AUTHOR_BPS = 100;
+    uint16 internal constant MAX_POOL_AUTHOR_BPS = 300;
 
     function validPoolCommission(uint256 bps) internal pure returns (bool) {
         return bps >= MIN_POOL_COMMISSION_BPS && bps <= MAX_POOL_COMMISSION_BPS;
@@ -189,6 +190,7 @@ library GovernanceTypes {
         bytes32 evidenceDigest;
         uint256 chainId;
         uint24 dexFeePips;
+        bytes32 rpcReportDigest; // Exact keeper capability report adopted for a member pool.
     }
 
     struct InstanceAuthorization {

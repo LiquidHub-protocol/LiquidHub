@@ -463,6 +463,7 @@ contract GovernanceNetworkAdmissionsTest is Test {
         cfg.componentDeployer = address(sourceDeployer);
         cfg.finalityStore = address(new CanonicalFinalityStore(address(this), address(0xE1), address(router)));
         cfg.commandVerifier = _deploy("STATE_VERIFIER", abi.encode(cfg.finalityStore), bytes32("source verifier"));
+        cfg.settlementUsdFeed = _deploy("NATIVE_USD_FEED", abi.encode(nativeUnderlying,dependency,uint256(3600)), bytes32("native feed"));
         coordinator = NetworkCoordinatorExportBoundary(
             _deploy("REMOTE_COORDINATOR", abi.encode(cfg), bytes32("source coordinator"))
         );
@@ -470,7 +471,7 @@ contract GovernanceNetworkAdmissionsTest is Test {
         components.voting = dependency;
         components.exposure = address(new GovernanceExposureJournal(address(coordinator)));
         components.treasury = treasury;
-        components.nativeUsdFeed = _deploy("NATIVE_USD_FEED", abi.encode(nativeUnderlying,dependency,uint256(3600)), bytes32("native feed"));
+        components.nativeUsdFeed = cfg.settlementUsdFeed;
         components.settlementUsdFeed=components.nativeUsdFeed;
         for (uint256 i; i < 32; ++i) {
             exporter = GovernanceCheckpointJournal(
@@ -1032,7 +1033,7 @@ contract GovernanceNetworkAdmissionsTest is Test {
         c.conversionMinUsdc[0]=1e6;c.conversionCooldown[0]=1 hours;c.conversionSlippageBps[0]=100;
         c.strategyConfig=abi.encode(NativeV3Dossier.Strategy(900,900,3600,900,14400,3600,600,600,600,800,4000,300,4000,2000,2500,1250,5000,30,0));
         G.InstanceRequest memory r=G.InstanceRequest(c.instanceId,c.modelId,catalogue.publishConfiguration(abi.encode(c)),
-            blueprint.economics,0,c.calibrationDigest,8453,c.fee);
+            blueprint.economics,0,c.calibrationDigest,8453,c.fee, bytes32(0));
         address installer=module.mirrorDeployer().nativeInstallerPrediction(r.instanceId,blueprint.target.factory,blueprint.target.validator,
             blueprint.targetTemplateRoot,sourcePlan.profile,abi.encode(c));
         r.installationHash=F.predictedInstallationHash(8453,blueprint.target.factory,r.instanceId,r.configurationHash,installer,sourcePlan.profile);

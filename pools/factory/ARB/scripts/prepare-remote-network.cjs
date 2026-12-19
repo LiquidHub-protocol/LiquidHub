@@ -233,14 +233,13 @@ function prepareNetwork({ genesis, input }) {
   cfg.installationValidation = s.deploy('REMOTE_INSTALL_VALIDATION', []);cfg.installationValidationCreationHash = s.roles.get('REMOTE_INSTALL_VALIDATION').prefixHash;
   cfg.finalityStore = s.deploy('FINALITY_STORE', [s.builder, ethereumOracle, router]);
   cfg.commandVerifier = s.deploy('STATE_VERIFIER', [cfg.finalityStore]);
+  const nativeUsdFeed = s.deploy('NATIVE_USD_FEED', [nativeFeed, sequencer, nativeOracleGrace]);
+  cfg.settlementUsdFeed = sameSettlement ? nativeUsdFeed : s.deploy('NATIVE_USD_FEED', [settlementFeed, sequencer, nativeOracleGrace], {label: 'settlement'});
   const coordinatorIface = ifaceOf(s, 'REMOTE_COORDINATOR');
   const policyType = coordinatorIface.getFunction('initialize').inputs[2];
   cfg.homeConsensusPolicyHash = ethers.keccak256(coder.encode([policyType], [policy]));
   const coordinator = s.deploy('REMOTE_COORDINATOR', [cfg]);
   const store = ifaceOf(s, 'FINALITY_STORE');
-  s.addJob({ id: 'finality/admissions', kind: 'configure', phase: 'network-bootstrap',
-    transaction: { from: s.builder, to: cfg.finalityStore, data: store.encodeFunctionData('configureAdmissions', [coordinator]), value: '0' },
-    completion: { codeAddress: cfg.finalityStore, reads: [read(store, cfg.finalityStore, 'admissions', [], [coordinator], true)] } });
   const c = {};
   c.registry = s.deploy('REGISTRY', [coordinator]);c.voting = s.deploy('DEPOSITOR_VOTING', [c.registry]);c.exposure = s.deploy('EXPOSURE_JOURNAL', [coordinator]);
   c.treasury = s.deploy('TREASURY', [usdc, treasuryRouter, 6n * unit, true, 2n * unit], { treasury: true, coordinator, safe });
@@ -252,8 +251,8 @@ function prepareNetwork({ genesis, input }) {
   // reference deployer nonce1, installation book nonce2, Treasury guard nonce3.
   const treasuryInstallationGuard = ethers.getCreateAddress({ from: coordinator, nonce: 3 });
   c.admissionGuard = s.deploy('ADMISSION_GUARD', [coordinator, founder, coordinator, treasuryInstallationGuard]);c.treasuryMarketRisk = s.deploy('MARKET_RISK', [c.registry]);
-  c.nativeUsdFeed = s.deploy('NATIVE_USD_FEED', [nativeFeed, sequencer, nativeOracleGrace]);
-  c.settlementUsdFeed = sameSettlement ? c.nativeUsdFeed : s.deploy('NATIVE_USD_FEED', [settlementFeed, sequencer, nativeOracleGrace], {label: 'settlement'});
+  c.nativeUsdFeed = nativeUsdFeed;
+  c.settlementUsdFeed = cfg.settlementUsdFeed;
   const libs = s.roles.get('PORTABLE_LIBRARIES');
   s.certificates.push({ role: libs.role, component: s.deployerAddress, prefixHash: libs.prefixHash,
     arguments: coder.encode(['address[]', 'bytes32[]', 'bytes32[]'], [s.libraryAddresses, s.libraryHashes, libs.proof]) });
@@ -263,8 +262,16 @@ function prepareNetwork({ genesis, input }) {
   const configType = coordinatorIface.deploy.inputs[0], componentsType = coordinatorIface.getFunction('initialize').inputs[0];
   const packageCommitment = ethers.keccak256(coder.encode([configType, componentsType], [cfg, c]));
   const networkKey = ethers.keccak256(coder.encode(['bytes32', 'uint256', 'bytes32', 'address'], [ethers.id('LIQUIDHUB_REMOTE_NETWORK_V1'), s.chainId, network, coordinator]));
+  const initialization = coordinatorIface.encodeFunctionData('initialize', [c, s.certificates, policy]);
+  const callHash = ethers.keccak256(initialization);
+  s.addJob({ id: 'finality/admissions', kind: 'configure', phase: 'network-bootstrap',
+    transaction: { from: s.builder, to: cfg.finalityStore, data: store.encodeFunctionData('configureRemoteAdmissions', [coordinator, callHash]), value: '0' },
+    completion: { codeAddress: cfg.finalityStore, atomicReads: true, reads: [
+      read(store, cfg.finalityStore, 'admissions', [], [coordinator], true),
+      read(store, cfg.finalityStore, 'remoteBootstrapCallHash', [], [callHash], true),
+    ] } });
   s.addJob({ id: 'network/initialize', kind: 'configure', phase: 'network-bootstrap',
-    transaction: { from: s.builder, to: coordinator, data: coordinatorIface.encodeFunctionData('initialize', [c, s.certificates, policy]), value: '0' },
+    transaction: { from: s.builder, to: coordinator, data: initialization, value: '0' },
     completion: { codeAddress: coordinator, reads: [read(coordinatorIface, coordinator, 'packageCommitment', [], [packageCommitment], true)] } });
   const base = {
     schema: SCHEMA, mode: 'new-network', chainId: s.chainId, builder: s.builder, config: cfg, components: c, coordinator,
@@ -472,14 +479,19 @@ async function inspectReadiness(plan, provider) {
     if (await code(completion.codeAddress) === '0x') { statuses.push({ id: job.id, status: 'pending' });continue; }
     let status = 'complete';
     if (completion.codeHash && ethers.keccak256(await code(completion.codeAddress)) !== completion.codeHash) status = 'blocked';
+    let pendingReads = 0;
     for (const check of completion.reads) {
       let actual;
       try { actual = await provider.call({ to: check.to, data: check.data, blockTag: block.number }); }
       catch { status = 'blocked';continue; }
       if (actual.toLowerCase() !== check.expectedReturnData.toLowerCase()) {
-        status = check.allowZero && /^0x0{64}$/.test(actual) ? 'pending' : 'blocked';
+        if (check.allowZero && /^0x0{64}$/.test(actual)) {
+          ++pendingReads;
+          if (status !== 'blocked') status = 'pending';
+        } else status = 'blocked';
       }
     }
+    if (completion.atomicReads && pendingReads > 0 && pendingReads !== completion.reads.length) status = 'blocked';
     if (status === 'blocked') problems.push(`Existing deployment/state does not match job ${job.id}`);
     statuses.push({ id: job.id, status });
   }

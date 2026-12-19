@@ -16,9 +16,9 @@ contract ApprovedFactoryMock {
     address public governance;
     address public catalogue;
     address public founder;
-    mapping(bytes32 => mapping(address => uint256)) public keeperObservation;
+    mapping(bytes32 => mapping(address => mapping(bytes32 => uint256))) public keeperObservation;
     function observeFixtureKeeper(bytes32 configuration) external {
-        keeperObservation[configuration][msg.sender] = block.timestamp;
+        keeperObservation[configuration][msg.sender][keccak256("tested RPC capabilities")] = block.timestamp;
     }
     bool public componentValid = true;
     bool public installationValid = true;
@@ -225,7 +225,7 @@ abstract contract CatalogueFixture is GovernanceFixture {
             bytes32("installationhash"),
             bytes32("calibration"),
             block.chainid,
-            fee
+            fee, keccak256("tested RPC capabilities")
         );
     }
 

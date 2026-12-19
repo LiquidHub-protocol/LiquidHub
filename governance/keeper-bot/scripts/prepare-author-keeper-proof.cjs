@@ -25,7 +25,7 @@ async function prepare(manifest,dossier,finalizedBlock,home,source) {
       ethers.keccak256(dossier.configuration)!==r.configurationHash)throw Error('Dossier and target chain disagree');
   const trailer=coder.decode(['address','address','uint256','bytes32'],'0x'+dossier.configuration.slice(-256));
   const marker=ethers.id('LIQUIDHUB_POOL_AUTHOR_V1');
-  if(trailer[3]!==marker || trailer[1]===ethers.ZeroAddress)throw Error('Funded keeper commitment required');
+  if(trailer[3]!==marker || trailer[1]===ethers.ZeroAddress || !ethers.isHexString(r.rpcReportDigest,32) || r.rpcReportDigest===ethers.ZeroHash)throw Error('Funded keeper commitment required');
   const catalogue=new ethers.Contract(await review.catalogue(),abis.PoolCatalogue,home);
   const [model,admitted]=await catalogue.model(r.modelId);
   if(!admitted || BigInt(r.chainId)!==model.chainId)throw Error('Remote model unavailable');
@@ -37,7 +37,7 @@ async function prepare(manifest,dossier,finalizedBlock,home,source) {
   if(!header || header.hash.toLowerCase()!==finalizedBlock.toLowerCase())throw Error('Finalized target header unavailable');
   const governor=new ethers.Contract(await catalogue.governance(),['function registry() view returns(address)'],home);
   const registry=new ethers.Contract(await governor.registry(),['function poolIdentitySlot(bytes32) pure returns(bytes32)'],home);
-  const keeperSlot=ethers.keccak256(coder.encode(['bytes32','bytes32','address'],[marker,r.configurationHash,trailer[1]]));
+  const keeperSlot=ethers.keccak256(coder.encode(['bytes32','bytes32','address','bytes32'],[marker,r.configurationHash,trailer[1],r.rpcReportDigest]));
   const instanceSlot=await registry.poolIdentitySlot(identity);
   const [[s,proof],[d,absence]]=await Promise.all([witness(source,r.chainId,network,header,remote.factory,keeperSlot),
     witness(source,r.chainId,network,header,bind.registry,instanceSlot)]);

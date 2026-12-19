@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
+import {LiquidityRoutes} from "standard/interfaces/ILiquidityRoutes.sol";
+import {PoolDependencyRotation} from "../src/PoolDependencyRotation.sol";
+import {ExternalDependencyLib as RotationKeys} from "liquidhub-governance/ExternalDependencyLib.sol";
+import {PoolExternalAddressReview} from "liquidhub-governance/PoolExternalAddressReview.sol";
+
 import {GovernanceTreasuryInstallationGuard}from "liquidhub-governance/GovernanceTreasuryInstallationGuard.sol";
 
 import {SharedMarketDepositAssertions} from "./SharedMarketDepositAssertions.sol";
@@ -166,6 +171,7 @@ contract NativeInitialPoolsBootstrapForkTest is NativeFactoryFixture, SharedMark
         v.executeSafetyAdjustment(abi.encodeWithSignature("configureTolerance(uint16)",uint16(50)));
         v.executeSafetyAdjustment(abi.encodeWithSignature("configurePriceFeeds(address,address,address)",c.feed0,c.feed1,wethFeed));
         v.executeSafetyAdjustment(abi.encodeWithSignature("setOracleParams(uint16,uint32,uint32)",uint16(100),c.maxAge0,c.maxAge1));
+        if(c.liquidityRoutes.length!=0)v.executeSafetyAdjustment(abi.encodeWithSignature("configureLiquidityRoutes(bytes)",c.liquidityRoutes));
         v.setDepositMaxCacheAge(c.depositMaxCacheAge);
         if(index==1)v.setDnDepositParams(300,50e8,c.maxDepositUsdE8,c.refundDelay);else{v.setMaxDepositUsd(c.maxDepositUsdE8);v.setDepositRefundDelay(c.refundDelay);}
         StandardPause pc=StandardPause(s.pause);pc.bindVault(s.vault);pc.installGovernance(address(gov),address(registry),address(voting),address(journal),s.rebate);
@@ -197,9 +203,10 @@ contract NativeInitialPoolsBootstrapForkTest is NativeFactoryFixture, SharedMark
     function _invest(uint8 i,address user,uint256 usdcAmount) private{
         _investInSuite(initial[i],settings[i],user,usdcAmount);
     }
-    function _investInSuite(F.Suite memory s,F.PoolConfig memory c,address user,uint256 usdcAmount) private {
-        deal(USDC,user,usdcAmount);
-        vm.startPrank(user);IERC20(USDC).approve(s.vault,usdcAmount);StandardVault(payable(s.vault)).deposit(c.token0==USDC?usdcAmount:0,c.token1==USDC?usdcAmount:0);vm.stopPrank();
+    function _investInSuite(F.Suite memory s,F.PoolConfig memory c,address user,uint256 stableAmount) private {
+        address asset = c.token0 == USDC || c.token1 == USDC ? USDC : USDT0;
+        deal(asset,user,stableAmount);
+        vm.startPrank(user);IERC20(asset).approve(s.vault,stableAmount);StandardVault(payable(s.vault)).deposit(c.token0==asset?stableAmount:0,c.token1==asset?stableAmount:0);vm.stopPrank();
         if(StandardEngine(s.engine).checkpointDue()){vm.prank(keeper);StandardEngine(s.engine).checkpointMarketState();}
         (bool zero,uint256 amount)=StandardVault(payable(s.vault)).getDepositSwapParams();
         uint256[] memory ins=new uint256[](amount==0?0:1);uint256[] memory outs=new uint256[](amount==0?0:1);
@@ -208,6 +215,163 @@ contract NativeInitialPoolsBootstrapForkTest is NativeFactoryFixture, SharedMark
     }
     function _mintAll() private{_invest(0,bob,600e6);_invest(1,alice,50e6);_invest(2,alice,600e6);}
 
+    function _advanceToLiveFloorQuotes() private {
+        vm.warp(vm.getBlockTimestamp() + 1 hours);
+        vm.roll(vm.getBlockNumber() + 1);
+        _fresh();
+        _refreshFloorPeers(registry, keeper);
+    }
+
+    function testRotationArbitrumLostOracleRequiresIndependentFreshConfirmation() public {
+        PoolDependencyRotation rotation=validator.dependencyRotation();
+        PoolExternalAddressReview review=catalogue.externalAddressReview();
+        address next=address(new SequencerCheckedAggregator(USDC_FEED,SEQUENCER,3600));
+        address same=address(new SequencerCheckedAggregator(USDC_FEED,SEQUENCER,3600));
+        address secondary=makeAddr("independent price feed");
+        vm.etch(secondary,hex"60006000fd");
+        vm.mockCall(secondary,abi.encodeWithSignature("decimals()"),abi.encode(uint8(8)));
+        address confirmation=address(new SequencerCheckedAggregator(secondary,SEQUENCER,3600));
+        review.approveToken(42161,USDC);
+        review.approveUsdOracle(42161,USDC,next,172800,6);
+        review.approveUsdOracle(42161,USDC,same,172800,6);
+        review.approveUsdOracle(42161,USDC,confirmation,172800,6);
+        address v=initial[0].vault;
+        vm.etch(usdcFeed,hex"");
+        vm.expectRevert();rotation.scheduleReplacement(v,1,next,address(0),bytes32("outage"));
+        vm.expectRevert();rotation.scheduleReplacement(v,1,next,same,bytes32("outage"));
+        vm.mockCall(secondary,abi.encodeWithSignature("latestRoundData()"),abi.encode(uint80(1),usdPrice*101/100,block.timestamp,block.timestamp,uint80(1)));
+        vm.expectRevert();rotation.scheduleReplacement(v,1,next,confirmation,bytes32("outage"));
+        vm.mockCall(secondary,abi.encodeWithSignature("latestRoundData()"),abi.encode(uint80(1),usdPrice,block.timestamp,block.timestamp,uint80(1)));
+        bytes32 id=rotation.scheduleReplacement(v,1,next,confirmation,bytes32("outage"));
+        vm.warp(vm.getBlockTimestamp()+48 hours+1);vm.roll(vm.getBlockNumber()+1);_fresh();
+        vm.expectRevert();rotation.executeReplacement(v,id);
+        vm.mockCall(secondary,abi.encodeWithSignature("latestRoundData()"),abi.encode(uint80(2),usdPrice,block.timestamp,block.timestamp,uint80(2)));
+        rotation.executeReplacement(v,id);
+        (,address actual)=StandardRangeManager(initial[0].rangeManager).oracleFeeds();
+        assertEq(actual,next);
+    }
+
+    function testRotationArbitrumVeloraRequiresPairedApprovalAndEqualCapacity() public {
+        LiquidityRoutes memory r;
+        r.augustus=makeAddr("reviewed augustus");r.executor=makeAddr("old executor");
+        r.minVeloraTvlUsd=10000;r.maxExternalSwapUsd=20000;r.maxExternalTvlBps=200;
+        address next=makeAddr("new executor");
+        vm.etch(r.augustus,hex"00");vm.etch(r.executor,hex"00");vm.etch(next,hex"00");
+        bytes32[] memory leaves=new bytes32[](1);
+        leaves[0]=validator.venueLeaf(USDC,USDT0,abi.encode(r));
+        validator=new UniswapV3SuiteValidator(validator.chainBindings(),validator.usdFeedsRoot(),validator.stablePairsRoot(),
+            SEQUENCER,marketRisk,validator.approvedAaveProvider(),AAVE,leaves);
+        PoolDependencyRotation rotation=validator.dependencyRotation();
+        PoolExternalAddressReview review=catalogue.externalAddressReview();
+        validator.setExternalRouteEnvelope(USDC,USDT0,100,abi.encode(r),500000,20000,200,bytes32("qualified"));
+        F.Suite memory peer=_addExposedPeer(true,abi.encode(r));
+        review.approveVelora(42161,r.augustus);
+        vm.expectRevert();rotation.scheduleReplacement(peer.vault,6,next,address(0),bytes32("swap"));
+        review.approveVeloraExecutor(42161,r.augustus,next);
+        r.executor=next;
+        validator.setExternalRouteEnvelope(USDC,USDT0,100,abi.encode(r),600000,20000,200,bytes32("different"));
+        vm.expectRevert();rotation.scheduleReplacement(peer.vault,6,next,address(0),bytes32("swap"));
+        validator.setExternalRouteEnvelope(USDC,USDT0,100,abi.encode(r),500000,20000,200,bytes32("qualified"));
+        bytes32 id=rotation.scheduleReplacement(peer.vault,6,next,address(0),bytes32("swap"));
+        vm.warp(vm.getBlockTimestamp()+48 hours);vm.roll(vm.getBlockNumber()+1);_fresh();
+        rotation.executeReplacement(peer.vault,id);
+        assertEq(StandardRangeManager(peer.rangeManager).liquidityRoutes().executor,next);
+        assertEq(rotation.reviewedRoute(peer.pause),keccak256(abi.encode(r)));
+        _investInSuite(peer,abi.decode(StandardPause(peer.pause).marketRiskConfiguration(),(F.PoolConfig)),alice,100e6);
+    }
+
+    function testRotationArbitrumOracleAcrossAllProfilesWithLpExits() public {
+        _mintAll();
+        PoolDependencyRotation rotation=validator.dependencyRotation();
+        PoolExternalAddressReview review=catalogue.externalAddressReview();
+        assertEq(address(review),address(uint160(uint256(keccak256(abi.encodePacked(hex"d694",address(catalogue),hex"02"))))));
+        assertEq(review.suspensionMappingSlot(),2);
+        address next=address(new SequencerCheckedAggregator(USDC_FEED,SEQUENCER,3600));
+        vm.expectRevert(); rotation.scheduleReplacement(initial[0].vault,1,next,address(0),bytes32("USD"));
+        review.approveToken(42161,USDC);
+        review.approveUsdOracle(42161,USDC,next,172800,6);
+        bytes32 key=RotationKeys.dependencyKey(42161,1,USDC,next,keccak256(abi.encode(uint32(172800),uint8(6))));
+        assertEq(uint256(vm.load(address(review),keccak256(abi.encode(key,uint256(0))))),1);
+        bytes32[3] memory ids;
+        for(uint8 i;i<3;i++){
+            address v=initial[i].vault;
+            uint8 role=i==2?0:1;
+            vm.prank(bob);vm.expectRevert(PoolDependencyRotation.Unauthorized.selector);
+            rotation.scheduleReplacement(v,role,next,address(0),bytes32("USD"));
+            ids[i]=rotation.scheduleReplacement(v,role,next,address(0),bytes32("USD"));
+            vm.expectRevert();rotation.scheduleReplacement(v,role,next,address(0),bytes32("USD"));
+            vm.prank(address(gov));vm.expectRevert();StandardPause(initial[i].pause).applyReviewedDependency(role,next,"","");
+            StandardPause(initial[i].pause).pauseInflows();
+        }
+        vm.warp(vm.getBlockTimestamp()+48 hours-1);
+        vm.expectRevert(PoolDependencyRotation.NotReady.selector);rotation.executeReplacement(initial[0].vault,ids[0]);
+        vm.warp(vm.getBlockTimestamp()+1);vm.roll(vm.getBlockNumber()+1);_fresh();
+        vm.prank(bob);vm.expectRevert(PoolDependencyRotation.Unauthorized.selector);rotation.executeReplacement(initial[0].vault,ids[0]);
+        review.setDependencySuspended(key,true,bytes32("suspended"));
+        vm.expectRevert(abi.encodeWithSelector(PoolDependencyRotation.MissingApproval.selector,key));
+        rotation.executeReplacement(initial[0].vault,ids[0]);
+        review.setDependencySuspended(key,false,bytes32("cleared"));
+        for(uint8 i;i<3;i++){
+            F.Suite memory s=initial[i];
+            rotation.executeReplacement(s.vault,ids[i]);
+            (address first,address second)=StandardRangeManager(s.rangeManager).oracleFeeds();
+            assertEq(i==2?first:second,next);
+            F.PoolConfig memory c=abi.decode(StandardPause(s.pause).marketRiskConfiguration(),(F.PoolConfig));
+            assertEq(c.commissionBps,settings[i].commissionBps);
+            assertEq(c.feed0,first);assertEq(c.feed1,second);
+            assertTrue(StandardPause(s.pause).emergencyDepositsBlocked());
+            vm.expectRevert();rotation.executeReplacement(s.vault,ids[i]);
+            StandardVault source=StandardVault(payable(s.vault));
+            vm.prank(keeper);source.syncFeesForDeposits();
+            vm.prank(i==0?bob:alice);source.withdrawPercentage(100);
+            assertEq(source.totalShares(),1_000_000);
+        }
+        assertEq(address(treasury.swapFeeds(USDC)),usdcFeed);
+    }
+
+    function testRotationArbitrumRouterCancellationAndDnAtomicity() public {
+        PoolDependencyRotation rotation=validator.dependencyRotation();
+        PoolExternalAddressReview review=catalogue.externalAddressReview();
+        address next=makeAddr("replacement-router");
+        vm.etch(next,ROUTER.code);
+        address v=initial[1].vault;
+        vm.prank(bob);vm.expectRevert();review.approveReplacementRouter(42161,UNI_FACTORY,next);
+        review.approveReplacementRouter(42161,UNI_FACTORY,next);
+        vm.expectRevert();rotation.scheduleReplacement(v,10,next,address(0),bytes32("assets"));
+        vm.expectRevert();rotation.scheduleReplacement(v,2,next,address(0),0);
+        bytes32 id=rotation.scheduleReplacement(v,2,next,address(0),bytes32("verified router"));
+        vm.prank(bob);vm.expectRevert();rotation.cancelReplacement(v,id);
+        rotation.cancelReplacement(v,id);
+        bytes32 replacementId=rotation.scheduleReplacement(v,2,next,address(0),bytes32("verified router"));
+        assertNotEq(id,replacementId);
+        vm.warp(vm.getBlockTimestamp()+48 hours);vm.roll(vm.getBlockNumber()+1);_fresh();
+        vm.expectRevert();rotation.executeReplacement(v,id);
+        vm.etch(next,bytes.concat(ROUTER.code,hex"00"));
+        vm.expectRevert();rotation.executeReplacement(v,replacementId);
+        vm.etch(next,ROUTER.code);
+        rotation.executeReplacement(v,replacementId);
+        (address originalRouter,address currentRouter)=rotation.changes(v,2);
+        assertEq(originalRouter,ROUTER);assertEq(currentRouter,next);
+        assertEq(address(AaveHedgeManager(initial[1].hedge).swapRouter()),next);
+        assertEq(address(StandardRangeManager(initial[1].rangeManager).swapRouter()),next);
+        assertEq(address(StandardRangeManager(initial[0].rangeManager).swapRouter()),ROUTER);
+        _invest(1,alice,50e6);
+        assertGt(StandardVault(payable(v)).totalShares(),1_000_000);
+        for(uint8 i;i<2;++i){
+            address spender=i==0?next:ROUTER;
+            assertEq(IERC20(WETH).allowance(initial[1].rangeManager,spender),0);
+            assertEq(IERC20(USDC).allowance(initial[1].rangeManager,spender),0);
+            assertEq(IERC20(WETH).allowance(initial[1].hedge,spender),0);
+            assertEq(IERC20(USDC).allowance(initial[1].hedge,spender),0);
+        }
+    }
+
+    function testAllThreeProfilesRequireFreshInRangeFloorWitnesses() public {
+        _mintAll();
+        _advanceToLiveFloorQuotes();
+        for (uint8 i; i < 3; ++i) _assertFloorRangeOnFork(registry, initial[i].vault, keeper);
+    }
+
     function testThreeNativeProfilesInstalledBeforeGovernanceWithoutFactory() public view{
         assertFalse(gov.installationSealed());assertEq(gov.openedAt(),0);assertEq(address(factory),address(0));assertEq(journal.sourceCount(),3);
         assertTrue(treasury.configurationSealed());assertEq(treasury.installer(),address(0));
@@ -215,6 +379,7 @@ contract NativeInitialPoolsBootstrapForkTest is NativeFactoryFixture, SharedMark
     }
     function testInitialThreePoolsDepositBlockKeepsPublicMaintenanceRefundsAndLpExits() public {
         _mintAll();
+        _advanceToLiveFloorQuotes();
         address queued = address(0xB10C);
         for (uint8 i; i < 3; ++i) {
             StandardVault source = StandardVault(payable(initial[i].vault));
@@ -277,6 +442,7 @@ contract NativeInitialPoolsBootstrapForkTest is NativeFactoryFixture, SharedMark
 
     function testSharedMarketMinimumDepositsAndDuplicateProtectionAcrossInitialProfiles() public {
         _mintAll();
+        _advanceToLiveFloorQuotes();
         F.PoolConfig memory c = settings[0];
         c.instanceId = keccak256("another name for the same EXPOSED market");
         F.Suite memory duplicate = _deployDirect(0,c);
@@ -298,6 +464,56 @@ contract NativeInitialPoolsBootstrapForkTest is NativeFactoryFixture, SharedMark
         _investQuotedMinimums(registry,c.dexPool,keeper,2);
         assertGt(hedge.variableDebtWeth().balanceOf(address(hedge)),debtBefore);
         assertGt(hedge.aTokenUsdc().balanceOf(address(hedge)),collateralBefore);
+    }
+
+    function _addExposedPeer(bool stablePair) private { _addExposedPeer(stablePair,""); }
+    function _addExposedPeer(bool stablePair,bytes memory routes) private returns(F.Suite memory peer) {
+        F.PoolConfig memory c = settings[stablePair ? 2 : 0];
+        c.liquidityRoutes=routes;
+        c.modelId = settings[0].modelId;
+        c.instanceId = keccak256(abi.encode("Arbitrum deposit floor", stablePair));
+        c.strategyConfig = settings[0].strategyConfig;
+        c.maxDepositUsdE8 = 200e8;
+        delete c.stableVotingBounds;
+        F.PoolConfig memory stable = settings[2];
+        if (!stablePair) {
+            c.token1 = USDT0;
+            c.feed1 = stable.feed1;
+            c.feed1Proof = stable.feed1Proof;
+            c.token1Route = stable.token1Route;
+            c.conversionMaxInput[1] = stable.conversionMaxInput[1];
+            c.conversionMinUsdc[1] = stable.conversionMinUsdc[1];
+            c.conversionCooldown[1] = stable.conversionCooldown[1];
+            c.conversionSlippageBps[1] = stable.conversionSlippageBps[1];
+            c.dexPool = IV3BootstrapFactory(UNI_FACTORY).getPool(WETH, USDT0, c.fee);
+        }
+        assertGt(c.dexPool.code.length, 0);
+        validator.validateConfiguration(abi.encode(c), G.Profile.EXPOSED);
+        peer = _deployDirect(0, c);
+        TreasuryPolicyLib.CompanyAsset[2] memory assets;
+        assets[0] = TreasuryPolicyLib.CompanyAsset(c.token0,c.feed0,c.maxAge0,c.token0Route,c.conversionMaxInput[0],
+            c.conversionMinUsdc[0],c.conversionCooldown[0],c.conversionSlippageBps[0]);
+        assets[1] = TreasuryPolicyLib.CompanyAsset(c.token1,c.feed1,c.maxAge1,c.token1Route,c.conversionMaxInput[1],
+            c.conversionMinUsdc[1],c.conversionCooldown[1],c.conversionSlippageBps[1]);
+        treasury.installCompanySource([peer.vault,peer.rangeManager,peer.engine,peer.module,peer.hedge,peer.rebate],assets);
+        _configureDirect(peer,c,0);
+        gov.registerBootstrapVault(peer.vault,peer.engine,peer.hedge,c.modelId,0,bytes32("UNISWAP_V3"),1);
+        _investInSuite(peer,c,bob,150e6);
+    }
+
+    function testFiveArbitrumPoolsKeepMintingAfterDepositorVote() public {
+        _mintAll();
+        _addExposedPeer(true);
+        _addExposedPeer(false);
+        assertEq(registry.activePoolsOnChain(42161), 5);
+        address vault = initial[0].vault;
+        uint256 id = _acceptFloorTestVote(voting, vault, bob);
+        _fresh();
+        _assertFivePoolVoteAndSafePause(voting, vault, founder, id);
+        vm.expectRevert(LiquidHubVaultRegistry.ActivePoolFloor.selector);
+        registry.requireDepositFloor(vault);
+        _refreshFloorPeers(registry, keeper);
+        _investFiveQuotedMinimums(registry, address(0), keeper);
     }
 
     function testInstalledMarketRiskGateCanBeReadForEachNativeProfile() public view {

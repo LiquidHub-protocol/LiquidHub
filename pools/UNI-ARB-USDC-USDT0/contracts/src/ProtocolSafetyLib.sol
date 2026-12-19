@@ -28,6 +28,10 @@ interface IInstalledModule {
 }
 
 interface IInstalledRange {
+    function safeAddress() external view returns (address);
+    function protocolBotAddress() external view returns (address);
+    function authorizedExecutors(address executor) external view returns (bool);
+    function authorizedExecutorCount() external view returns (uint256);
     function owner() external view returns (address);
     function vault() external view returns (address);
     function treasuryAddress() external view returns (address);
@@ -38,14 +42,6 @@ interface IInstalledEngine {
     function owner() external view returns (address);
     function rangeManager() external view returns (address);
     function hedgeManager() external view returns (address);
-}
-
-interface IInstalledHedge {
-    function vault() external view returns (address);
-    function safe() external view returns (address);
-    function rangeManager() external view returns (address);
-    function treasuryAddress() external view returns (address);
-    function installationSealed() external view returns (bool);
 }
 
 interface IInstalledRevenue {
@@ -144,15 +140,12 @@ library ProtocolSafetyLib {
         );
         IInstalledEngine engine = IInstalledEngine(rm.strategyEngine());
         require(engine.owner() == address(this) && engine.rangeManager() == manager, "Engine binding");
-        address hedge = engine.hedgeManager();
-        if (hedge != address(0)) {
-            IInstalledHedge hm = IInstalledHedge(hedge);
-            require(
-                hm.installationSealed() && hm.vault() == address(this) && hm.safe() == safe
-                    && hm.rangeManager() == manager && hm.treasuryAddress() == treasury,
-                "Hedge binding"
-            );
-        }
+        require(
+            module != safe && engine.hedgeManager() == address(0) && rm.safeAddress() == safe
+                && rm.protocolBotAddress() == module && rm.authorizedExecutors(module)
+                && rm.authorizedExecutorCount() == 1,
+            "Executor binding"
+        );
     }
 
     function recoveryAllowed(address pc, address safe, address beneficiary, uint8 action) external view returns (bool) {
@@ -363,10 +356,8 @@ library ProtocolSafetyLib {
         RangeOperations.PriceCache cache;
     }
 
-    function validateEngine(mapping(address=>bool) storage authorizedExecutors,address previousBot,address previousOperator, address engine, address bot, address pool, address hedge, bool dn)
-        external
-
-        returns (address operator)
+    function validateEngine(address engine, address bot, address pool, address hedge, bool dn)
+        external view returns (address operator)
     {
         operator = IExecutionBot(bot).botAddress();
         IRangeStrategyEngine candidate = IRangeStrategyEngine(engine);
@@ -377,9 +368,6 @@ library ProtocolSafetyLib {
                         ? candidate.profile() != IRangeStrategyEngine.StrategyProfile.DELTA_NEUTRAL
                         : candidate.profile() == IRangeStrategyEngine.StrategyProfile.DELTA_NEUTRAL)
         ) revert E40();
-        authorizedExecutors[previousBot]=false;
-        authorizedExecutors[previousOperator]=false;
-        authorizedExecutors[bot]=true;
     }
 
     function currentDecision(address engine) external view returns (IRangeStrategyEngine.Decision memory decision) {

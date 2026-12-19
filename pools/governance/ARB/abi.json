@@ -3106,6 +3106,24 @@
     },
     {
       "type": "function",
+      "name": "configureRemoteAdmissions",
+      "inputs": [
+        {
+          "name": "coordinator",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "callHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
       "name": "ethereumOracle",
       "inputs": [],
       "outputs": [
@@ -3612,6 +3630,19 @@
           "name": "",
           "type": "bool",
           "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "remoteBootstrapCallHash",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
         }
       ],
       "stateMutability": "view"
@@ -9466,6 +9497,67 @@
     },
     {
       "type": "function",
+      "name": "approveReplacementRouter",
+      "inputs": [
+        {
+          "name": "chainId",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "factory",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "router",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "approveReplacementVenue",
+      "inputs": [
+        {
+          "name": "chainId",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "kind",
+          "type": "uint8",
+          "internalType": "uint8"
+        },
+        {
+          "name": "venue",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "token0",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "token1",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "fluidToken0",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
       "name": "approveToken",
       "inputs": [
         {
@@ -9669,6 +9761,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         },
@@ -9913,6 +10010,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         }
@@ -9998,6 +10100,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         },
@@ -12562,6 +12669,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         }
@@ -15767,6 +15879,45 @@
     },
     {
       "type": "function",
+      "name": "minimumHedgeAvailable",
+      "inputs": [
+        {
+          "name": "gate",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "installedHedge",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "usd8",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "p0",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "p1",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
       "name": "multichainHub",
       "inputs": [],
       "outputs": [
@@ -16118,6 +16269,19 @@
     },
     {
       "type": "function",
+      "name": "syncHedgeQueue",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
       "name": "votingCapital",
       "inputs": [
         {
@@ -16343,6 +16507,11 @@
     {
       "type": "error",
       "name": "AlreadySealed",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "InvalidHedgeQueue",
       "inputs": []
     },
     {
@@ -16658,6 +16827,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -16776,6 +16950,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -16937,6 +17116,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -17055,6 +17239,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -19193,6 +19382,19 @@
     },
     {
       "type": "function",
+      "name": "authorRateSafe",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
       "name": "boundaryBlock",
       "inputs": [],
       "outputs": [
@@ -19617,6 +19819,19 @@
     },
     {
       "type": "function",
+      "name": "setAuthorRateBps",
+      "inputs": [
+        {
+          "name": "newBps",
+          "type": "uint16",
+          "internalType": "uint16"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
       "name": "setShares",
       "inputs": [
         {
@@ -19906,6 +20121,25 @@
     },
     {
       "type": "event",
+      "name": "AuthorRateChanged",
+      "inputs": [
+        {
+          "name": "previousBps",
+          "type": "uint16",
+          "indexed": false,
+          "internalType": "uint16"
+        },
+        {
+          "name": "newBps",
+          "type": "uint16",
+          "indexed": false,
+          "internalType": "uint16"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
       "name": "Claimed",
       "inputs": [
         {
@@ -20006,7 +20240,17 @@
     },
     {
       "type": "error",
+      "name": "AuthorRateSafeOnly",
+      "inputs": []
+    },
+    {
+      "type": "error",
       "name": "CollectorOnly",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "InvalidAuthorRate",
       "inputs": []
     },
     {
@@ -25026,6 +25270,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         }
@@ -27240,6 +27489,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         }
@@ -27702,6 +27956,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -27820,6 +28079,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -27938,6 +28202,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -28340,6 +28609,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         }
@@ -28655,6 +28929,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -29050,6 +29329,11 @@
                       "name": "dexFeePips",
                       "type": "uint24",
                       "internalType": "uint24"
+                    },
+                    {
+                      "name": "rpcReportDigest",
+                      "type": "bytes32",
+                      "internalType": "bytes32"
                     }
                   ]
                 },
@@ -30460,6 +30744,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -30880,6 +31169,11 @@
     },
     {
       "type": "error",
+      "name": "KeeperNotReady",
+      "inputs": []
+    },
+    {
+      "type": "error",
       "name": "Unauthorized",
       "inputs": []
     }
@@ -31128,6 +31422,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -31246,6 +31545,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -31429,6 +31733,11 @@
                   "name": "dexFeePips",
                   "type": "uint24",
                   "internalType": "uint24"
+                },
+                {
+                  "name": "rpcReportDigest",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
                 }
               ]
             },
@@ -31829,6 +32138,11 @@
                       "name": "dexFeePips",
                       "type": "uint24",
                       "internalType": "uint24"
+                    },
+                    {
+                      "name": "rpcReportDigest",
+                      "type": "bytes32",
+                      "internalType": "bytes32"
                     }
                   ]
                 },
@@ -32427,6 +32741,40 @@
     },
     {
       "type": "function",
+      "name": "rotationAuthority",
+      "inputs": [
+        {
+          "name": "blockHash",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "",
+          "type": "bool",
+          "internalType": "bool"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
       "name": "setDependencySuspended",
       "inputs": [
         {
@@ -32687,166 +33035,6 @@
     },
     {
       "type": "function",
-      "name": "assertConfiguration",
-      "inputs": [
-        {
-          "name": "c",
-          "type": "tuple",
-          "internalType": "struct RemoteNetworkTypes.Config",
-          "components": [
-            {
-              "name": "chainId",
-              "type": "uint256",
-              "internalType": "uint256"
-            },
-            {
-              "name": "network",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            },
-            {
-              "name": "sourceChainId",
-              "type": "uint256",
-              "internalType": "uint256"
-            },
-            {
-              "name": "sourceNetwork",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            },
-            {
-              "name": "sourceGovernance",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "sourceCatalogue",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "sourceGateway",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "sourceCommandJournal",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "sourceCommandJournalCodeHash",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            },
-            {
-              "name": "commandVerifier",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "componentDeployer",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "creationRoot",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            },
-            {
-              "name": "founder",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "companySafe",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "settlementUsdc",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "wrappedNative",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "nativeConversionFee",
-              "type": "uint24",
-              "internalType": "uint24"
-            },
-            {
-              "name": "nativeConversionMaxInput",
-              "type": "uint128",
-              "internalType": "uint128"
-            },
-            {
-              "name": "finalityStore",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "ethereumStateOracle",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "homeConsensusPolicyHash",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            },
-            {
-              "name": "ccipRouter",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "sourceMembershipJournal",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "sourceMembershipJournalCodeHash",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            },
-            {
-              "name": "networkValidation",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "networkValidationCreationHash",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            },
-            {
-              "name": "installationValidation",
-              "type": "address",
-              "internalType": "address"
-            },
-            {
-              "name": "installationValidationCreationHash",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            },
-            {
-              "name": "nativeOraclePolicyHash",
-              "type": "bytes32",
-              "internalType": "bytes32"
-            }
-          ]
-        }
-      ],
-      "outputs": [],
-      "stateMutability": "view"
-    },
-    {
-      "type": "function",
       "name": "assertNetwork",
       "inputs": [
         {
@@ -33003,6 +33191,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -33313,6 +33506,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -33461,6 +33659,177 @@
           "name": "",
           "type": "bytes32",
           "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "guardCodeForConfiguration",
+      "inputs": [
+        {
+          "name": "c",
+          "type": "tuple",
+          "internalType": "struct RemoteNetworkTypes.Config",
+          "components": [
+            {
+              "name": "chainId",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "network",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "sourceChainId",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "sourceNetwork",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "sourceGovernance",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "sourceCatalogue",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "sourceGateway",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "sourceCommandJournal",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "sourceCommandJournalCodeHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "commandVerifier",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "componentDeployer",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "creationRoot",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "founder",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "companySafe",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "settlementUsdc",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "wrappedNative",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "nativeConversionFee",
+              "type": "uint24",
+              "internalType": "uint24"
+            },
+            {
+              "name": "nativeConversionMaxInput",
+              "type": "uint128",
+              "internalType": "uint128"
+            },
+            {
+              "name": "finalityStore",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "ethereumStateOracle",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "homeConsensusPolicyHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "ccipRouter",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "sourceMembershipJournal",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "sourceMembershipJournalCodeHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "networkValidation",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "networkValidationCreationHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "installationValidation",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "installationValidationCreationHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "nativeOraclePolicyHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes",
+          "internalType": "bytes"
         }
       ],
       "stateMutability": "view"
@@ -33643,6 +34012,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -33890,6 +34264,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -34295,6 +34674,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -34558,6 +34942,11 @@
                       "name": "dexFeePips",
                       "type": "uint24",
                       "internalType": "uint24"
+                    },
+                    {
+                      "name": "rpcReportDigest",
+                      "type": "bytes32",
+                      "internalType": "bytes32"
                     }
                   ]
                 },
@@ -34930,6 +35319,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -35152,6 +35546,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -35411,6 +35810,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -35656,6 +36060,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -35827,6 +36236,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -36797,6 +37211,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         },
@@ -36926,6 +37345,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         }
@@ -37062,6 +37486,11 @@
     {
       "type": "error",
       "name": "InvalidPublication",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "KeeperNotReady",
       "inputs": []
     },
     {
@@ -37727,6 +38156,11 @@
                   "name": "nativeOraclePolicyHash",
                   "type": "bytes32",
                   "internalType": "bytes32"
+                },
+                {
+                  "name": "settlementUsdFeed",
+                  "type": "address",
+                  "internalType": "address"
                 }
               ]
             },
@@ -38193,6 +38627,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -38716,6 +39155,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -41312,6 +41756,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         }
@@ -42241,6 +42690,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         },
@@ -42410,6 +42864,11 @@
               "name": "dexFeePips",
               "type": "uint24",
               "internalType": "uint24"
+            },
+            {
+              "name": "rpcReportDigest",
+              "type": "bytes32",
+              "internalType": "bytes32"
             }
           ]
         },
@@ -44242,6 +44701,11 @@
               "name": "nativeOraclePolicyHash",
               "type": "bytes32",
               "internalType": "bytes32"
+            },
+            {
+              "name": "settlementUsdFeed",
+              "type": "address",
+              "internalType": "address"
             }
           ]
         },
@@ -46932,6 +47396,16 @@
           "name": "configuration",
           "type": "bytes",
           "internalType": "bytes"
+        },
+        {
+          "name": "publicReport",
+          "type": "bytes",
+          "internalType": "bytes"
+        },
+        {
+          "name": "traceSources",
+          "type": "uint8",
+          "internalType": "uint8"
         }
       ],
       "outputs": [],
@@ -47334,6 +47808,11 @@
           "name": "keeper",
           "type": "address",
           "internalType": "address"
+        },
+        {
+          "name": "reportDigest",
+          "type": "bytes32",
+          "internalType": "bytes32"
         }
       ],
       "outputs": [
@@ -47482,6 +47961,25 @@
           "name": "",
           "type": "address",
           "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "rpcReportBlock",
+      "inputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint256",
+          "internalType": "uint256"
         }
       ],
       "stateMutability": "view"
@@ -47845,6 +48343,50 @@
           "type": "address",
           "indexed": true,
           "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "PoolRpcCoverageAttested",
+      "inputs": [
+        {
+          "name": "configurationHash",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "reportDigest",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "traceSources",
+          "type": "uint8",
+          "indexed": false,
+          "internalType": "uint8"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "PublicRpcReport",
+      "inputs": [
+        {
+          "name": "digest",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "report",
+          "type": "bytes",
+          "indexed": false,
+          "internalType": "bytes"
         }
       ],
       "anonymous": false
@@ -48803,6 +49345,19 @@
     },
     {
       "type": "function",
+      "name": "dependencyRotation",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract PoolDependencyRotation"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
       "name": "dossierConfigurationValid",
       "inputs": [
         {
@@ -49610,6 +50165,457 @@
     {
       "type": "error",
       "name": "UnsupportedDNCollateral",
+      "inputs": []
+    }
+  ],
+  "PoolDependencyRotation": [
+    {
+      "type": "constructor",
+      "inputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "NOTICE",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "uint64",
+          "internalType": "uint64"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "approvalBlock",
+      "inputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "cancelReplacement",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "changes",
+      "inputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "installed",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "active",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "executeReplacement",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "pending",
+      "inputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "current",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "replacement",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "corroboratingFeed",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "executableAt",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "role",
+          "type": "uint8",
+          "internalType": "uint8"
+        },
+        {
+          "name": "evidenceDigest",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "commitment",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "refreshApproval",
+      "inputs": [
+        {
+          "name": "key",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "state",
+          "type": "tuple",
+          "internalType": "struct FinalizedStateProofVerifier.State",
+          "components": [
+            {
+              "name": "chainId",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "network",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "blockHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "account",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "codeHash",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "accountProof",
+              "type": "bytes[]",
+              "internalType": "bytes[]"
+            }
+          ]
+        },
+        {
+          "name": "approvalProof",
+          "type": "bytes[]",
+          "internalType": "bytes[]"
+        },
+        {
+          "name": "suspensionProof",
+          "type": "bytes[]",
+          "internalType": "bytes[]"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "reviewedRoute",
+      "inputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "scheduleReplacement",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "role",
+          "type": "uint8",
+          "internalType": "uint8"
+        },
+        {
+          "name": "replacement",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "corroboratingFeed",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "evidenceDigest",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "id",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "validator",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "address"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "event",
+      "name": "ApprovalRefreshed",
+      "inputs": [
+        {
+          "name": "key",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "blockHash",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "ReplacementCancelled",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "id",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "ReplacementExecuted",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "id",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "role",
+          "type": "uint8",
+          "indexed": true,
+          "internalType": "uint8"
+        },
+        {
+          "name": "previous",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "replacement",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "ReplacementScheduled",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "id",
+          "type": "bytes32",
+          "indexed": true,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "role",
+          "type": "uint8",
+          "indexed": true,
+          "internalType": "uint8"
+        },
+        {
+          "name": "current",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "replacement",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "corroboratingFeed",
+          "type": "address",
+          "indexed": false,
+          "internalType": "address"
+        },
+        {
+          "name": "evidenceDigest",
+          "type": "bytes32",
+          "indexed": false,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "executableAt",
+          "type": "uint64",
+          "indexed": false,
+          "internalType": "uint64"
+        },
+        {
+          "name": "commitment",
+          "type": "bytes32",
+          "indexed": false,
+          "internalType": "bytes32"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "error",
+      "name": "InvalidReplacement",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "MissingApproval",
+      "inputs": [
+        {
+          "name": "key",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ]
+    },
+    {
+      "type": "error",
+      "name": "NotReady",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "Unauthorized",
       "inputs": []
     }
   ],

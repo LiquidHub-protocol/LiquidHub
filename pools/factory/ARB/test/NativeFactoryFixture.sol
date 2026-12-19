@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 import {GovernanceExtensionRegistry} from "liquidhub-governance/GovernanceExtensionRegistry.sol";
-import {GovernanceTreasuryInstallationGuard}from "liquidhub-governance/GovernanceTreasuryInstallationGuard.sol";
+import {GovernanceTreasuryInstallationGuard, RemoteTreasuryInstallationGuard}from "liquidhub-governance/GovernanceTreasuryInstallationGuard.sol";
 import {ObjectivePoolSafety} from "liquidhub-governance/ObjectivePoolSafety.sol";
 import {LPPrincipalWitness} from "liquidhub-governance/LPPrincipalWitness.sol";
 import {IObjectivePoolSafety} from "liquidhub-governance/interfaces/IObjectivePoolSafety.sol";
-import {Test} from "forge-std/Test.sol";
+import {Test, StdStorage, stdStorage} from "forge-std/Test.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {IERC20} from "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 import {TechnicalGovernance} from "liquidhub-governance/TechnicalGovernance.sol";
@@ -176,6 +176,7 @@ contract BootstrapQualificationFixture {
 /// state changes. Bootstrap qualification is a labelled fixture, never evidence
 /// of fourteen days of market history. Every newly created suite is native code.
 abstract contract NativeFactoryFixture is Test {
+    using stdStorage for StdStorage;
     address internal constant WETH = 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1;
     address internal constant USDC = 0xaf88d065e77c8cC2239327C5EDb3A432268e5831;
     address internal constant UNI_FACTORY = 0x1F98431c8aD98523631AE4a59f267346ea31F984;
@@ -667,18 +668,7 @@ abstract contract NativeFactoryFixture is Test {
         bytes memory raw=_encodedConfig();
         catalogue.publishConfiguration(raw);
         _attestPoolKeeper();
-        address installer = factory.predictedInstaller(config.instanceId, validator, templateRoot, profile, raw);
-        F.Suite memory predicted;
-        predicted.pause = _createAddress(installer, 1);
-        predicted.vault = _createAddress(installer, 2);
-        predicted.rangeManager = _createAddress(installer, 3);
-        uint8 offset = profile == G.Profile.DN ? 1 : 0;
-        if (offset != 0) predicted.hedge = _createAddress(installer, 4);
-        predicted.engine = _createAddress(installer, 4 + offset);
-        predicted.module = _createAddress(installer, 5 + offset);
-        predicted.rebate = _createAddress(installer, 6 + offset);
-        bytes32 installationHash =
-            keccak256(abi.encode(block.chainid, address(factory), config.instanceId, keccak256(raw), predicted));
+        bytes32 installationHash = factory.previewInstallationHash(config.instanceId, validator, templateRoot, profile, raw);
         request = G.InstanceRequest(
             config.instanceId,
             config.modelId,
@@ -687,7 +677,7 @@ abstract contract NativeFactoryFixture is Test {
             installationHash,
             config.calibrationDigest,
             block.chainid,
-            config.fee
+            config.fee, config.botOperator == address(0) ? keccak256("tested RPC capabilities") : bytes32(0)
         );
     }
 
@@ -821,6 +811,15 @@ abstract contract NativeFactoryFixture is Test {
         vm.warp(block.timestamp + catalogue.INSTALL_BUDGET() + 1);
         assertTrue(catalogue.materializeExpiry(config.instanceId));
         assertFalse(catalogue.isActivatedVault(suite.vault));
+        uint256 beforeRegistration = vm.snapshotState();
+        stdstore.target(address(treasury)).sig("company()").enable_packed_slots().checked_write(alice);
+        vm.expectRevert(RemoteTreasuryInstallationGuard.InvalidPublication.selector);
+        gov.registerCompanyPool(suite.vault, suite.engine, suite.hedge, bytes32("COMPANY_MODEL"),
+            uint8(nativeProfile), bytes32("UNISWAP_V3"), 1);
+        assertFalse(gov.companyInstalled(suite.vault));
+        assertFalse(registry.isRegistered(suite.vault));
+        assertTrue(vm.revertToState(beforeRegistration));
+        assertEq(treasury.company(), founder);
         vm.prank(alice);
         vm.expectRevert();
         gov.registerCompanyPool(

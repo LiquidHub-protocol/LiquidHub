@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 
+import {ERC20} from "openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
 import {Test} from "forge-std/Test.sol";
 import {GovernanceFeeRebate, IERC20} from "../src/GovernanceFeeRebate.sol";
 
@@ -33,6 +34,79 @@ contract AuthorRevenueVault {
         uint256 commission = fees / 10;
         rebate.recordRevenue(address(asset), commission);
         rebate.recordFees(fees, 0, commission, 0);
+    }
+}
+
+contract AuthorRateToken is ERC20 {
+    constructor() ERC20("Fee token", "FEE") { _mint(msg.sender, 100 ether); }
+}
+
+contract PoolAuthorRateTest is Test {
+    address public constant company = address(0x5AFE);
+    address private constant AUTHOR = address(0xA017);
+    address private constant KEEPER = address(0xBEEB);
+    AuthorRateToken private asset;
+    AuthorRateToken private other;
+    AuthorRevenueVault private vault;
+    GovernanceFeeRebate private escrow;
+
+    function setUp() external {
+        asset = new AuthorRateToken();
+        other = new AuthorRateToken();
+        vault = new AuthorRevenueVault(asset, other, address(this), AUTHOR, KEEPER);
+        escrow = vault.rebate();
+        asset.transfer(address(vault), 40 ether);
+    }
+
+    function recordRevenue(address token, uint256 amount) external {
+        require(IERC20(token).transferFrom(msg.sender, address(this), amount));
+    }
+
+    function testOnlySafeCanChangeRateWithinBounds() external {
+        assertEq(escrow.authorRateSafe(), company);
+        for (uint256 i; i < 4; ++i) {
+            address[4] memory callers = [AUTHOR, KEEPER, address(this), address(vault)];
+            vm.expectRevert(GovernanceFeeRebate.AuthorRateSafeOnly.selector);
+            vm.prank(callers[i]); escrow.setAuthorRateBps(250);
+        }
+        vm.startPrank(company);
+        vm.expectRevert(GovernanceFeeRebate.InvalidAuthorRate.selector); escrow.setAuthorRateBps(99);
+        vm.expectRevert(GovernanceFeeRebate.InvalidAuthorRate.selector); escrow.setAuthorRateBps(301);
+        escrow.setAuthorRateBps(300);
+        escrow.setAuthorRateBps(225);
+        assertEq(escrow.AUTHOR_BPS(),225);
+        escrow.setAuthorRateBps(100);
+        vm.stopPrank();
+    }
+
+    function testRateChangeSettlesOldFeesAndOnlyAffectsOneMemberPool() external {
+        AuthorRevenueVault independent = new AuthorRevenueVault(asset, other, address(this), AUTHOR, KEEPER);
+        AuthorRevenueVault manual = new AuthorRevenueVault(asset, other, address(this), address(0), address(0));
+        GovernanceFeeRebate manualEscrow = manual.rebate();
+        vm.expectRevert(GovernanceFeeRebate.InvalidConfiguration.selector);
+        vm.prank(company); manualEscrow.setAuthorRateBps(300);
+        vault.accrue(10 ether);
+        vault.blockCollection(true);
+        vm.expectRevert(); vm.prank(company); escrow.setAuthorRateBps(300);
+        assertEq(escrow.AUTHOR_BPS(),100);
+        vault.blockCollection(false);
+        vm.prank(company); escrow.setAuthorRateBps(300);
+        assertEq(escrow.authorCredit0(),0.1 ether);
+        assertEq(independent.rebate().AUTHOR_BPS(),100);
+        vault.accrue(10 ether);
+        vm.prank(company); escrow.setAuthorRateBps(100);
+        assertEq(escrow.authorCredit0(),0.4 ether);
+        vm.warp(uint256(escrow.lastKeeperProof()) + 72 hours);
+        vault.accrue(10 ether);
+        vm.prank(company); escrow.setAuthorRateBps(200);
+        assertFalse(escrow.authorCovered());
+        assertEq(escrow.authorCredit0(),0.4 ether);
+        vm.prank(KEEPER); escrow.confirmKeeper();
+        vault.accrue(10 ether); vault.syncFeesForDeposits();
+        escrow.claimAuthor(address(asset));
+        assertEq(asset.balanceOf(AUTHOR),0.6 ether);
+        assertEq(asset.balanceOf(address(this)),63.4 ether);
+        assertEq(escrow.authorPaid0(),0.6 ether);
     }
 }
 
@@ -174,6 +248,9 @@ contract AuthorMarketForkTest is Test {
         this.syncFeesForDeposits();
         uint256 first = escrow.authorCredit1();
         assertGt(first,0);
+        escrow.setAuthorRateBps(300);
+        assertEq(escrow.AUTHOR_BPS(),300);
+        assertEq(escrow.authorCredit1(),first);
         vm.warp(uint256(escrow.lastKeeperProof())+72 hours);
         assertFalse(escrow.authorCovered());
         _trade();
@@ -187,6 +264,8 @@ contract AuthorMarketForkTest is Test {
         escrow.claimAuthor(address(usdc));
         assertEq(usdc.balanceOf(address(0xA17)),available);
     }
+
+    function company() external view returns(address) { return address(this); }
 
     uint256 private creditedToTreasury;
     function _trade() private {

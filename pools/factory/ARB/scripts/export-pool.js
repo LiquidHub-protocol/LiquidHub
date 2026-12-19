@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');const{ethers}=require('../contract_commands');
-const{discoverLibraries}=require('./runtime-layout');
+const{discoverLibraries,selectRuntimeLayout}=require('./runtime-layout');
 const {liquidityRoutesToEnv}=require('../../../liquidity-configuration');
 const toJson=value=>JSON.parse(JSON.stringify(value,(_,v)=>typeof v==='bigint'?v.toString():v));
 const names={vault:'MultiUserVault',rangeManager:'RangeManager',engine:'RangeStrategyEngine',module:'SecureBotModule',treasury:'Treasury',pause:'PauseController',hedge:'AaveHedgeManager',rebate:'GovernanceFeeRebate'};
@@ -47,9 +47,14 @@ async function exportPool(instanceId,manifest,provider,root=path.resolve(__dirna
   runtimes[address.toLowerCase()]=runtime;
   contracts[kind]={address,abi,codeHash:ethers.keccak256(runtime)};
  }
- const receivedLayout=JSON.parse(fs.readFileSync(path.join(root,'pool-layout.json'),'utf8'));
- if(receivedLayout.schema!=='liquidhub.pool-runtime-layout.v1'||receivedLayout.schemaVersion!==1)throw new Error('Missing received native runtime layout');
- const libraries=await discoverLibraries({contracts,layout:receivedLayout[profile===1?'DN':'Standard'],provider,blockTag:reference.number,runtimes});
+ const variant=profile===1?'DN':'Standard'; // EXPOSED and STABLE share the native factory template.
+ const layouts=['pool-layout.json','pool-layout.previous.json'].map(file=>{
+  const received=JSON.parse(fs.readFileSync(path.join(root,file),'utf8'));
+  if(received.schema!=='liquidhub.pool-runtime-layout.v1'||received.schemaVersion!==1||!received[variant])throw new Error('Missing received native runtime layout');
+  return received[variant];
+ });
+ const layout=selectRuntimeLayout(layouts,contracts,runtimes);
+ const libraries=await discoverLibraries({contracts,layout,provider,blockTag:reference.number,runtimes});
  // Admission is mutable by the Safe; export the observed cap, not just the original proposal.
  let currentCap=c.maxPoolTvlUsd;
  if(currentCap!==undefined){

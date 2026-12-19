@@ -34,7 +34,7 @@ contract FutureContractFamilyBaseForkTest is RemotePoolCoordinatorBaseForkTest {
         command.dependencyReviewHash=keccak256(abi.encode(_review(p)));
         command.envelope.instanceId=poolConfig.instanceId;command.envelope.modelId=poolConfig.modelId;command.envelope.configurationHash=keccak256(raw);
         command.authorization.request=G.InstanceRequest(poolConfig.instanceId,poolConfig.modelId,keccak256(raw),p.economicHash,
-            keccak256(abi.encode(block.chainid,address(factory),poolConfig.instanceId,keccak256(raw),predicted)),poolConfig.calibrationDigest,block.chainid,500);
+            keccak256(abi.encode(block.chainid,address(factory),poolConfig.instanceId,keccak256(raw),predicted)),poolConfig.calibrationDigest,block.chainid,500, bytes32(0));
         delete factoryCertificate;delete validatorCertificate;delete riskCertificate;
     }
     function testFutureFamilyRequiresSafeThenInstallsMintsCollectsFeesAndWithdraws() public {

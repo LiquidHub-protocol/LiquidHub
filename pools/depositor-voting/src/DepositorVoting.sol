@@ -511,11 +511,13 @@ contract DepositorVoting is IDepositorSharesJournal {
         if (proposal.parameter == 4) {
             IDepositorParameterTarget(pool.hedge).applyDepositorParameter(4, proposal.value, proposal.hedgeRevision);
             IDepositorStrategyTarget(pool.engine).invalidateDepositorDecision(proposal.engineRevision);
-            registry.requireHfDepositFloor(proposal.pool);
         } else {
             IDepositorParameterTarget(pool.engine)
                 .applyDepositorParameter(proposal.parameter, proposal.value, proposal.engineRevision);
         }
+        IDepositorStrategyTarget(pool.engine).checkpointMarketState();
+        // All five settings can affect maintenance readiness. Use the same chain-local floor after the refresh.
+        registry.requireHfDepositFloor(proposal.pool);
         uint256 queued = queuedSetting[proposal.pool][proposal.parameter];
         if (queued != 0 && _proposals[queued].value == proposal.value) _discardQueued(queued);
         emit ParameterExecuted(id, proposal.pool, proposal.parameter, proposal.value);

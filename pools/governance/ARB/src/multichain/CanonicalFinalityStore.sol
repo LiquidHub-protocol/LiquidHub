@@ -63,6 +63,8 @@ contract CanonicalFinalityStore is ICanonicalFinalizedRoots, IGovernanceCCIPRece
     struct LatestRollupBlock { uint64 number; bytes32 blockHash; }
     mapping(uint256 => mapping(bytes32 => LatestRollupBlock)) public latestRollupBlock;
     mapping(uint256 => bytes32) public pinnedInterfaceVersion;
+    /// @notice Exact calldata of the remote coordinator's one-time initialize call.
+    bytes32 public remoteBootstrapCallHash;
     event VerifierPolicyPinned(uint256 indexed chain, bytes32 indexed network, address indexed client, bytes32 codeHash);
     event VerifierPolicyInstalled(
         uint256 indexed chain, bytes32 indexed network, address indexed client, bytes32 codeHash
@@ -85,6 +87,18 @@ contract CanonicalFinalityStore is ICanonicalFinalizedRoots, IGovernanceCCIPRece
     }
 
     function configureAdmissions(address admissions_) external {
+        _configureAdmissions(admissions_);
+    }
+
+    /// @notice Bind the complete prepared call in the builder's existing one-time handoff.
+    /// Component addresses can depend on the coordinator's CREATE2 address.
+    function configureRemoteAdmissions(address coordinator, bytes32 callHash) external {
+        if (callHash == bytes32(0)) revert InvalidPublication();
+        _configureAdmissions(coordinator);
+        remoteBootstrapCallHash = callHash;
+    }
+
+    function _configureAdmissions(address admissions_) private {
         if (msg.sender != bootstrap || admissions != address(0) || admissions_.code.length == 0) revert Unauthorized();
         admissions = admissions_;
     }

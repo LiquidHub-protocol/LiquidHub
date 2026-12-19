@@ -131,7 +131,8 @@ contract NativeHfEconomicForkTest is NativeFeeRebateBase {
         assertEq(hedge.hfRepairTriggerBps(), 14000);
         assertEq(hedge.reserveHfTargetBps(), 15000);
         assertEq(RangeStrategyEngine(suite.engine).depositorConfigurationRevision(), revision + 1);
-        assertTrue(RangeStrategyEngine(suite.engine).checkpointDue(), "old decision is invalidated");
+        assertFalse(RangeStrategyEngine(suite.engine).checkpointDue(), "the vote refreshes the strategy atomically");
+        assertTrue(RangeStrategyEngine(suite.engine).previewDecision().dataFresh);
     }
 
     function _convergeWithPublicDeposit(uint16 target) private {

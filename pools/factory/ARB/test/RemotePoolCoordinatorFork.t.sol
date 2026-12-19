@@ -3,6 +3,7 @@ pragma solidity 0.8.38;
 import {RemoteTreasuryInstallationGuard} from "liquidhub-governance/GovernanceTreasuryInstallationGuard.sol";
 import {SharedMarketDepositAssertions} from "./SharedMarketDepositAssertions.sol";
 import {Vm}from "forge-std/Vm.sol";
+import {StdStorage, stdStorage} from "forge-std/StdStorage.sol";
 import {RemotePoolCoordinator}from "../src/remote/RemotePoolCoordinator.sol";
 import {RemoteNetworkValidation}from "../src/remote/RemoteNetworkValidation.sol";
 import {RemoteInstallationValidation}from "../src/remote/RemoteInstallationValidation.sol";
@@ -113,16 +114,19 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
     function _role(bytes32 role,bytes memory prefix)internal{roles.push(role);prefixes.push(prefix);}
     function _index(bytes32 role)internal view returns(uint256){for(uint256 i;i<roles.length;++i)if(roles[i]==role)return i;revert("Missing role");}
     function _codeLeaves()internal view returns(bytes32[]memory list){list=new bytes32[](32);for(uint256 i;i<roles.length;++i)list[i]=keccak256(abi.encode(roles[i],keccak256(prefixes[i])));}
+    function _modelCode(G.Profile profile) internal pure returns (bytes[] memory code) {
+        code=new bytes[](profile==G.Profile.DN?7:6);
+        if(profile==G.Profile.DN){
+            code[0]=type(DnPause).creationCode;code[1]=type(DnVault).creationCode;code[2]=type(DnRange).creationCode;
+            code[3]=type(DnHedge).creationCode;code[4]=type(DnEngine).creationCode;code[5]=type(DnModule).creationCode;code[6]=type(GovernanceFeeRebate).creationCode;
+        }else{
+            code[0]=type(PauseController).creationCode;code[1]=type(Vault).creationCode;code[2]=type(RangeManager).creationCode;
+            code[3]=type(Engine).creationCode;code[4]=type(SecureBotModule).creationCode;code[5]=type(GovernanceFeeRebate).creationCode;
+        }
+    }
     function _protectedTemplates()internal pure returns(bytes32[3]memory templates){
         for(uint8 profile;profile<3;++profile){
-            bytes[]memory code=new bytes[](profile==1?7:6);
-            if(profile==1){
-                code[0]=type(DnPause).creationCode;code[1]=type(DnVault).creationCode;code[2]=type(DnRange).creationCode;
-                code[3]=type(DnHedge).creationCode;code[4]=type(DnEngine).creationCode;code[5]=type(DnModule).creationCode;code[6]=type(GovernanceFeeRebate).creationCode;
-            }else{
-                code[0]=type(PauseController).creationCode;code[1]=type(Vault).creationCode;code[2]=type(RangeManager).creationCode;
-                code[3]=type(Engine).creationCode;code[4]=type(SecureBotModule).creationCode;code[5]=type(GovernanceFeeRebate).creationCode;
-            }
+            bytes[] memory code = _modelCode(G.Profile(profile));
             bytes32[]memory leaves=new bytes32[](8);
             for(uint8 i;i<code.length;++i)leaves[i]=keccak256(abi.encode(i,keccak256(code[i]),keccak256(abi.encode("LIQUIDHUB_NATIVE_V3_CONSTRUCTOR_V1",profile,i))));
             templates[profile]=_root(leaves);
@@ -175,7 +179,8 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
         cfg.installationValidation=_deploy("REMOTE_INSTALL_VALIDATION","");cfg.installationValidationCreationHash=keccak256(prefixes[_index("REMOTE_INSTALL_VALIDATION")]);
         roots=CanonicalFinalityStore(_deploy("FINALITY_STORE",abi.encode(address(this),cfg.ethereumStateOracle,CCIP)));cfg.finalityStore=address(roots);
         verifier=FinalizedStateProofVerifier(_deploy("STATE_VERIFIER",abi.encode(roots)));cfg.commandVerifier=address(verifier);
-        coordinator=RemotePoolCoordinator(_deploy("REMOTE_COORDINATOR",abi.encode(cfg)));roots.configureAdmissions(address(coordinator));
+        cfg.settlementUsdFeed=_deploy("NATIVE_USD_FEED",abi.encode(USDC_FEED,SEQUENCER,uint256(3600)));
+        coordinator=RemotePoolCoordinator(_deploy("REMOTE_COORDINATOR",abi.encode(cfg)));
         components.registry=_deploy("REGISTRY",abi.encode(address(coordinator)));
         components.voting=_deploy("DEPOSITOR_VOTING",abi.encode(components.registry));
         components.exposure=_deploy("EXPOSURE_JOURNAL",abi.encode(address(coordinator)));
@@ -188,7 +193,7 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
         components.checkpointJournal=_deploy("CHECKPOINT_JOURNAL",abi.encode(components.exposure,address(0),cfg.network));
         components.admissionGuard=_deploy("ADMISSION_GUARD",abi.encode(address(coordinator),cfg.founder,address(coordinator),coordinator.treasuryInstallationGuard()));
         components.nativeUsdFeed=_deploy("NATIVE_USD_FEED",abi.encode(ETH_FEED,SEQUENCER,uint256(3600)));
-        components.settlementUsdFeed=_deploy("NATIVE_USD_FEED",abi.encode(USDC_FEED,SEQUENCER,uint256(3600)));
+        components.settlementUsdFeed=cfg.settlementUsdFeed;
         components.treasuryMarketRisk=_deploy("MARKET_RISK",abi.encode(components.registry));
         riskCertificate=certificates[certificates.length-1];
         uint256 li=_index("PORTABLE_LIBRARIES");
@@ -197,6 +202,9 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
         uint256 pt=_index("PROTECTED_TEMPLATES");
         certificates.push(N.ComponentCertificate("PROTECTED_TEMPLATES",address(deployer),keccak256(prefixes[pt]),
             abi.encode(_protectedTemplates(),_proof(_codeLeaves(),pt))));
+        roots.configureRemoteAdmissions(address(coordinator), keccak256(abi.encodeCall(
+            RemotePoolCoordinator.initialize, (components, certificates, homePolicy)
+        )));
         beforeNetworkInitialization=vm.snapshotState();
         coordinator.initialize(components,certificates,homePolicy);
         _preparePool(bytes32("SUSHISWAP_V3"),false);
@@ -233,10 +241,17 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
 
     function _prepareModel(bytes32 protocol,G.Profile profile) internal {
         delete poolPrefixes;delete poolProofs;
-        poolPrefixes.push(type(PauseController).creationCode);poolPrefixes.push(type(Vault).creationCode);poolPrefixes.push(type(RangeManager).creationCode);
-        poolPrefixes.push(type(Engine).creationCode);poolPrefixes.push(type(SecureBotModule).creationCode);poolPrefixes.push(type(GovernanceFeeRebate).creationCode);
-        bytes32[]memory leaves=new bytes32[](8);for(uint8 i;i<6;++i)leaves[i]=keccak256(abi.encode(i,keccak256(poolPrefixes[i]),validator.argumentSchema(profile,i)));
-        for(uint256 i;i<6;++i){bytes32[]memory copy=new bytes32[](8);for(uint256 j;j<8;++j)copy[j]=leaves[j];poolProofs.push(_proof(copy,i));}
+        bytes[] memory code = _modelCode(profile);
+        bytes32[] memory leaves = new bytes32[](8);
+        for (uint8 i; i < code.length; ++i) {
+            poolPrefixes.push(code[i]);
+            leaves[i] = keccak256(abi.encode(i, keccak256(code[i]), validator.argumentSchema(profile, i)));
+        }
+        for (uint256 i; i < code.length; ++i) {
+            bytes32[] memory copy = new bytes32[](8);
+            for (uint256 j; j < leaves.length; ++j) copy[j] = leaves[j];
+            poolProofs.push(_proof(copy, i));
+        }
         G.ModelPublication memory p=G.ModelPublication(poolConfig.modelId,block.chainid,protocol,address(factory),address(factory).codehash,address(validator),address(validator).codehash,_root(leaves),validator.economicHash(poolConfig),validator.configurationDomain(),bytes32(0),keccak256("local fixture review"),profile);
         _prepareCommand(p);
     }
@@ -244,10 +259,9 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
     function _poolConfiguration() internal view virtual returns (bytes memory) { return abi.encode(poolConfig); }
 
     function _prepareCommand(G.ModelPublication memory p) internal virtual {
-        bytes memory data=_poolConfiguration();address workspace=factory.predictedInstaller(poolConfig.instanceId,validator,p.templateRoot,p.profile,data);
-        F.Suite memory suite=F.Suite(_create(workspace,1),_create(workspace,2),_create(workspace,3),address(0),_create(workspace,4),_create(workspace,5),_create(workspace,6));
-        bytes32 installHash=keccak256(abi.encode(block.chainid,address(factory),poolConfig.instanceId,keccak256(data),suite));
-        G.InstanceRequest memory r=G.InstanceRequest(poolConfig.instanceId,poolConfig.modelId,keccak256(data),p.economicHash,installHash,poolConfig.calibrationDigest,block.chainid,poolConfig.fee);
+        bytes memory data = _poolConfiguration();
+        bytes32 installHash = factory.previewInstallationHash(poolConfig.instanceId,validator,p.templateRoot,p.profile,data);
+        G.InstanceRequest memory r=G.InstanceRequest(poolConfig.instanceId,poolConfig.modelId,keccak256(data),p.economicHash,installHash,poolConfig.calibrationDigest,block.chainid,poolConfig.fee, poolConfig.botOperator == address(0) ? keccak256("tested RPC capabilities") : bytes32(0));
         uint64 now_=uint64(block.timestamp);bytes32 decision=keccak256("injected adopted source decision");
         G.InstanceAuthorization memory a=G.InstanceAuthorization(r,decision,bytes32(0),address(0),now_,now_,0,1,1,1,G.InstanceState.Available);
         Gateway.Envelope memory e=Gateway.Envelope(Gateway.Kind.Installation,42161,block.chainid,decision,poolConfig.instanceId,poolConfig.modelId,keccak256(data),bytes32(0),1,now_,now_+47 days,0);
@@ -308,7 +322,7 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
     }
     function _preparedSuite()internal returns(F.Suite memory suite){
         _import();vm.prank(keeper);address workspace=factory.start(poolConfig.instanceId,command.configuration,poolPrefixes[0],poolProofs[0]);
-        for(uint256 i=1;i<6;++i){vm.prank(keeper);factory.advance(poolConfig.instanceId,poolPrefixes[i],poolProofs[i]);}
+        for(uint256 i=1;i<poolPrefixes.length;++i){vm.prank(keeper);factory.advance(poolConfig.instanceId,poolPrefixes[i],poolProofs[i]);}
         suite=PoolSuiteInstaller(workspace).suite();
         vm.prank(keeper);vm.expectRevert();
         Treasury(payable(components.treasury)).installApprovedSource(poolConfig.instanceId,address(factory));
@@ -393,7 +407,8 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
         bool usdcFirst=poolConfig.token0==USDC;
         deal(USDC,user,amountUsdc);vm.startPrank(user);IERC20(USDC).approve(suite.vault,amountUsdc);
         Vault(payable(suite.vault)).deposit(usdcFirst?amountUsdc:0,usdcFirst?0:amountUsdc);vm.stopPrank();
-        vm.prank(keeper);Engine(suite.engine).checkpointMarketState();RangeManager(suite.rangeManager).refreshPriceCache();
+        if (Engine(suite.engine).checkpointDue()) { vm.prank(keeper); Engine(suite.engine).checkpointMarketState(); }
+        RangeManager(suite.rangeManager).refreshPriceCache();
         (bool zero,uint256 amount)=Vault(payable(suite.vault)).getDepositSwapParams();uint256[]memory inputs=new uint256[](amount==0?0:1);uint256[]memory outputs=new uint256[](inputs.length);
         if(amount>0){(uint128 p0,uint128 p1,,,,)=RangeManager(suite.rangeManager).priceCache();inputs[0]=amount;
             uint256 unit0=10**uint256(poolConfig.decimals0); uint256 unit1=10**uint256(poolConfig.decimals1);
@@ -410,6 +425,31 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
 }
 
 contract RemotePoolCoordinatorBaseForkTest is RemotePoolCoordinatorBaseFixture {
+    using stdStorage for StdStorage;
+
+    function testManualRegistrationRequiresTheBaseSafeAsTreasurySigner() public {
+        F.Suite memory suite = _preparedSuite();
+        PoolSuiteInstaller installer = PoolSuiteInstaller(factory.installers(poolConfig.instanceId));
+        vm.prank(address(factory));
+        installer.configure();
+        Treasury treasury = Treasury(payable(components.treasury));
+        uint256 beforeRegistration = vm.snapshotState();
+        stdstore.target(address(treasury)).sig("company()").enable_packed_slots().checked_write(keeper);
+        vm.prank(cfg.companySafe);
+        vm.expectRevert(RemoteTreasuryInstallationGuard.InvalidPublication.selector);
+        coordinator.registerCompanyVault(suite.vault, suite.engine, suite.hedge, poolConfig.modelId,
+            uint8(command.model.profile), command.model.protocolId, 1);
+        assertFalse(coordinator.companyInstalled(suite.vault));
+        assertFalse(Registry(components.registry).isRegistered(suite.vault));
+        assertTrue(vm.revertToState(beforeRegistration));
+        assertEq(treasury.company(), cfg.companySafe);
+        vm.prank(cfg.companySafe);
+        coordinator.registerCompanyVault(suite.vault, suite.engine, suite.hedge, poolConfig.modelId,
+            uint8(command.model.profile), command.model.protocolId, 1);
+        assertTrue(coordinator.companyInstalled(suite.vault));
+        assertTrue(Registry(components.registry).isRegistered(suite.vault));
+    }
+
     function testNativeFeesSettleBeforeAnyPoolIsInstalled() public {
         Treasury t=Treasury(payable(components.treasury));
         assertTrue(t.assetSealed(WETH));assertTrue(t.assetSealed(USDC));
@@ -799,9 +839,28 @@ contract RemotePoolCoordinatorBaseForkTest is RemotePoolCoordinatorBaseFixture {
         N.Config memory candidate=cfg;
         RemoteNetworkValidation validation=coordinator.networkValidation();
         validation.assertNetwork(address(coordinator),candidate,components,certificates,homePolicy);
+        candidate.settlementUsdFeed=components.nativeUsdFeed;
+        vm.expectRevert(RemoteNetworkValidation.InvalidComponent.selector);
+        validation.assertNetwork(address(coordinator),candidate,components,certificates,homePolicy);
+        candidate.settlementUsdFeed=cfg.settlementUsdFeed;
         candidate.nativeOraclePolicyHash=keccak256(abi.encode(WETH,USDC_FEED,SEQUENCER,uint256(3600)));
         vm.expectRevert(RemoteNetworkValidation.InvalidComponent.selector);
         validation.assertNetwork(address(coordinator),candidate,components,certificates,homePolicy);
+    }
+    function testOnlyTheCommittedNetworkCanInitializeEvenWithCertifiedComponents() public {
+        assertTrue(vm.revertToState(beforeNetworkInitialization));
+        N.Components memory altered = components;
+        altered.settlementUsdFeed = components.nativeUsdFeed;
+        address initialTreasuryOwner = Treasury(payable(components.treasury)).owner();
+        vm.expectRevert(RemotePoolCoordinator.InvalidComponent.selector);
+        coordinator.initialize(altered, certificates, homePolicy);
+        assertFalse(coordinator.installationSealed());
+        assertEq(coordinator.networkComponents().treasury, address(0));
+        assertEq(Treasury(payable(components.treasury)).owner(), initialTreasuryOwner);
+        vm.prank(address(0xBEEF));
+        coordinator.initialize(components, certificates, homePolicy);
+        assertTrue(coordinator.installationSealed());
+        assertEq(Treasury(payable(components.treasury)).owner(), cfg.companySafe);
     }
     function testSafeQuarantineAfterReserveGuardsContinuationAndFinish() public {
         _import();_start();
@@ -914,10 +973,9 @@ contract RemotePoolCoordinatorBaseForkTest is RemotePoolCoordinatorBaseFixture {
         vm.expectRevert(Registry.ActivePoolFloor.selector);
         registry.requireDepositFloor(target);
         vm.prank(cfg.companySafe);peerPause.unpauseInflows();
-        for (uint256 i; i < 6; ++i) {
-            RangeManager manager = RangeManager(address(Vault(payable(registry.vaultAt(i))).rangeManager()));
-            manager.refreshPriceCache();
-        }
+        vm.warp(vm.getBlockTimestamp() + 1 hours);
+        vm.roll(vm.getBlockNumber() + 1);
+        _refreshFloorPeers(registry, keeper);
         registry.requireDepositFloor(target);
     }
 
@@ -965,10 +1023,7 @@ contract RemotePoolCoordinatorBaseForkTest is RemotePoolCoordinatorBaseFixture {
         _startFiveInvestablePeers();
         vm.warp(uint256(eta) + 1 days);
         Registry registry = Registry(components.registry);
-        for (uint256 i; i < registry.vaultCount(); ++i) {
-            address manager = address(Vault(payable(registry.vaultAt(i))).rangeManager());
-            RangeManager(manager).refreshPriceCache();
-        }
+        _refreshFloorPeers(registry, keeper);
         (FinalizedStateProofVerifier.State memory state,bytes[] memory proof) =
             _state(N.capacityKey(block.chainid,pool,7),keccak256(abi.encode(uint8(0),eta)));
         coordinator.applyCapacity(pool,7,0,eta,state,proof);
@@ -1096,6 +1151,14 @@ contract RemotePoolCoordinatorBaseForkTest is RemotePoolCoordinatorBaseFixture {
         bytes32 key=keccak256(abi.encode(p));
         vm.prank(keeper);vm.expectRevert();coordinator.approveCompanyModel(p);
         assertFalse(coordinator.installationBook().companyApprovedModels(key));
+        bytes32 runtimeHash = p.factoryCodeHash;
+        p.factoryCodeHash = keccak256("different factory runtime");
+        vm.prank(cfg.companySafe);vm.expectRevert();coordinator.approveCompanyModel(p);
+        p.factoryCodeHash = runtimeHash;
+        runtimeHash = p.validatorCodeHash;
+        p.validatorCodeHash = keccak256("different validator runtime");
+        vm.prank(cfg.companySafe);vm.expectRevert();coordinator.approveCompanyModel(p);
+        p.validatorCodeHash = runtimeHash;
         vm.prank(cfg.companySafe);coordinator.approveCompanyModel(p);
         assertTrue(coordinator.installationBook().companyApprovedModels(key));
         G.ModelPublication memory changed=p;changed.templateRoot=keccak256("unapproved template");
@@ -1141,7 +1204,7 @@ contract RemoteMemberRevenueBaseForkTest is RemotePoolCoordinatorBaseFixture {
         poolConfig.botOperator = address(0);
         _prepareCommand(command.model);
         vm.deal(keeper,1 ether);
-        vm.prank(keeper); factory.attestKeeper(command.configuration);
+        vm.prank(keeper); factory.attestKeeper(command.configuration, "tested RPC capabilities", 2);
         F.Suite memory suite = _installedSuite();
         GovernanceFeeRebate escrow = GovernanceFeeRebate(suite.rebate);
         assertEq(escrow.poolAuthor(),AUTHOR);

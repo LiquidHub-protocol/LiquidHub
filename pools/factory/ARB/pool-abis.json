@@ -187,6 +187,19 @@
       },
       {
         "type": "function",
+        "name": "depositMaintenanceReady",
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ],
+        "stateMutability": "view"
+      },
+      {
+        "type": "function",
         "name": "depositMaxCacheAge",
         "inputs": [],
         "outputs": [
@@ -1758,6 +1771,42 @@
         "inputs": [],
         "outputs": [],
         "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
+        "name": "applyReviewedDependency",
+        "inputs": [
+          {
+            "name": "role",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "replacement",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "routes",
+            "type": "bytes",
+            "internalType": "bytes"
+          }
+        ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
+        "name": "authorizedExecutorCount",
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ],
+        "stateMutability": "view"
       },
       {
         "type": "function",
@@ -4080,6 +4129,13 @@
       },
       {
         "type": "function",
+        "name": "invalidateOracleDecision",
+        "inputs": [],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
         "name": "learningInfluenceBps",
         "inputs": [],
         "outputs": [
@@ -4620,6 +4676,29 @@
             ]
           }
         ],
+        "stateMutability": "view"
+      },
+      {
+        "type": "function",
+        "name": "validateMintRange",
+        "inputs": [
+          {
+            "name": "lower",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "upper",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "liveTick",
+            "type": "int24",
+            "internalType": "int24"
+          }
+        ],
+        "outputs": [],
         "stateMutability": "view"
       },
       {
@@ -9703,6 +9782,34 @@
       },
       {
         "type": "function",
+        "name": "applyReviewedDependency",
+        "inputs": [
+          {
+            "name": "role",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "replacement",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "routes",
+            "type": "bytes",
+            "internalType": "bytes"
+          },
+          {
+            "name": "configuration",
+            "type": "bytes",
+            "internalType": "bytes"
+          }
+        ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
         "name": "bindVault",
         "inputs": [
           {
@@ -10893,6 +11000,19 @@
       },
       {
         "type": "function",
+        "name": "authorRateSafe",
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "",
+            "type": "address",
+            "internalType": "address"
+          }
+        ],
+        "stateMutability": "view"
+      },
+      {
+        "type": "function",
         "name": "boundaryBlock",
         "inputs": [],
         "outputs": [
@@ -11317,6 +11437,19 @@
       },
       {
         "type": "function",
+        "name": "setAuthorRateBps",
+        "inputs": [
+          {
+            "name": "newBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          }
+        ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
         "name": "setShares",
         "inputs": [
           {
@@ -11606,6 +11739,25 @@
       },
       {
         "type": "event",
+        "name": "AuthorRateChanged",
+        "inputs": [
+          {
+            "name": "previousBps",
+            "type": "uint16",
+            "indexed": false,
+            "internalType": "uint16"
+          },
+          {
+            "name": "newBps",
+            "type": "uint16",
+            "indexed": false,
+            "internalType": "uint16"
+          }
+        ],
+        "anonymous": false
+      },
+      {
+        "type": "event",
         "name": "Claimed",
         "inputs": [
           {
@@ -11706,7 +11858,17 @@
       },
       {
         "type": "error",
+        "name": "AuthorRateSafeOnly",
+        "inputs": []
+      },
+      {
+        "type": "error",
         "name": "CollectorOnly",
+        "inputs": []
+      },
+      {
+        "type": "error",
+        "name": "InvalidAuthorRate",
         "inputs": []
       },
       {
@@ -12636,6 +12798,19 @@
         ],
         "outputs": [],
         "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
+        "name": "depositMaintenanceReady",
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ],
+        "stateMutability": "view"
       },
       {
         "type": "function",
@@ -14375,6 +14550,42 @@
         "inputs": [],
         "outputs": [],
         "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
+        "name": "applyReviewedDependency",
+        "inputs": [
+          {
+            "name": "role",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "replacement",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "routes",
+            "type": "bytes",
+            "internalType": "bytes"
+          }
+        ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
+        "name": "authorizedExecutorCount",
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ],
+        "stateMutability": "view"
       },
       {
         "type": "function",
@@ -16590,6 +16801,35 @@
       },
       {
         "type": "function",
+        "name": "depositFeesFitHedge",
+        "inputs": [
+          {
+            "name": "targetShort",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "effectiveShort",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "threshold",
+            "type": "uint16",
+            "internalType": "uint16"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ],
+        "stateMutability": "view"
+      },
+      {
+        "type": "function",
         "name": "depositorConfigurationRevision",
         "inputs": [],
         "outputs": [
@@ -16768,6 +17008,13 @@
             "internalType": "uint256"
           }
         ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
+        "name": "invalidateOracleDecision",
+        "inputs": [],
         "outputs": [],
         "stateMutability": "nonpayable"
       },
@@ -17323,6 +17570,29 @@
             ]
           }
         ],
+        "stateMutability": "view"
+      },
+      {
+        "type": "function",
+        "name": "validateMintRange",
+        "inputs": [
+          {
+            "name": "lower",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "upper",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "liveTick",
+            "type": "int24",
+            "internalType": "int24"
+          }
+        ],
+        "outputs": [],
         "stateMutability": "view"
       },
       {
@@ -22516,6 +22786,34 @@
       },
       {
         "type": "function",
+        "name": "applyReviewedDependency",
+        "inputs": [
+          {
+            "name": "role",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "replacement",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "routes",
+            "type": "bytes",
+            "internalType": "bytes"
+          },
+          {
+            "name": "configuration",
+            "type": "bytes",
+            "internalType": "bytes"
+          }
+        ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
         "name": "bindVault",
         "inputs": [
           {
@@ -24225,6 +24523,19 @@
       },
       {
         "type": "function",
+        "name": "replacePoolSwapRouter",
+        "inputs": [
+          {
+            "name": "replacement",
+            "type": "address",
+            "internalType": "address"
+          }
+        ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
         "name": "reserveHfTargetBps",
         "inputs": [],
         "outputs": [
@@ -25181,6 +25492,19 @@
       },
       {
         "type": "function",
+        "name": "authorRateSafe",
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "",
+            "type": "address",
+            "internalType": "address"
+          }
+        ],
+        "stateMutability": "view"
+      },
+      {
+        "type": "function",
         "name": "boundaryBlock",
         "inputs": [],
         "outputs": [
@@ -25605,6 +25929,19 @@
       },
       {
         "type": "function",
+        "name": "setAuthorRateBps",
+        "inputs": [
+          {
+            "name": "newBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          }
+        ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+      },
+      {
+        "type": "function",
         "name": "setShares",
         "inputs": [
           {
@@ -25894,6 +26231,25 @@
       },
       {
         "type": "event",
+        "name": "AuthorRateChanged",
+        "inputs": [
+          {
+            "name": "previousBps",
+            "type": "uint16",
+            "indexed": false,
+            "internalType": "uint16"
+          },
+          {
+            "name": "newBps",
+            "type": "uint16",
+            "indexed": false,
+            "internalType": "uint16"
+          }
+        ],
+        "anonymous": false
+      },
+      {
+        "type": "event",
         "name": "Claimed",
         "inputs": [
           {
@@ -25994,7 +26350,17 @@
       },
       {
         "type": "error",
+        "name": "AuthorRateSafeOnly",
+        "inputs": []
+      },
+      {
+        "type": "error",
         "name": "CollectorOnly",
+        "inputs": []
+      },
+      {
+        "type": "error",
+        "name": "InvalidAuthorRate",
         "inputs": []
       },
       {
