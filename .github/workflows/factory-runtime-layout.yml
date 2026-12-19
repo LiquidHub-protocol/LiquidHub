@@ -1,0 +1,101 @@
+name: Public factory runtime layout
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-factory-runtime-layout-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compiled-layout:
+    name: Factory compiled runtime layout
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.4
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with:
+          version: v1.10.1
+          cache: false
+
+      - name: Install checksum-verified Solidity compiler
+        shell: bash
+        run: |
+          solc="$RUNNER_TEMP/solc-0.8.38"
+          curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 --retry 3 \
+            https://raw.githubusercontent.com/argotorg/solc-bin/gh-pages/linux-amd64/solc-linux-amd64-v0.8.38+commit.1835d247 \
+            --output "$solc"
+          printf '%s  %s\n' 65c3180a336eabb6bdc4bbd49cc405aeb233976964ae6c11fba2a6c8be8f3243 "$solc" | sha256sum --check
+          chmod 755 "$solc"
+
+      - name: Prepare pinned contract dependencies
+        shell: bash
+        run: |
+          fixes=registry/contracts/ci-overrides
+          standard=pools/UNI-ARB-WETH-USDC
+          dn=pools/UNI-ARB-WETH-USDC-DN
+          registry=registry/contracts
+          fetch() {
+            git clone --quiet --depth 1 --branch "$3" "https://github.com/$2.git" "$1"
+            test "$(git -C "$1" rev-parse HEAD)" = "$4"
+          }
+          prepare_base() {
+            local lib="$1/lib"
+            mkdir "$lib"
+            fetch "$lib/forge-std" foundry-rs/forge-std "$2" "$3"
+            fetch "$lib/openzeppelin-contracts" OpenZeppelin/openzeppelin-contracts v4.8.3 0a25c1940ca220686588c4af3ec526f725fe2582
+            node "$fixes/patch-solidity-compatibility.cjs" "$lib/forge-std/src" forge-std
+            node "$fixes/patch-solidity-compatibility.cjs" "$lib/openzeppelin-contracts/contracts" openzeppelin
+          }
+          prepare_base "$standard" v1.9.7 77041d2ce690e692d6e03cc812b57d1ddaa4d505
+          lib="$standard/lib"
+          fetch "$lib/chainlink-brownie-contracts" smartcontractkit/chainlink-brownie-contracts 1.3.0 5cb41fbc9b525338b6098da5ea7dd0b7e92f89e4
+          fetch "$lib/v3-core" Uniswap/v3-core v1.0.0 e3589b192d0be27e100cd0daaf6c97204fdb1899
+          fetch "$lib/v3-periphery" Uniswap/v3-periphery v1.0.0 464a8a49611272f7349c970e0fadb7ec1d3c1086
+          cp "$fixes/PoolAddress.sol" "$lib/v3-periphery/contracts/libraries/PoolAddress.sol"
+          for file in IERC721.sol IERC721Metadata.sol IERC721Enumerable.sol; do
+            cp "$fixes/$file" "$lib/openzeppelin-contracts/contracts/token/ERC721/$file"
+          done
+          cp -R "$lib" "$dn/lib"
+          prepare_base "$registry" v1.16.1 620536fa5277db4e3fd46772d5cbc1ea0696fb43
+          for project in "$standard" "$dn" "$registry"; do
+            (cd "$project" && sha256sum --check foundry-dependencies.sha256)
+          done
+
+      - name: Compile Standard, Delta Neutral and the governance rebate
+        shell: bash
+        run: |
+          solc="$RUNNER_TEMP/solc-0.8.38"
+          for project in pools/UNI-ARB-WETH-USDC pools/UNI-ARB-WETH-USDC-DN; do
+            forge build --root "$project" --use "$solc" --offline --skip test --skip script
+          done
+          cd pools/governance/ARB
+          forge build --use "$solc" --offline --skip test --skip script src/GovernanceFeeRebate.sol
+
+      # The factory CLI already resolves ethers from this locked package.
+      - name: Install locked JavaScript dependencies
+        working-directory: calibration
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Require both compiled runtime tests to pass
+        shell: bash
+        env:
+          LIQUIDHUB_CI_ABI: 'true'
+        run: |
+          results="$RUNNER_TEMP/factory-runtime-tests.tap"
+          node --test --test-reporter=tap --test-name-pattern='^actual compiled ' \
+            pools/factory/ARB/scripts/runtime-layout.test.js | tee "$results"
+          grep -Fx '# pass 2' "$results"
+          grep -Fx '# skipped 0' "$results"
