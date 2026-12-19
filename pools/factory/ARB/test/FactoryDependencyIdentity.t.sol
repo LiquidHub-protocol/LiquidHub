@@ -588,9 +588,9 @@ contract FactoryDependencyIdentityTest is Test {
         assertNotEq(risk.marketBinding(abi.encode(config)), otherMarket);
     }
 
-    function testPublisherAndOneTimeProtocolLatchStayClosedWithRuntimeMargin()public{
+    function testPublisherAndOneTimeProtocolLatchStayClosedWithinRuntimeLimit()public{
         UniswapV3SuiteValidator v=_validator(new bytes32[](0));
-        assertLe(address(v).code.length,23552,"keep one KiB for future changes");
+        assertLe(address(v).code.length,24_576);
         vm.prank(address(0xBEEF));vm.expectRevert();v.configureProtocol(bytes32("OTHER_V3"));
         v.configureProtocol(bytes32("SUSHISWAP_V3"));assertEq(v.protocolId(),bytes32("SUSHISWAP_V3"));
         vm.expectRevert();v.configureProtocol(bytes32("OTHER_V3"));

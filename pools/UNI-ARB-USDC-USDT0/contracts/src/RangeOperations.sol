@@ -459,9 +459,7 @@ library RangeOperations {
         }
     }
 
-    /// @notice Retrait d'urgence: transfere min(requested, balance) de chaque token vers recipient (deplace depuis RangeManager).
-
-    /// @notice Swap exact-input single via SwapRouter + fee optionnelle au treasury (deplace depuis RangeManager).
+    /// @notice Exact-input swap through the configured router, with an optional two-hop path.
     function executeSwapCore(
         address tokenIn,
         address tokenOut,
@@ -476,6 +474,10 @@ library RangeOperations {
         if (amountIn == 0) revert E45();
         uint256 balanceBefore = IERC20(tokenIn).balanceOf(contractAddress);
         if (balanceBefore < amountIn) revert E46();
+        uint256 beforeOut = IERC20(tokenOut).balanceOf(contractAddress);
+        // All attempts use the same router. A reverting attempt restores its exact allowance.
+        IERC20(tokenIn).safeApprove(address(swapRouter), 0);
+        IERC20(tokenIn).safeApprove(address(swapRouter), amountIn);
 
         // The stable LP pool may be too shallow for its own rebalance swap. Use the fixed
         // USDC/WETH/USDT0 route first; the caller has already imposed the Chainlink minOut.
@@ -498,7 +500,9 @@ library RangeOperations {
                     ) returns (
                     uint256 bridgedOut
                 ) {
-                    if (balanceBefore - IERC20(tokenIn).balanceOf(contractAddress) != amountIn) {
+                    IERC20(tokenIn).safeApprove(address(swapRouter), 0);
+                    if (bridgedOut < minAmountOut || IERC20(tokenOut).balanceOf(contractAddress) - beforeOut != bridgedOut
+                        || balanceBefore - IERC20(tokenIn).balanceOf(contractAddress) != amountIn) {
                         revert PartialFill();
                     }
                     return bridgedOut;
@@ -506,9 +510,6 @@ library RangeOperations {
             }
         }
 
-        uint256 beforeOut = IERC20(tokenOut).balanceOf(contractAddress);
-        IERC20(tokenIn).safeApprove(address(swapRouter), 0);
-        IERC20(tokenIn).safeApprove(address(swapRouter), amountIn);
         amountOut = swapRouter.exactInputSingle(
             ISwapRouter.ExactInputSingleParams({
                 tokenIn: tokenIn,

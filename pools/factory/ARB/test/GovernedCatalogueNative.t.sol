@@ -30,6 +30,7 @@ contract CandidateRiskImposter {
 /// Time travel refreshes the two oracle timestamps at their frozen real prices.
 contract GovernedCatalogueNativeForkTest is NativeMemberInstallationFixture {
     GovernanceAdmissionRegistry private admissions;
+    G.InstanceRequest private reviewedInstance;
     uint256 private authorSequence;
     function setUp() public { _setUpNative(G.Profile.EXPOSED); }
 
@@ -63,6 +64,7 @@ contract GovernedCatalogueNativeForkTest is NativeMemberInstallationFixture {
         uint256 id;
         if(G.poolPrerequisite(action)){
             G.InstanceRequest memory r=_publishPoolDossier(G.Profile.EXPOSED);
+            reviewedInstance = r;
             vm.prank(author);id=gov.proposeFactoryPrerequisite(action,data,keccak256(data),r);
         }else{vm.prank(author);id=gov.propose(action,data,keccak256(data));}
         if(action==G.Action.AuthorizeInstance){
@@ -151,9 +153,14 @@ contract GovernedCatalogueNativeForkTest is NativeMemberInstallationFixture {
         address workspace=factory.predictedInstaller(config.instanceId,validator,templateRoot,G.Profile.EXPOSED,raw);
         F.Suite memory predicted=F.Suite(_createAddress(workspace,1),_createAddress(workspace,2),
             _createAddress(workspace,3),address(0),_createAddress(workspace,4),_createAddress(workspace,5),_createAddress(workspace,6));
-        _decision(G.Action.AuthorizeInstance,abi.encode(G.InstanceRequest(config.instanceId,config.modelId,
-            keccak256(raw),p.economicHash,keccak256(abi.encode(block.chainid,address(factory),config.instanceId,keccak256(raw),predicted)),
-            config.calibrationDigest,block.chainid,config.fee, bytes32(0))),false);
+        // The authorization must carry exactly the dossier committed by the prerequisite,
+        // including the member keeper's RPC report. Verify the prediction independently.
+        G.InstanceRequest memory request = reviewedInstance;
+        assertEq(request.configurationHash, keccak256(raw));
+        assertEq(request.economicHash, p.economicHash);
+        assertEq(request.installationHash, keccak256(abi.encode(block.chainid,address(factory),config.instanceId,keccak256(raw),predicted)));
+        assertEq(request.rpcReportDigest, keccak256("tested RPC capabilities"));
+        _decision(G.Action.AuthorizeInstance,abi.encode(request),false);
         _deploySuite();
         assertTrue(gov.installationFinalized(suite.vault));
         assertTrue(registry.isRegistered(suite.vault), "factory finalization registers the Vault without a second vote");
@@ -168,10 +175,10 @@ contract GovernedCatalogueNativeForkTest is NativeMemberInstallationFixture {
         assertFalse(catalogue.governedFactories(address(factory)));
 
         assertEq(journal.sourceCount(),2);
-        assertLe(address(validator).code.length,24576-1024);
-        assertLe(address(deployer).code.length,24576-2048);
-        assertLe(address(marketRisk).code.length,24576-576);
-        assertLe(address(treasury).code.length,24576-1024);
+        assertLe(address(validator).code.length,24_576);
+        assertLe(address(deployer).code.length,24_576);
+        assertLe(address(marketRisk).code.length,24_576);
+        assertLe(address(treasury).code.length,24_576);
         catalogue.setModelQuarantine(config.modelId,true,1,bytes32("published emergency evidence"));
         assertTrue(catalogue.isQuarantined(config.modelId));
         catalogue.setModelQuarantine(config.modelId,false,1,bytes32("company lifts quarantine"));

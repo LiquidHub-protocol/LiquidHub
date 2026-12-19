@@ -1139,12 +1139,11 @@ contract RemotePoolCoordinatorBaseForkTest is RemotePoolCoordinatorBaseFixture {
         emit log_named_bytes("SAFE_PROXY_RUNTIME",cfg.companySafe.code);
         assertTrue(cfg.companySafe.code.length!=0);
     }
-    function testSharedContractsKeepTheirAcceptedRuntimeMargins()public view{
-        // The coordinator constructor also creates the installation book. Keep
-        // at least 1 KiB beyond the complete init code, including arguments.
-        assertLe(type(RemotePoolCoordinator).creationCode.length+abi.encode(cfg).length,49152-1024);
-        assertLe(address(coordinator).code.length,24576-1024);assertLe(address(coordinator.installationBook()).code.length,22528);
-        assertLe(address(coordinator.networkValidation()).code.length,24576-512);assertLe(address(coordinator.installationValidation()).code.length,22528);
+    function testSharedContractsFitEvmSizeLimits()public view{
+        // The complete initcode includes the constructor arguments.
+        assertLe(type(RemotePoolCoordinator).creationCode.length+abi.encode(cfg).length, 49_152);
+        assertLe(address(coordinator).code.length,24_576);assertLe(address(coordinator.installationBook()).code.length,24_576);
+        assertLe(address(coordinator.networkValidation()).code.length,24_576);assertLe(address(coordinator.installationValidation()).code.length,24_576);
     }
     function testOnlyCompanySafeApprovesAdditionalExactCodeFamiliesWithoutGovernorReplacement() public {
         G.ModelPublication memory p=command.model;

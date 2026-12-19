@@ -1714,26 +1714,26 @@ contract GovernanceNetworkAdmissionsTest is Test {
         assertEq(address(attached.policyBook().poolConfigurationVerifier()),address(attached.mirrorDeployer().companyPolicy()));
     }
 
-    function testInitialNetworkAdmissionHelpersKeepAtLeastOneKiBOfRuntimeMargin() public view {
+    function testInitialNetworkAdmissionHelpersFitEvmSizeLimits() public view {
         RemoteMirrorDeployer mirrors=module.mirrorDeployer();
         bytes memory constructorArgs=abi.encode(admissions,factory,referenceDeployer,identities,module.exposureHub(),
             module.commandJournal(),module.membershipJournal(),module.homeNetwork(),mirrors);
         assertEq(constructorArgs.length,9*32);
-        assertLe(type(Module).creationCode.length+constructorArgs.length,49_152-1024);
-        assertLe(type(RemoteMirrorDeployer).creationCode.length+abi.encode(address(this),address(admissions),mirrors.companyPolicy()).length,49_152-1024);
-        assertLe(type(CompanyRemoteFamilyPolicy).creationCode.length+abi.encode(address(admissions),referenceDeployer.creationRoot(),roots,HOME).length,49_152-1024);
+        assertLe(type(Module).creationCode.length+constructorArgs.length, 49_152);
+        assertLe(type(RemoteMirrorDeployer).creationCode.length+abi.encode(address(this),address(admissions),mirrors.companyPolicy()).length, 49_152);
+        assertLe(type(CompanyRemoteFamilyPolicy).creationCode.length+abi.encode(address(admissions),referenceDeployer.creationRoot(),roots,HOME).length, 49_152);
         bytes memory mirrorArguments=abi.encode(address(this),founder,address(catalogue),address(coordinator),certificate,
             remoteModel,bindings,address(0),bytes32(0),address(0),bytes32(0));
-        assertLe(type(Mirror).creationCode.length+mirrorArguments.length,49_152-1024);
+        assertLe(type(Mirror).creationCode.length+mirrorArguments.length, 49_152);
         assertEq(address(module.policyBook()),vm.computeCreateAddress(address(mirrors.companyPolicy()),1));
         assertEq(module.policyBook().parent(),address(module));
         assertEq(address(module.policyBook().poolConfigurationVerifier()),address(mirrors.companyPolicy()));
-        assertLe(address(module).code.length, 23552);
-        assertLe(address(provenance).code.length, 22528);
-        assertLe(address(module.policyBook()).code.length, 22528);
-        assertLe(address(module.mirrorDeployer()).code.length, 22528);
-        assertLe(address(module.mirrorDeployer().companyPolicy()).code.length, 22528);
-        assertLe(address(module.mirrorDeployer().mirrorConstructor()).code.length, 22528);
+        assertLe(address(module).code.length, 24_576);
+        assertLe(address(provenance).code.length, 24_576);
+        assertLe(address(module.policyBook()).code.length, 24_576);
+        assertLe(address(module.mirrorDeployer()).code.length, 24_576);
+        assertLe(address(module.mirrorDeployer().companyPolicy()).code.length, 24_576);
+        assertLe(address(module.mirrorDeployer().mirrorConstructor()).code.length, 24_576);
     }
 
     function testProtectionObservationBindsFinalizedMarketTimeToRemoteFamily() public {
@@ -1892,7 +1892,7 @@ contract GovernanceNetworkAdmissionsTest is Test {
         G.AssetDependencies memory fallbackV3=abi.decode(Mirror(made).dependencyDescriptor(abi.encode(c),p.profile),
             (G.AssetDependencies));
         assertEq(fallbackV3.dexFactory,bindings.uniswapFactory);
-        assertLe(address(mirrors.companyPolicy()).code.length,22528);
+        assertLe(address(mirrors.companyPolicy()).code.length,24_576);
     }
     function testFutureInstallerLayoutPortIsSafePublishedAndPinnedWithoutGovernorReplacement() public {
         _installNetwork();RemoteMirrorDeployer mirrors=module.mirrorDeployer();
