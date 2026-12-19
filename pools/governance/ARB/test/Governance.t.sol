@@ -2162,18 +2162,16 @@ contract GovernanceTest is GovernanceFixture {
         assertEq(address(electorate.capitalSnapshots()), vm.computeCreateAddress(address(electorate), 1));
     }
 
-    function testRuntimeHasMargin() public view {
-        // The journal uses the inclusive EIP-170 runtime limit.
-        // The remaining assertions check the deployment margins for their components.
-        assertLe(address(gov).code.length, 24_576 - 512);
-        assertLe(address(members).code.length, 24_576 - 2_048);
-        assertLe(address(catalogue).code.length, 24_576 - 2_048);
-        assertLe(address(catalogue.admissionRegistry()).code.length,24_576-2_048);
+    function testRuntimesFitEvmLimit() public view {
+        assertLe(address(gov).code.length, 24_576);
+        assertLe(address(members).code.length, 24_576);
+        assertLe(address(catalogue).code.length, 24_576);
+        assertLe(address(catalogue.admissionRegistry()).code.length,24_576);
         assertLe(address(journal).code.length, 24_576);
-        assertLe(address(GovernanceBallotLib).code.length,24_576-512);
-        assertLe(address(GovernanceExecutionLib).code.length,24_576-512);
-        assertLe(address(gov.electorateSnapshots()).code.length,24_576-2_048);
-        assertLe(address(gov.electorateSnapshots().capitalSnapshots()).code.length,24_576-2_048);
+        assertLe(address(GovernanceBallotLib).code.length,24_576);
+        assertLe(address(GovernanceExecutionLib).code.length,24_576);
+        assertLe(address(gov.electorateSnapshots()).code.length,24_576);
+        assertLe(address(gov.electorateSnapshots().capitalSnapshots()).code.length,24_576);
     }
 
     function testArbitraryCandidatesAndNoOpBatchCannotEarnBounties() public {

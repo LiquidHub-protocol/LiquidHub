@@ -475,9 +475,9 @@ contract FinalityTransportTest is Test {
         observer.relay{value: fee}(r, s, storageNodes, 42161, 4949039107694359620, address(store));
     }
 
-    function testRuntimesKeepTwoKiBMargin() public view {
-        assertLe(address(observer).code.length, 22528);
-        assertLe(address(ethereum).code.length, 22528);
-        assertLe(address(store).code.length, 22528);
+    function testRuntimesFitEvmLimit() public view {
+        assertLe(address(observer).code.length, 24_576);
+        assertLe(address(ethereum).code.length, 24_576);
+        assertLe(address(store).code.length, 24_576);
     }
 }

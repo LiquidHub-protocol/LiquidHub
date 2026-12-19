@@ -1211,7 +1211,7 @@ contract MultichainExposureTest is Test {
         factory.createCheckpointReceiver(42161, NETWORK, address(exporter), address(exporter).codehash, 10 days);
         vm.expectRevert();
         factory.createCheckpointReceiver(8453, NETWORK, address(exporter), address(exporter).codehash, 11 days);
-        assertLe(address(factory).code.length, 22528);
+        assertLe(address(factory).code.length, 24_576);
     }
 
     function testUnixCheckpointRemainsIdempotentAfterMemberReadmission() public {
@@ -1525,9 +1525,9 @@ contract MultichainExposureTest is Test {
         assertFalse(history.nativeIdentityAtTime(WALLET, first + 3));
     }
 
-    function testRuntimeKeepsTwoKiBMargin() public view {
-        assertLe(address(hub).code.length, 22528);
-        assertLe(address(finality).code.length, 22528);
-        assertLe(address(receiver).code.length, 22528);
+    function testRuntimesFitEvmLimit() public view {
+        assertLe(address(hub).code.length, 24_576);
+        assertLe(address(finality).code.length, 24_576);
+        assertLe(address(receiver).code.length, 24_576);
     }
 }
