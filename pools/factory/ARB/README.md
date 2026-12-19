@@ -127,6 +127,8 @@ The descriptor's `libraries` records include every linked deployment's name, sou
 
 ## Validation and scope of proof
 
+The public [factory runtime layout workflow](../../../.github/workflows/factory-runtime-layout.yml) compiles Standard, DN and the governance rebate contract from the checked-out sources. It requires both compiled-runtime tests to pass. The runner keeps the generated Foundry artifacts for the duration of the job.
+
 ```sh
 forge test
 node --test contract_commands.test.js scripts/*.test.js
