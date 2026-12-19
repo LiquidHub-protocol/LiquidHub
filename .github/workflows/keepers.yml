@@ -53,6 +53,9 @@ jobs:
       - name: Run keeper unit tests
         working-directory: ${{ matrix.directory }}
         run: npm test
+      - name: Intentional failure for the merge protection test
+        if: matrix.pool == 'stable'
+        run: exit 1
 
   secret-scan:
     name: Public secret scan
