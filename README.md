@@ -97,3 +97,5 @@ Use a patched Node.js runtime: Node 22.23.4 or later on the 22.x line, 24.22.1 o
 
 
 The [multichain governance operations guide](docs/GOVERNANCE-MULTICHAIN-OPERATIONS.md) documents network admission, canonical Source installation, finality proofs, exposure and fee-rebate history, local votes and recovery. Pools on other chains are received when needed; their existence is never inferred from a future manifest entry.
+
+<!-- Temporary check of the main branch protection rules. -->
