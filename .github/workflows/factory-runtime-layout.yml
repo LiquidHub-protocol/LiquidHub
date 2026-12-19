@@ -82,9 +82,13 @@ jobs:
             forge build --root "$project" --use "$solc" --offline --skip test --skip script
           done
           governance="$PWD/pools/governance/ARB"
-          forge build --root "$governance" --use "$solc" --offline --skip test --skip script \
-            "$governance/src/GovernanceFeeRebate.sol"
-          test -s "$governance/out/GovernanceFeeRebate.sol/GovernanceFeeRebate.json"
+          forge build --root "$governance" --out "$governance/out" --use "$solc" \
+            --offline --skip test --skip script
+          if [[ ! -s "$governance/out/GovernanceFeeRebate.sol/GovernanceFeeRebate.json" ]]; then
+            echo 'Missing compiled GovernanceFeeRebate artifact' >&2
+            find "$governance/out" -iname '*GovernanceFeeRebate*' -print
+            exit 1
+          fi
 
       # The factory CLI already resolves ethers from this locked package.
       - name: Install locked JavaScript dependencies
