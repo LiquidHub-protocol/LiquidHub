@@ -81,8 +81,10 @@ jobs:
           for project in pools/UNI-ARB-WETH-USDC pools/UNI-ARB-WETH-USDC-DN; do
             forge build --root "$project" --use "$solc" --offline --skip test --skip script
           done
-          cd pools/governance/ARB
-          forge build --use "$solc" --offline --skip test --skip script src/GovernanceFeeRebate.sol
+          governance="$PWD/pools/governance/ARB"
+          forge build --root "$governance" --use "$solc" --offline --skip test --skip script \
+            "$governance/src/GovernanceFeeRebate.sol"
+          test -s "$governance/out/GovernanceFeeRebate.sol/GovernanceFeeRebate.json"
 
       # The factory CLI already resolves ethers from this locked package.
       - name: Install locked JavaScript dependencies
