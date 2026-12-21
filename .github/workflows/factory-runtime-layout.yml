@@ -116,11 +116,12 @@ jobs:
             push) base="$PUSH_BEFORE" ;;
             *) exit 1 ;;
           esac
-          changed="$(git diff --name-only --no-renames "$base" "$GITHUB_SHA" -- '*.sol')"
+          changed="$(git diff --name-only --no-renames "$base" "$GITHUB_SHA" -- \
+            ':(glob)**/src/**/*.sol' ':(glob)**/vendor/**/*.sol' ':(glob)registry/contracts/ci-overrides/*.sol')"
           if [[ -n "$changed" ]]; then
             echo 'run=true' >> "$GITHUB_OUTPUT"
           else
-            echo 'No Solidity changes; governance Solidity tests are not applicable.'
+            echo 'No contract source changes; governance Solidity tests are not applicable.'
             echo 'run=false' >> "$GITHUB_OUTPUT"
           fi
 

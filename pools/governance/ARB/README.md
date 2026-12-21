@@ -250,4 +250,4 @@ Permanent approval never waives live prices, sequencer, token identities, Aave r
 
 Build preparation: apply the [pinned compiler compatibility overlay](../../../docs/LIBRARY-DEPLOYMENT.md#warning-free-pinned-dependency-preparation) to the installed dependencies before compiling. Compiler warnings are fatal, including in vendored sources.
 
-The public [Governance Solidity tests check](../../../.github/workflows/factory-runtime-layout.yml) runs the founder threshold, membership tolerance and multichain exposure regressions when a pull request changes a Solidity file. For other changes it reports that the tests do not apply. The tests run offline and the runner keeps its compiler outputs for the duration of the job.
+The public [Governance Solidity tests check](../../../.github/workflows/factory-runtime-layout.yml) runs the founder threshold, membership tolerance and multichain exposure regressions when a pull request changes contract sources or vendored Solidity dependencies. For other changes it reports that the tests do not apply. The tests run offline and the runner keeps its compiler outputs for the duration of the job.
