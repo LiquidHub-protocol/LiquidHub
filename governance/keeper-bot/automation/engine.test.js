@@ -220,6 +220,29 @@ test('an interim governance scan skips the full seat and financial-account inven
   assert.equal(snapshot.membershipRevision,'3');
   assert.deepEqual(snapshot.members,[]);
 });
+test('a legacy membership without the paginated view keeps the existing interim scan', async () => {
+  const {readSnapshot}=require('./engine');
+  const unsupported=Object.assign(new Error('View unavailable'),{code:'CALL_EXCEPTION',action:'call',data:'0x'});
+  const network=Object.assign(new Error('RPC unavailable'),{code:'NETWORK_ERROR'});
+  const contracts={
+    governance:{closedTechnicalCount:async()=>0,readyCount:async()=>0,maintenanceProposalCount:async()=>0},
+    membership:{revision:async()=>3,pendingExclusions:async()=>{throw unsupported;},
+      seatCount:async()=>assert.fail('unexpected historical scan'),
+      admissionQueueLength:async()=>0,applicationCount:async()=>0},
+    catalogue:{instanceCount:async()=>0,modelCount:async()=>0},
+  };
+  const read=()=>readSnapshot(contracts,{getBlock:async()=>({number:123,timestamp:1000})},{},50,{}, {scanMembers:false});
+  const snapshot=await read();
+  assert.equal(snapshot.membershipRevision,'3');
+  assert.deepEqual(snapshot.members,[]);
+  contracts.membership.pendingExclusions=async()=>{throw network;};
+  await assert.rejects(read,error=>error===network);
+  contracts.membership.pendingExclusions=async offset=>{
+    if(offset===0)return [[],17n,[]];
+    throw unsupported;
+  };
+  await assert.rejects(read,error=>error===unsupported);
+});
 test('interim check prioritizes exclusions across live pages without repricing the whole membership', async () => {
   const {readSnapshot}=require('./engine');
   const calls=[];

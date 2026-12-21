@@ -171,7 +171,16 @@ async function readSnapshot(contracts, provider, _cursor = {}, pageSize = 50, mo
     // seat. Only due addresses cross the RPC boundary, never the full ledger.
     let offset = 0;
     do {
-      const [expired, count, due] = await contracts.membership.pendingExclusions(offset, at);
+      let page;
+      try {
+        page = await contracts.membership.pendingExclusions(offset, at);
+      } catch (error) {
+        // An older membership has no paginated view. Keep the existing full
+        // scan cadence, and surface RPC failures or interruptions after page one.
+        if (offset === 0 && error.code === 'CALL_EXCEPTION' && error.action === 'call' && error.data === '0x') break;
+        throw error;
+      }
+      const [expired, count, due] = page;
       for (const wallet of expired) result.members.push({wallet, active:true, eligible:false});
       for (const wallet of due) {
         const sources = contracts.exposure ? await financialRead(() => contracts.exposure.walletSourceCount(wallet, at)) : 0;
