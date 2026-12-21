@@ -46,6 +46,7 @@ jobs:
           fixes=registry/contracts/ci-overrides
           standard=pools/UNI-ARB-WETH-USDC
           dn=pools/UNI-ARB-WETH-USDC-DN
+          stable=pools/UNI-ARB-USDC-USDT0
           registry=registry/contracts
           fetch() {
             git clone --quiet --depth 1 --branch "$3" "https://github.com/$2.git" "$1"
@@ -69,16 +70,17 @@ jobs:
             cp "$fixes/$file" "$lib/openzeppelin-contracts/contracts/token/ERC721/$file"
           done
           cp -R "$lib" "$dn/lib"
+          cp -R "$lib" "$stable/lib"
           prepare_base "$registry" v1.16.1 620536fa5277db4e3fd46772d5cbc1ea0696fb43
-          for project in "$standard" "$dn" "$registry"; do
+          for project in "$standard" "$dn" "$stable" "$registry"; do
             (cd "$project" && sha256sum --check foundry-dependencies.sha256)
           done
 
-      - name: Compile Standard, Delta Neutral and the governance rebate
+      - name: Compile Standard, Delta Neutral, Stable and the governance rebate
         shell: bash
         run: |
           solc="$RUNNER_TEMP/solc-0.8.38"
-          for project in pools/UNI-ARB-WETH-USDC pools/UNI-ARB-WETH-USDC-DN; do
+          for project in pools/UNI-ARB-WETH-USDC pools/UNI-ARB-WETH-USDC-DN pools/UNI-ARB-USDC-USDT0; do
             forge build --root "$project" --use "$solc" --offline --skip test --skip script
           done
           governance="$PWD/pools/governance/ARB"
@@ -95,7 +97,7 @@ jobs:
         working-directory: calibration
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Require both compiled runtime tests to pass
+      - name: Require all three compiled runtime tests to pass
         shell: bash
         env:
           LIQUIDHUB_CI_ABI: 'true'
@@ -103,5 +105,5 @@ jobs:
           results="$RUNNER_TEMP/factory-runtime-tests.tap"
           node --test --test-reporter=tap --test-name-pattern='^actual compiled ' \
             pools/factory/ARB/scripts/runtime-layout.test.js | tee "$results"
-          grep -Fx '# pass 2' "$results"
+          grep -Fx '# pass 3' "$results"
           grep -Fx '# skipped 0' "$results"

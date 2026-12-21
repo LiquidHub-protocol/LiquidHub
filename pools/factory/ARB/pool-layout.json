@@ -16718,5 +16718,6273 @@
         ]
       }
     }
+  },
+  "Stable": {
+    "contracts": {
+      "vault": {
+        "name": "MultiUserVault",
+        "source": "src/MultiUserVault.sol",
+        "runtimeBytes": 22013,
+        "normalizedRuntimeHash": "0xad6371f5e105a11d4cff49453d2a6e1360640a2b3b0216142fc8c511dc7007d5",
+        "linkReferences": {
+          "src/ProtocolAccountingLib.sol": {
+            "ProtocolAccountingLib": [
+              {
+                "start": 1262,
+                "length": 20
+              },
+              {
+                "start": 15891,
+                "length": 20
+              },
+              {
+                "start": 17292,
+                "length": 20
+              },
+              {
+                "start": 19592,
+                "length": 20
+              }
+            ]
+          },
+          "src/ProtocolSafetyLib.sol": {
+            "ProtocolSafetyLib": [
+              {
+                "start": 1931,
+                "length": 20
+              },
+              {
+                "start": 10152,
+                "length": 20
+              },
+              {
+                "start": 13135,
+                "length": 20
+              },
+              {
+                "start": 16358,
+                "length": 20
+              }
+            ]
+          },
+          "src/RangeOperations.sol": {
+            "RangeOperations": [
+              {
+                "start": 14603,
+                "length": 20
+              }
+            ]
+          },
+          "src/VaultAccountingLib.sol": {
+            "VaultAccountingLib": [
+              {
+                "start": 3394,
+                "length": 20
+              },
+              {
+                "start": 4782,
+                "length": 20
+              },
+              {
+                "start": 6001,
+                "length": 20
+              },
+              {
+                "start": 6068,
+                "length": 20
+              },
+              {
+                "start": 6682,
+                "length": 20
+              },
+              {
+                "start": 6757,
+                "length": 20
+              },
+              {
+                "start": 6845,
+                "length": 20
+              },
+              {
+                "start": 8655,
+                "length": 20
+              },
+              {
+                "start": 9461,
+                "length": 20
+              },
+              {
+                "start": 10918,
+                "length": 20
+              },
+              {
+                "start": 16900,
+                "length": 20
+              },
+              {
+                "start": 20373,
+                "length": 20
+              },
+              {
+                "start": 21230,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "5640": [
+            {
+              "start": 2043,
+              "length": 32
+            },
+            {
+              "start": 3859,
+              "length": 32
+            },
+            {
+              "start": 4511,
+              "length": 32
+            },
+            {
+              "start": 8131,
+              "length": 32
+            },
+            {
+              "start": 12845,
+              "length": 32
+            },
+            {
+              "start": 17050,
+              "length": 32
+            },
+            {
+              "start": 19856,
+              "length": 32
+            }
+          ],
+          "5643": [
+            {
+              "start": 2087,
+              "length": 32
+            },
+            {
+              "start": 3812,
+              "length": 32
+            },
+            {
+              "start": 4356,
+              "length": 32
+            },
+            {
+              "start": 4554,
+              "length": 32
+            },
+            {
+              "start": 8070,
+              "length": 32
+            },
+            {
+              "start": 17140,
+              "length": 32
+            },
+            {
+              "start": 19796,
+              "length": 32
+            }
+          ],
+          "5645": [
+            {
+              "start": 41,
+              "length": 32
+            },
+            {
+              "start": 1869,
+              "length": 32
+            },
+            {
+              "start": 2701,
+              "length": 32
+            },
+            {
+              "start": 3154,
+              "length": 32
+            },
+            {
+              "start": 4595,
+              "length": 32
+            },
+            {
+              "start": 5773,
+              "length": 32
+            },
+            {
+              "start": 9018,
+              "length": 32
+            },
+            {
+              "start": 9520,
+              "length": 32
+            },
+            {
+              "start": 10084,
+              "length": 32
+            },
+            {
+              "start": 10977,
+              "length": 32
+            },
+            {
+              "start": 11161,
+              "length": 32
+            },
+            {
+              "start": 13341,
+              "length": 32
+            },
+            {
+              "start": 14779,
+              "length": 32
+            },
+            {
+              "start": 16655,
+              "length": 32
+            },
+            {
+              "start": 19949,
+              "length": 32
+            }
+          ]
+        }
+      },
+      "rangeManager": {
+        "name": "RangeManager",
+        "source": "src/RangeManager.sol",
+        "runtimeBytes": 22658,
+        "normalizedRuntimeHash": "0xea9dbf40756c7172430fb8b853b330bf623404acd5097368f80b1a63c030b47c",
+        "linkReferences": {
+          "src/AutonomousRevenueLib.sol": {
+            "AutonomousRevenueLib": [
+              {
+                "start": 10387,
+                "length": 20
+              }
+            ]
+          },
+          "src/ProtocolAccountingLib.sol": {
+            "ProtocolAccountingLib": [
+              {
+                "start": 3384,
+                "length": 20
+              },
+              {
+                "start": 6119,
+                "length": 20
+              },
+              {
+                "start": 7641,
+                "length": 20
+              },
+              {
+                "start": 14182,
+                "length": 20
+              },
+              {
+                "start": 20489,
+                "length": 20
+              },
+              {
+                "start": 21961,
+                "length": 20
+              }
+            ]
+          },
+          "src/ProtocolSafetyLib.sol": {
+            "ProtocolSafetyLib": [
+              {
+                "start": 1359,
+                "length": 20
+              },
+              {
+                "start": 4791,
+                "length": 20
+              },
+              {
+                "start": 7158,
+                "length": 20
+              },
+              {
+                "start": 7521,
+                "length": 20
+              },
+              {
+                "start": 8206,
+                "length": 20
+              },
+              {
+                "start": 11604,
+                "length": 20
+              },
+              {
+                "start": 15840,
+                "length": 20
+              },
+              {
+                "start": 16169,
+                "length": 20
+              },
+              {
+                "start": 20361,
+                "length": 20
+              },
+              {
+                "start": 20924,
+                "length": 20
+              }
+            ]
+          },
+          "src/RangeOperations.sol": {
+            "RangeOperations": [
+              {
+                "start": 8534,
+                "length": 20
+              },
+              {
+                "start": 11254,
+                "length": 20
+              },
+              {
+                "start": 12319,
+                "length": 20
+              },
+              {
+                "start": 13197,
+                "length": 20
+              },
+              {
+                "start": 14424,
+                "length": 20
+              },
+              {
+                "start": 19507,
+                "length": 20
+              },
+              {
+                "start": 21242,
+                "length": 20
+              }
+            ]
+          },
+          "src/StrategyStateLib.sol": {
+            "StrategyStateLib": [
+              {
+                "start": 8966,
+                "length": 20
+              },
+              {
+                "start": 14080,
+                "length": 20
+              }
+            ]
+          },
+          "src/VaultAccountingLib.sol": {
+            "VaultAccountingLib": [
+              {
+                "start": 3027,
+                "length": 20
+              },
+              {
+                "start": 5383,
+                "length": 20
+              },
+              {
+                "start": 10594,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "17547": [
+            {
+              "start": 6877,
+              "length": 32
+            },
+            {
+              "start": 8402,
+              "length": 32
+            },
+            {
+              "start": 11142,
+              "length": 32
+            },
+            {
+              "start": 12403,
+              "length": 32
+            },
+            {
+              "start": 13218,
+              "length": 32
+            },
+            {
+              "start": 14379,
+              "length": 32
+            },
+            {
+              "start": 19399,
+              "length": 32
+            },
+            {
+              "start": 21189,
+              "length": 32
+            }
+          ],
+          "17550": [
+            {
+              "start": 10746,
+              "length": 32
+            }
+          ],
+          "17553": [
+            {
+              "start": 1299,
+              "length": 32
+            },
+            {
+              "start": 1852,
+              "length": 32
+            },
+            {
+              "start": 7756,
+              "length": 32
+            },
+            {
+              "start": 12443,
+              "length": 32
+            },
+            {
+              "start": 19439,
+              "length": 32
+            }
+          ],
+          "17555": [
+            {
+              "start": 1783,
+              "length": 32
+            },
+            {
+              "start": 9339,
+              "length": 32
+            },
+            {
+              "start": 9833,
+              "length": 32
+            },
+            {
+              "start": 10274,
+              "length": 32
+            },
+            {
+              "start": 11210,
+              "length": 32
+            },
+            {
+              "start": 11669,
+              "length": 32
+            },
+            {
+              "start": 12552,
+              "length": 32
+            },
+            {
+              "start": 13349,
+              "length": 32
+            },
+            {
+              "start": 19265,
+              "length": 32
+            },
+            {
+              "start": 21055,
+              "length": 32
+            }
+          ],
+          "17557": [
+            {
+              "start": 9436,
+              "length": 32
+            },
+            {
+              "start": 9996,
+              "length": 32
+            },
+            {
+              "start": 10088,
+              "length": 32
+            },
+            {
+              "start": 10314,
+              "length": 32
+            },
+            {
+              "start": 10856,
+              "length": 32
+            },
+            {
+              "start": 11177,
+              "length": 32
+            },
+            {
+              "start": 11709,
+              "length": 32
+            },
+            {
+              "start": 13389,
+              "length": 32
+            },
+            {
+              "start": 19305,
+              "length": 32
+            },
+            {
+              "start": 21095,
+              "length": 32
+            }
+          ],
+          "17559": [
+            {
+              "start": 1181,
+              "length": 32
+            },
+            {
+              "start": 1992,
+              "length": 32
+            },
+            {
+              "start": 2378,
+              "length": 32
+            },
+            {
+              "start": 2836,
+              "length": 32
+            },
+            {
+              "start": 2989,
+              "length": 32
+            },
+            {
+              "start": 3617,
+              "length": 32
+            },
+            {
+              "start": 4260,
+              "length": 32
+            },
+            {
+              "start": 4536,
+              "length": 32
+            },
+            {
+              "start": 4840,
+              "length": 32
+            },
+            {
+              "start": 6254,
+              "length": 32
+            },
+            {
+              "start": 7304,
+              "length": 32
+            },
+            {
+              "start": 8261,
+              "length": 32
+            },
+            {
+              "start": 8782,
+              "length": 32
+            },
+            {
+              "start": 9278,
+              "length": 32
+            },
+            {
+              "start": 10173,
+              "length": 32
+            },
+            {
+              "start": 11813,
+              "length": 32
+            },
+            {
+              "start": 12202,
+              "length": 32
+            },
+            {
+              "start": 12678,
+              "length": 32
+            },
+            {
+              "start": 15090,
+              "length": 32
+            },
+            {
+              "start": 15450,
+              "length": 32
+            },
+            {
+              "start": 15792,
+              "length": 32
+            },
+            {
+              "start": 16383,
+              "length": 32
+            },
+            {
+              "start": 16603,
+              "length": 32
+            },
+            {
+              "start": 16874,
+              "length": 32
+            },
+            {
+              "start": 19359,
+              "length": 32
+            },
+            {
+              "start": 21149,
+              "length": 32
+            },
+            {
+              "start": 21452,
+              "length": 32
+            },
+            {
+              "start": 22106,
+              "length": 32
+            }
+          ],
+          "17561": [
+            {
+              "start": 3525,
+              "length": 32
+            }
+          ],
+          "17603": [
+            {
+              "start": 3886,
+              "length": 32
+            },
+            {
+              "start": 5091,
+              "length": 32
+            },
+            {
+              "start": 5956,
+              "length": 32
+            },
+            {
+              "start": 13138,
+              "length": 32
+            },
+            {
+              "start": 15006,
+              "length": 32
+            },
+            {
+              "start": 16064,
+              "length": 32
+            }
+          ]
+        }
+      },
+      "engine": {
+        "name": "RangeStrategyEngine",
+        "source": "src/RangeStrategyEngine.sol",
+        "runtimeBytes": 21555,
+        "normalizedRuntimeHash": "0x4c8bf51ea4318d91331254d9f62472ac5b34137cfcfa7a21258b9601a583ebe6",
+        "linkReferences": {
+          "src/ProtocolAccountingLib.sol": {
+            "ProtocolAccountingLib": [
+              {
+                "start": 3648,
+                "length": 20
+              }
+            ]
+          },
+          "src/RangeOperations.sol": {
+            "RangeOperations": [
+              {
+                "start": 12738,
+                "length": 20
+              },
+              {
+                "start": 19139,
+                "length": 20
+              }
+            ]
+          },
+          "src/StrategyStateLib.sol": {
+            "StrategyStateLib": [
+              {
+                "start": 778,
+                "length": 20
+              },
+              {
+                "start": 1556,
+                "length": 20
+              },
+              {
+                "start": 2006,
+                "length": 20
+              },
+              {
+                "start": 2824,
+                "length": 20
+              },
+              {
+                "start": 4025,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "25693": [
+            {
+              "start": 1425,
+              "length": 32
+            },
+            {
+              "start": 3136,
+              "length": 32
+            },
+            {
+              "start": 3368,
+              "length": 32
+            },
+            {
+              "start": 8309,
+              "length": 32
+            },
+            {
+              "start": 11348,
+              "length": 32
+            },
+            {
+              "start": 12492,
+              "length": 32
+            },
+            {
+              "start": 13361,
+              "length": 32
+            },
+            {
+              "start": 15124,
+              "length": 32
+            },
+            {
+              "start": 17417,
+              "length": 32
+            }
+          ],
+          "25696": [
+            {
+              "start": 3559,
+              "length": 32
+            },
+            {
+              "start": 8691,
+              "length": 32
+            }
+          ],
+          "25699": [
+            {
+              "start": 1356,
+              "length": 32
+            },
+            {
+              "start": 2534,
+              "length": 32
+            }
+          ],
+          "25702": [
+            {
+              "start": 2657,
+              "length": 32
+            },
+            {
+              "start": 6002,
+              "length": 32
+            }
+          ],
+          "25706": [
+            {
+              "start": 810,
+              "length": 32
+            },
+            {
+              "start": 1863,
+              "length": 32
+            },
+            {
+              "start": 2856,
+              "length": 32
+            },
+            {
+              "start": 11936,
+              "length": 32
+            },
+            {
+              "start": 13825,
+              "length": 32
+            }
+          ],
+          "25708": [
+            {
+              "start": 909,
+              "length": 32
+            },
+            {
+              "start": 2955,
+              "length": 32
+            },
+            {
+              "start": 3216,
+              "length": 32
+            }
+          ],
+          "25710": [
+            {
+              "start": 6372,
+              "length": 32
+            },
+            {
+              "start": 11470,
+              "length": 32
+            },
+            {
+              "start": 13703,
+              "length": 32
+            },
+            {
+              "start": 18502,
+              "length": 32
+            },
+            {
+              "start": 18577,
+              "length": 32
+            },
+            {
+              "start": 20771,
+              "length": 32
+            },
+            {
+              "start": 21081,
+              "length": 32
+            },
+            {
+              "start": 21242,
+              "length": 32
+            },
+            {
+              "start": 21339,
+              "length": 32
+            }
+          ]
+        }
+      },
+      "module": {
+        "name": "SecureBotModule",
+        "source": "src/SecureBotModule.sol",
+        "runtimeBytes": 21551,
+        "normalizedRuntimeHash": "0x0e93719ddd858f85eb489142ae20a119d71088e3861f27ea4f82438a6e34a22f",
+        "linkReferences": {
+          "src/ProtocolAccountingLib.sol": {
+            "ProtocolAccountingLib": [
+              {
+                "start": 4184,
+                "length": 20
+              },
+              {
+                "start": 9597,
+                "length": 20
+              }
+            ]
+          },
+          "src/ProtocolSafetyLib.sol": {
+            "ProtocolSafetyLib": [
+              {
+                "start": 2307,
+                "length": 20
+              },
+              {
+                "start": 3494,
+                "length": 20
+              },
+              {
+                "start": 6654,
+                "length": 20
+              },
+              {
+                "start": 8299,
+                "length": 20
+              },
+              {
+                "start": 12278,
+                "length": 20
+              }
+            ]
+          },
+          "src/RangeOperations.sol": {
+            "RangeOperations": [
+              {
+                "start": 18475,
+                "length": 20
+              }
+            ]
+          },
+          "src/VaultAccountingLib.sol": {
+            "VaultAccountingLib": [
+              {
+                "start": 20223,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "30390": [
+            {
+              "start": 2470,
+              "length": 32
+            },
+            {
+              "start": 2538,
+              "length": 32
+            },
+            {
+              "start": 7971,
+              "length": 32
+            },
+            {
+              "start": 8347,
+              "length": 32
+            }
+          ],
+          "30393": [
+            {
+              "start": 1284,
+              "length": 32
+            }
+          ],
+          "30395": [
+            {
+              "start": 1711,
+              "length": 32
+            },
+            {
+              "start": 4110,
+              "length": 32
+            },
+            {
+              "start": 4510,
+              "length": 32
+            },
+            {
+              "start": 5461,
+              "length": 32
+            },
+            {
+              "start": 7097,
+              "length": 32
+            },
+            {
+              "start": 8671,
+              "length": 32
+            },
+            {
+              "start": 8923,
+              "length": 32
+            },
+            {
+              "start": 9544,
+              "length": 32
+            },
+            {
+              "start": 9977,
+              "length": 32
+            },
+            {
+              "start": 12674,
+              "length": 32
+            },
+            {
+              "start": 12984,
+              "length": 32
+            },
+            {
+              "start": 13864,
+              "length": 32
+            },
+            {
+              "start": 14540,
+              "length": 32
+            },
+            {
+              "start": 15822,
+              "length": 32
+            },
+            {
+              "start": 17199,
+              "length": 32
+            },
+            {
+              "start": 18247,
+              "length": 32
+            },
+            {
+              "start": 19157,
+              "length": 32
+            },
+            {
+              "start": 19768,
+              "length": 32
+            },
+            {
+              "start": 20091,
+              "length": 32
+            },
+            {
+              "start": 20339,
+              "length": 32
+            },
+            {
+              "start": 20668,
+              "length": 32
+            },
+            {
+              "start": 21039,
+              "length": 32
+            }
+          ],
+          "30397": [
+            {
+              "start": 2607,
+              "length": 32
+            },
+            {
+              "start": 4667,
+              "length": 32
+            },
+            {
+              "start": 6148,
+              "length": 32
+            },
+            {
+              "start": 10082,
+              "length": 32
+            },
+            {
+              "start": 12399,
+              "length": 32
+            },
+            {
+              "start": 17356,
+              "length": 32
+            },
+            {
+              "start": 18848,
+              "length": 32
+            },
+            {
+              "start": 20171,
+              "length": 32
+            }
+          ],
+          "30399": [
+            {
+              "start": 1492,
+              "length": 32
+            },
+            {
+              "start": 4409,
+              "length": 32
+            },
+            {
+              "start": 5896,
+              "length": 32
+            },
+            {
+              "start": 6261,
+              "length": 32
+            },
+            {
+              "start": 6963,
+              "length": 32
+            },
+            {
+              "start": 7274,
+              "length": 32
+            },
+            {
+              "start": 7732,
+              "length": 32
+            },
+            {
+              "start": 8804,
+              "length": 32
+            },
+            {
+              "start": 9744,
+              "length": 32
+            },
+            {
+              "start": 9891,
+              "length": 32
+            },
+            {
+              "start": 12328,
+              "length": 32
+            },
+            {
+              "start": 13065,
+              "length": 32
+            },
+            {
+              "start": 13590,
+              "length": 32
+            },
+            {
+              "start": 15627,
+              "length": 32
+            },
+            {
+              "start": 16603,
+              "length": 32
+            },
+            {
+              "start": 17105,
+              "length": 32
+            },
+            {
+              "start": 20131,
+              "length": 32
+            }
+          ],
+          "30401": [
+            {
+              "start": 3723,
+              "length": 32
+            },
+            {
+              "start": 4319,
+              "length": 32
+            },
+            {
+              "start": 5374,
+              "length": 32
+            },
+            {
+              "start": 8745,
+              "length": 32
+            },
+            {
+              "start": 9810,
+              "length": 32
+            },
+            {
+              "start": 12214,
+              "length": 32
+            },
+            {
+              "start": 13459,
+              "length": 32
+            },
+            {
+              "start": 14453,
+              "length": 32
+            },
+            {
+              "start": 15735,
+              "length": 32
+            },
+            {
+              "start": 19688,
+              "length": 32
+            }
+          ],
+          "30403": [
+            {
+              "start": 3087,
+              "length": 32
+            },
+            {
+              "start": 3441,
+              "length": 32
+            },
+            {
+              "start": 3792,
+              "length": 32
+            },
+            {
+              "start": 6608,
+              "length": 32
+            }
+          ],
+          "30405": [
+            {
+              "start": 2245,
+              "length": 32
+            },
+            {
+              "start": 3373,
+              "length": 32
+            },
+            {
+              "start": 4022,
+              "length": 32
+            },
+            {
+              "start": 6210,
+              "length": 32
+            },
+            {
+              "start": 6531,
+              "length": 32
+            },
+            {
+              "start": 7223,
+              "length": 32
+            },
+            {
+              "start": 7665,
+              "length": 32
+            },
+            {
+              "start": 8251,
+              "length": 32
+            },
+            {
+              "start": 12137,
+              "length": 32
+            }
+          ]
+        }
+      },
+      "treasury": {
+        "name": "Treasury",
+        "source": "src/Treasury.sol",
+        "runtimeBytes": 23548,
+        "normalizedRuntimeHash": "0x5653c7f68ff8c7c9d5f7f984b5afff4ab719c5394a8ac8fa12c139698b3dc050",
+        "linkReferences": {
+          "src/AutonomousRevenueLib.sol": {
+            "AutonomousRevenueLib": [
+              {
+                "start": 1621,
+                "length": 20
+              },
+              {
+                "start": 2106,
+                "length": 20
+              },
+              {
+                "start": 2639,
+                "length": 20
+              },
+              {
+                "start": 2823,
+                "length": 20
+              },
+              {
+                "start": 3598,
+                "length": 20
+              },
+              {
+                "start": 3735,
+                "length": 20
+              },
+              {
+                "start": 4582,
+                "length": 20
+              },
+              {
+                "start": 5485,
+                "length": 20
+              },
+              {
+                "start": 6126,
+                "length": 20
+              },
+              {
+                "start": 9903,
+                "length": 20
+              },
+              {
+                "start": 10207,
+                "length": 20
+              },
+              {
+                "start": 10521,
+                "length": 20
+              },
+              {
+                "start": 10679,
+                "length": 20
+              },
+              {
+                "start": 11414,
+                "length": 20
+              },
+              {
+                "start": 12952,
+                "length": 20
+              },
+              {
+                "start": 14394,
+                "length": 20
+              },
+              {
+                "start": 16168,
+                "length": 20
+              },
+              {
+                "start": 17330,
+                "length": 20
+              },
+              {
+                "start": 19011,
+                "length": 20
+              },
+              {
+                "start": 21607,
+                "length": 20
+              },
+              {
+                "start": 22555,
+                "length": 20
+              }
+            ]
+          },
+          "src/TreasuryPolicyLib.sol": {
+            "TreasuryPolicyLib": [
+              {
+                "start": 1920,
+                "length": 20
+              },
+              {
+                "start": 2343,
+                "length": 20
+              },
+              {
+                "start": 2969,
+                "length": 20
+              },
+              {
+                "start": 3314,
+                "length": 20
+              },
+              {
+                "start": 4830,
+                "length": 20
+              },
+              {
+                "start": 5066,
+                "length": 20
+              },
+              {
+                "start": 5231,
+                "length": 20
+              },
+              {
+                "start": 5950,
+                "length": 20
+              },
+              {
+                "start": 6523,
+                "length": 20
+              },
+              {
+                "start": 6792,
+                "length": 20
+              },
+              {
+                "start": 7587,
+                "length": 20
+              },
+              {
+                "start": 7824,
+                "length": 20
+              },
+              {
+                "start": 8183,
+                "length": 20
+              },
+              {
+                "start": 8291,
+                "length": 20
+              },
+              {
+                "start": 8997,
+                "length": 20
+              },
+              {
+                "start": 9670,
+                "length": 20
+              },
+              {
+                "start": 10123,
+                "length": 20
+              },
+              {
+                "start": 10312,
+                "length": 20
+              },
+              {
+                "start": 12068,
+                "length": 20
+              },
+              {
+                "start": 12235,
+                "length": 20
+              },
+              {
+                "start": 15203,
+                "length": 20
+              },
+              {
+                "start": 15727,
+                "length": 20
+              },
+              {
+                "start": 16918,
+                "length": 20
+              },
+              {
+                "start": 17103,
+                "length": 20
+              },
+              {
+                "start": 17488,
+                "length": 20
+              },
+              {
+                "start": 17716,
+                "length": 20
+              },
+              {
+                "start": 18014,
+                "length": 20
+              },
+              {
+                "start": 18253,
+                "length": 20
+              },
+              {
+                "start": 18723,
+                "length": 20
+              },
+              {
+                "start": 18907,
+                "length": 20
+              },
+              {
+                "start": 19274,
+                "length": 20
+              },
+              {
+                "start": 19491,
+                "length": 20
+              },
+              {
+                "start": 19781,
+                "length": 20
+              },
+              {
+                "start": 20519,
+                "length": 20
+              },
+              {
+                "start": 23184,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "37226": [
+            {
+              "start": 6955,
+              "length": 32
+            },
+            {
+              "start": 7937,
+              "length": 32
+            },
+            {
+              "start": 9341,
+              "length": 32
+            },
+            {
+              "start": 19987,
+              "length": 32
+            }
+          ],
+          "37281": [
+            {
+              "start": 3251,
+              "length": 32
+            },
+            {
+              "start": 4888,
+              "length": 32
+            },
+            {
+              "start": 5583,
+              "length": 32
+            },
+            {
+              "start": 6214,
+              "length": 32
+            },
+            {
+              "start": 6469,
+              "length": 32
+            },
+            {
+              "start": 7770,
+              "length": 32
+            },
+            {
+              "start": 9593,
+              "length": 32
+            },
+            {
+              "start": 11097,
+              "length": 32
+            },
+            {
+              "start": 11523,
+              "length": 32
+            },
+            {
+              "start": 12015,
+              "length": 32
+            },
+            {
+              "start": 14450,
+              "length": 32
+            },
+            {
+              "start": 14858,
+              "length": 32
+            },
+            {
+              "start": 15256,
+              "length": 32
+            },
+            {
+              "start": 16762,
+              "length": 32
+            },
+            {
+              "start": 17432,
+              "length": 32
+            },
+            {
+              "start": 17936,
+              "length": 32
+            },
+            {
+              "start": 18670,
+              "length": 32
+            },
+            {
+              "start": 19697,
+              "length": 32
+            },
+            {
+              "start": 19916,
+              "length": 32
+            },
+            {
+              "start": 20577,
+              "length": 32
+            },
+            {
+              "start": 22283,
+              "length": 32
+            },
+            {
+              "start": 22660,
+              "length": 32
+            },
+            {
+              "start": 23131,
+              "length": 32
+            }
+          ],
+          "37283": [
+            {
+              "start": 5624,
+              "length": 32
+            },
+            {
+              "start": 10439,
+              "length": 32
+            },
+            {
+              "start": 16303,
+              "length": 32
+            },
+            {
+              "start": 17058,
+              "length": 32
+            }
+          ],
+          "37286": [
+            {
+              "start": 6658,
+              "length": 32
+            },
+            {
+              "start": 22470,
+              "length": 32
+            }
+          ]
+        }
+      },
+      "pause": {
+        "name": "PauseController",
+        "source": "src/PauseController.sol",
+        "runtimeBytes": 20873,
+        "normalizedRuntimeHash": "0x44bdc0b3e86fa6515492c81e2b36da9d6960f30c781cad021087f145c36b9c36",
+        "linkReferences": {},
+        "immutableReferences": {
+          "9667": [
+            {
+              "start": 1407,
+              "length": 32
+            },
+            {
+              "start": 1649,
+              "length": 32
+            },
+            {
+              "start": 4141,
+              "length": 32
+            },
+            {
+              "start": 4449,
+              "length": 32
+            },
+            {
+              "start": 5402,
+              "length": 32
+            },
+            {
+              "start": 5659,
+              "length": 32
+            },
+            {
+              "start": 5973,
+              "length": 32
+            },
+            {
+              "start": 7570,
+              "length": 32
+            },
+            {
+              "start": 9471,
+              "length": 32
+            },
+            {
+              "start": 9921,
+              "length": 32
+            },
+            {
+              "start": 10532,
+              "length": 32
+            },
+            {
+              "start": 10610,
+              "length": 32
+            },
+            {
+              "start": 11204,
+              "length": 32
+            }
+          ],
+          "9669": [
+            {
+              "start": 5292,
+              "length": 32
+            },
+            {
+              "start": 6316,
+              "length": 32
+            },
+            {
+              "start": 8081,
+              "length": 32
+            },
+            {
+              "start": 10262,
+              "length": 32
+            }
+          ],
+          "9695": [
+            {
+              "start": 691,
+              "length": 32
+            },
+            {
+              "start": 1158,
+              "length": 32
+            }
+          ]
+        }
+      },
+      "rebate": {
+        "name": "GovernanceFeeRebate",
+        "source": "src/GovernanceFeeRebate.sol",
+        "runtimeBytes": 10521,
+        "normalizedRuntimeHash": "0xc5aa1617a3d46872020be81eb7b1275717178a69b080594c23529853b11053d1",
+        "linkReferences": {},
+        "immutableReferences": {
+          "33320": [
+            {
+              "start": 1605,
+              "length": 32
+            },
+            {
+              "start": 3280,
+              "length": 32
+            },
+            {
+              "start": 3541,
+              "length": 32
+            },
+            {
+              "start": 3818,
+              "length": 32
+            },
+            {
+              "start": 6896,
+              "length": 32
+            }
+          ],
+          "33336": [
+            {
+              "start": 3186,
+              "length": 32
+            }
+          ],
+          "33380": [
+            {
+              "start": 2255,
+              "length": 32
+            },
+            {
+              "start": 6007,
+              "length": 32
+            },
+            {
+              "start": 7480,
+              "length": 32
+            },
+            {
+              "start": 7521,
+              "length": 32
+            }
+          ],
+          "33382": [
+            {
+              "start": 3131,
+              "length": 32
+            },
+            {
+              "start": 6219,
+              "length": 32
+            },
+            {
+              "start": 7444,
+              "length": 32
+            }
+          ],
+          "33390": [
+            {
+              "start": 2499,
+              "length": 32
+            },
+            {
+              "start": 4081,
+              "length": 32
+            },
+            {
+              "start": 4994,
+              "length": 32
+            },
+            {
+              "start": 5947,
+              "length": 32
+            },
+            {
+              "start": 7737,
+              "length": 32
+            },
+            {
+              "start": 7946,
+              "length": 32
+            },
+            {
+              "start": 8299,
+              "length": 32
+            }
+          ],
+          "33392": [
+            {
+              "start": 1973,
+              "length": 32
+            },
+            {
+              "start": 5141,
+              "length": 32
+            }
+          ],
+          "33394": [
+            {
+              "start": 3348,
+              "length": 32
+            },
+            {
+              "start": 9380,
+              "length": 32
+            }
+          ],
+          "33396": [
+            {
+              "start": 3060,
+              "length": 32
+            },
+            {
+              "start": 7287,
+              "length": 32
+            },
+            {
+              "start": 7669,
+              "length": 32
+            },
+            {
+              "start": 8864,
+              "length": 32
+            },
+            {
+              "start": 9074,
+              "length": 32
+            }
+          ],
+          "33399": [
+            {
+              "start": 1335,
+              "length": 32
+            },
+            {
+              "start": 1493,
+              "length": 32
+            },
+            {
+              "start": 4928,
+              "length": 32
+            },
+            {
+              "start": 5189,
+              "length": 32
+            },
+            {
+              "start": 9040,
+              "length": 32
+            }
+          ],
+          "33402": [
+            {
+              "start": 1285,
+              "length": 32
+            },
+            {
+              "start": 1673,
+              "length": 32
+            },
+            {
+              "start": 1786,
+              "length": 32
+            },
+            {
+              "start": 5603,
+              "length": 32
+            },
+            {
+              "start": 8830,
+              "length": 32
+            }
+          ]
+        }
+      }
+    },
+    "libraries": {
+      "ProtocolAccountingLib": {
+        "name": "ProtocolAccountingLib",
+        "source": "src/ProtocolAccountingLib.sol",
+        "runtimeBytes": 18155,
+        "normalizedRuntimeHash": "0xaca6b2d7ae4a940f3ef67449a60748c79c4b1e1fcf203bbbbdc81590c21b1534",
+        "linkReferences": {
+          "src/RangeOperations.sol": {
+            "RangeOperations": [
+              {
+                "start": 441,
+                "length": 20
+              },
+              {
+                "start": 5719,
+                "length": 20
+              },
+              {
+                "start": 10196,
+                "length": 20
+              },
+              {
+                "start": 17493,
+                "length": 20
+              }
+            ]
+          },
+          "src/StrategyStateLib.sol": {
+            "StrategyStateLib": [
+              {
+                "start": 10507,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "library_deploy_address": [
+            {
+              "start": 8,
+              "length": 32
+            }
+          ]
+        },
+        "envKey": "PROTOCOL_ACCOUNTING_LIB",
+        "abi": [
+          {
+            "type": "function",
+            "name": "canonicalTwaps",
+            "inputs": [
+              {
+                "name": "poolAddress",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "epoch",
+                "type": "uint64",
+                "internalType": "uint64"
+              },
+              {
+                "name": "epochSeconds",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "tacticalHorizonSeconds",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "strategicHorizonSeconds",
+                "type": "uint32",
+                "internalType": "uint32"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "tacticalTick",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "strategicTick",
+                "type": "int24",
+                "internalType": "int24"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "depositValue",
+            "inputs": [
+              {
+                "name": "manager",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "amount0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount1",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "getOracleLpValueUsd",
+            "inputs": [
+              {
+                "name": "rangeManager",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "valueUsd",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "isWithdrawValueSufficient",
+            "inputs": [
+              {
+                "name": "rangeManager",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "amount0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount1",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "minValueUsd",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "marketValueAtPrices",
+            "inputs": [
+              {
+                "name": "rangeManager",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "price0",
+                "type": "uint128",
+                "internalType": "uint128"
+              },
+              {
+                "name": "price1",
+                "type": "uint128",
+                "internalType": "uint128"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "valueUsd",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "optimalSwapParams",
+            "inputs": [
+              {
+                "name": "lower",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "upper",
+                "type": "int24",
+                "internalType": "int24"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.OptimalSwapParams",
+                "components": [
+                  {
+                    "name": "swapNeeded",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "zeroForOne",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "amountIn",
+                    "type": "uint256",
+                    "internalType": "uint256"
+                  },
+                  {
+                    "name": "currentBalance0",
+                    "type": "uint256",
+                    "internalType": "uint256"
+                  },
+                  {
+                    "name": "currentBalance1",
+                    "type": "uint256",
+                    "internalType": "uint256"
+                  },
+                  {
+                    "name": "targetRatio0Bps",
+                    "type": "uint256",
+                    "internalType": "uint256"
+                  },
+                  {
+                    "name": "tickLower",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "tickUpper",
+                    "type": "int24",
+                    "internalType": "int24"
+                  }
+                ]
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "updatePriceCache",
+            "inputs": [
+              {
+                "name": "token0PriceFeed",
+                "type": "AggregatorV3Interface",
+                "internalType": "contract AggregatorV3Interface"
+              },
+              {
+                "name": "token1PriceFeed",
+                "type": "AggregatorV3Interface",
+                "internalType": "contract AggregatorV3Interface"
+              },
+              {
+                "name": "pool",
+                "type": "IUniswapV3Pool",
+                "internalType": "contract IUniswapV3Pool"
+              },
+              {
+                "name": "cfg",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.RangeConfig",
+                "components": [
+                  {
+                    "name": "fee",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "token0Decimals",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "token1Decimals",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "toleranceBps",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  },
+                  {
+                    "name": "maxSlippageBps",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "lastRebalanceTime",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "oraclesConfigured",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "maxPositions",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  }
+                ]
+              },
+              {
+                "name": "twapGuardEnabled",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "maxTwapDeviationTicks",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "maxDeviationBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "maxAge0In",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "maxAge1In",
+                "type": "uint32",
+                "internalType": "uint32"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "newCache",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.PriceCache",
+                "components": [
+                  {
+                    "name": "price0",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "price1",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "poolSqrtPriceX96",
+                    "type": "uint160",
+                    "internalType": "uint160"
+                  },
+                  {
+                    "name": "poolTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "timestamp",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "valid",
+                    "type": "bool",
+                    "internalType": "bool"
+                  }
+                ]
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateAtomicSwap",
+            "inputs": [
+              {
+                "name": "low",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "high",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "amounts",
+                "type": "uint256[]",
+                "internalType": "uint256[]"
+              },
+              {
+                "name": "minimums",
+                "type": "uint256[]",
+                "internalType": "uint256[]"
+              },
+              {
+                "name": "input",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "output",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "z",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateSwapFeed",
+            "inputs": [
+              {
+                "name": "isSealed",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "existingFeed",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "token",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "feed",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "_swapSlippageBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "_maxAge",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "usdcDecimals",
+                "type": "uint8",
+                "internalType": "uint8"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "event",
+            "name": "SwapExecuted",
+            "inputs": [
+              {
+                "name": "tokenIn",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "tokenOut",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amountOut",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "error",
+            "name": "AutonomousCheck",
+            "inputs": [
+              {
+                "name": "reason",
+                "type": "bytes4",
+                "internalType": "bytes4"
+              }
+            ]
+          },
+          {
+            "type": "error",
+            "name": "E40",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "LiquidityPostGuard",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "StrategyDataUnavailable",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "TwapUnavailable",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "Uint128Overflow",
+            "inputs": []
+          }
+        ]
+      },
+      "ProtocolSafetyLib": {
+        "name": "ProtocolSafetyLib",
+        "source": "src/ProtocolSafetyLib.sol",
+        "runtimeBytes": 16542,
+        "normalizedRuntimeHash": "0x88b90077bdc07d543ce0dfe371c926bfb0dfe77b8c8891d65d60f29cba74d18d",
+        "linkReferences": {
+          "src/RangeOperations.sol": {
+            "RangeOperations": [
+              {
+                "start": 13537,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "library_deploy_address": [
+            {
+              "start": 7,
+              "length": 32
+            }
+          ]
+        },
+        "envKey": "PROTOCOL_SAFETY_LIB",
+        "abi": [
+          {
+            "type": "function",
+            "name": "bountyBalance",
+            "inputs": [
+              {
+                "name": "treasury",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "token",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "balance",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "currentDecision",
+            "inputs": [
+              {
+                "name": "engine",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "decision",
+                "type": "tuple",
+                "internalType": "struct IRangeStrategyEngine.Decision",
+                "components": [
+                  {
+                    "name": "epoch",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "validUntil",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "action",
+                    "type": "IRangeStrategyEngine.Action",
+                    "internalType": "enum IRangeStrategyEngine.Action"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "IRangeStrategyEngine.ReasonCode",
+                    "internalType": "enum IRangeStrategyEngine.ReasonCode"
+                  },
+                  {
+                    "name": "currentTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "currentTickLower",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "currentTickUpper",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "targetTickLower",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "targetTickUpper",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "currentScoreBps",
+                    "type": "int32",
+                    "internalType": "int32"
+                  },
+                  {
+                    "name": "targetScoreBps",
+                    "type": "int32",
+                    "internalType": "int32"
+                  },
+                  {
+                    "name": "edgeBps",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  },
+                  {
+                    "name": "thresholdBps",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  },
+                  {
+                    "name": "uncertaintyBps",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  },
+                  {
+                    "name": "learningInfluenceBps",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  },
+                  {
+                    "name": "inRange",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "dataFresh",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "decisionHash",
+                    "type": "bytes32",
+                    "internalType": "bytes32"
+                  }
+                ]
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "emergencyShares",
+            "inputs": [
+              {
+                "name": "manager",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "token0",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "token1",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "pending0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "pending1",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "shares",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "total",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "amount0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount1",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "needed0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "needed1",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "recoveryAllowed",
+            "inputs": [
+              {
+                "name": "pc",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "safe",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "beneficiary",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "action",
+                "type": "uint8",
+                "internalType": "uint8"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "requireEmergency",
+            "inputs": [
+              {
+                "name": "vault",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "requireSubmittedSwapPlan",
+            "inputs": [
+              {
+                "name": "expectedAmountIn",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "expectedZeroForOne",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "tokenInIsToken0",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "submittedAmountIn",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "toleranceBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "validateDecision",
+            "inputs": [
+              {
+                "name": "engine",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "expectedHash",
+                "type": "bytes32",
+                "internalType": "bytes32"
+              },
+              {
+                "name": "delayMainBot",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "action",
+                "type": "uint8",
+                "internalType": "uint8"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "decision",
+                "type": "tuple",
+                "internalType": "struct IRangeStrategyEngine.Decision",
+                "components": [
+                  {
+                    "name": "epoch",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "validUntil",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "action",
+                    "type": "IRangeStrategyEngine.Action",
+                    "internalType": "enum IRangeStrategyEngine.Action"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "IRangeStrategyEngine.ReasonCode",
+                    "internalType": "enum IRangeStrategyEngine.ReasonCode"
+                  },
+                  {
+                    "name": "currentTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "currentTickLower",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "currentTickUpper",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "targetTickLower",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "targetTickUpper",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "currentScoreBps",
+                    "type": "int32",
+                    "internalType": "int32"
+                  },
+                  {
+                    "name": "targetScoreBps",
+                    "type": "int32",
+                    "internalType": "int32"
+                  },
+                  {
+                    "name": "edgeBps",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  },
+                  {
+                    "name": "thresholdBps",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  },
+                  {
+                    "name": "uncertaintyBps",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  },
+                  {
+                    "name": "learningInfluenceBps",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  },
+                  {
+                    "name": "inRange",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "dataFresh",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "decisionHash",
+                    "type": "bytes32",
+                    "internalType": "bytes32"
+                  }
+                ]
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateDeposit",
+            "inputs": [
+              {
+                "name": "deposit0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "deposit1",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "amounts",
+                "type": "uint256[]",
+                "internalType": "uint256[]"
+              },
+              {
+                "name": "minima",
+                "type": "uint256[]",
+                "internalType": "uint256[]"
+              },
+              {
+                "name": "input",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "output",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateEngine",
+            "inputs": [
+              {
+                "name": "engine",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "bot",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "pool",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "hedge",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "dn",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "operator",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateVaultInstallation",
+            "inputs": [
+              {
+                "name": "module",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "manager",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "event",
+            "name": "PositionBurned",
+            "inputs": [
+              {
+                "name": "tokenId",
+                "type": "uint256",
+                "indexed": true,
+                "internalType": "uint256"
+              },
+              {
+                "name": "initiator",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "TemporaryProtectionOverride",
+            "inputs": [
+              {
+                "name": "until",
+                "type": "uint64",
+                "indexed": false,
+                "internalType": "uint64"
+              },
+              {
+                "name": "twap",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "mev",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "ticks",
+                "type": "uint16",
+                "indexed": false,
+                "internalType": "uint16"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "TokenRescued",
+            "inputs": [
+              {
+                "name": "token",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "to",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "ToleranceUpdated",
+            "inputs": [
+              {
+                "name": "oldTolerance",
+                "type": "uint16",
+                "indexed": false,
+                "internalType": "uint16"
+              },
+              {
+                "name": "newTolerance",
+                "type": "uint16",
+                "indexed": false,
+                "internalType": "uint16"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "error",
+            "name": "AutonomousCheck",
+            "inputs": [
+              {
+                "name": "reason",
+                "type": "bytes4",
+                "internalType": "bytes4"
+              }
+            ]
+          },
+          {
+            "type": "error",
+            "name": "E17",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E19",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E20",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E21",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E40",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E46",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "InvalidRecipient",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "ProtectedPoolToken",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "ProtectedVaultFunds",
+            "inputs": []
+          }
+        ]
+      },
+      "RangeOperations": {
+        "name": "RangeOperations",
+        "source": "src/RangeOperations.sol",
+        "runtimeBytes": 22886,
+        "normalizedRuntimeHash": "0x00f058065e10f7f2252577b0f723b44481855b8caed50a3d7b75d5136853a5a9",
+        "linkReferences": {
+          "src/AutonomousRevenueLib.sol": {
+            "AutonomousRevenueLib": [
+              {
+                "start": 4661,
+                "length": 20
+              },
+              {
+                "start": 5773,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "library_deploy_address": [
+            {
+              "start": 8,
+              "length": 32
+            }
+          ]
+        },
+        "envKey": "RANGE_OPERATIONS_LIB",
+        "abi": [
+          {
+            "type": "function",
+            "name": "boundedSwapSqrtPriceLimit",
+            "inputs": [
+              {
+                "name": "sqrtPriceX96",
+                "type": "uint160",
+                "internalType": "uint160"
+              },
+              {
+                "name": "maxSlippageBps",
+                "type": "uint24",
+                "internalType": "uint24"
+              },
+              {
+                "name": "zeroForOne",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "",
+                "type": "uint160",
+                "internalType": "uint160"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "calculateOptimalSwapParams",
+            "inputs": [
+              {
+                "name": "balance0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "balance1",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "priceCache",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.PriceCache",
+                "components": [
+                  {
+                    "name": "price0",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "price1",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "poolSqrtPriceX96",
+                    "type": "uint160",
+                    "internalType": "uint160"
+                  },
+                  {
+                    "name": "poolTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "timestamp",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "valid",
+                    "type": "bool",
+                    "internalType": "bool"
+                  }
+                ]
+              },
+              {
+                "name": "config",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.RangeConfig",
+                "components": [
+                  {
+                    "name": "fee",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "token0Decimals",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "token1Decimals",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "toleranceBps",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  },
+                  {
+                    "name": "maxSlippageBps",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "lastRebalanceTime",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "oraclesConfigured",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "maxPositions",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  }
+                ]
+              },
+              {
+                "name": "tickLower",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "tickUpper",
+                "type": "int24",
+                "internalType": "int24"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "params",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.OptimalSwapParams",
+                "components": [
+                  {
+                    "name": "swapNeeded",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "zeroForOne",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "amountIn",
+                    "type": "uint256",
+                    "internalType": "uint256"
+                  },
+                  {
+                    "name": "currentBalance0",
+                    "type": "uint256",
+                    "internalType": "uint256"
+                  },
+                  {
+                    "name": "currentBalance1",
+                    "type": "uint256",
+                    "internalType": "uint256"
+                  },
+                  {
+                    "name": "targetRatio0Bps",
+                    "type": "uint256",
+                    "internalType": "uint256"
+                  },
+                  {
+                    "name": "tickLower",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "tickUpper",
+                    "type": "int24",
+                    "internalType": "int24"
+                  }
+                ]
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "combineStrategyForecasts",
+            "inputs": [
+              {
+                "name": "trendPredictions",
+                "type": "int24[4]",
+                "internalType": "int24[4]"
+              },
+              {
+                "name": "volatilityPredictions",
+                "type": "uint24[3]",
+                "internalType": "uint24[3]"
+              },
+              {
+                "name": "feePredictions",
+                "type": "uint24[3]",
+                "internalType": "uint24[3]"
+              },
+              {
+                "name": "trendWeights",
+                "type": "uint16[4]",
+                "internalType": "uint16[4]"
+              },
+              {
+                "name": "volatilityWeights",
+                "type": "uint16[3]",
+                "internalType": "uint16[3]"
+              },
+              {
+                "name": "feeWeights",
+                "type": "uint16[3]",
+                "internalType": "uint16[3]"
+              },
+              {
+                "name": "learningInfluenceBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "trend",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "volatility",
+                "type": "uint24",
+                "internalType": "uint24"
+              },
+              {
+                "name": "fees",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "uncertainty",
+                "type": "uint16",
+                "internalType": "uint16"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "depositSwapParams",
+            "inputs": [
+              {
+                "name": "rangeManager",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "depositAmount0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "depositAmount1",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "zeroForOne",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "evaluateStrategyScenarios",
+            "inputs": [
+              {
+                "name": "input",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.StrategyScenarioInput",
+                "components": [
+                  {
+                    "name": "lower",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "upper",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "liveTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "trendTicks",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "volatilityTicks",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "forecastFeeRateBps",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  },
+                  {
+                    "name": "analyticalWidthTicks",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  },
+                  {
+                    "name": "tailRiskBps",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  }
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "scoreBps",
+                "type": "int32",
+                "internalType": "int32"
+              },
+              {
+                "name": "expectedFeesBps",
+                "type": "int32",
+                "internalType": "int32"
+              },
+              {
+                "name": "riskPenaltyBps",
+                "type": "int32",
+                "internalType": "int32"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "getCurrentBalances",
+            "inputs": [
+              {
+                "name": "token0",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "token1",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "contractAddress",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "positions",
+                "type": "uint256[]",
+                "internalType": "uint256[]"
+              },
+              {
+                "name": "positionManager",
+                "type": "INonfungiblePositionManager",
+                "internalType": "contract INonfungiblePositionManager"
+              },
+              {
+                "name": "pool",
+                "type": "IUniswapV3Pool",
+                "internalType": "contract IUniswapV3Pool"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "balance0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "balance1",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "getPositionDetails",
+            "inputs": [
+              {
+                "name": "positionManager",
+                "type": "INonfungiblePositionManager",
+                "internalType": "contract INonfungiblePositionManager"
+              },
+              {
+                "name": "priceCache",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.PriceCache",
+                "components": [
+                  {
+                    "name": "price0",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "price1",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "poolSqrtPriceX96",
+                    "type": "uint160",
+                    "internalType": "uint160"
+                  },
+                  {
+                    "name": "poolTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "timestamp",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "valid",
+                    "type": "bool",
+                    "internalType": "bool"
+                  }
+                ]
+              },
+              {
+                "name": "tokenId",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "inRange",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "tickLower",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "tickUpper",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "liquidity",
+                "type": "uint128",
+                "internalType": "uint128"
+              },
+              {
+                "name": "currentTick",
+                "type": "int24",
+                "internalType": "int24"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "isPositionOutOfRange",
+            "inputs": [
+              {
+                "name": "tokenId",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "positionManager",
+                "type": "INonfungiblePositionManager",
+                "internalType": "contract INonfungiblePositionManager"
+              },
+              {
+                "name": "priceCache",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.PriceCache",
+                "components": [
+                  {
+                    "name": "price0",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "price1",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "poolSqrtPriceX96",
+                    "type": "uint160",
+                    "internalType": "uint160"
+                  },
+                  {
+                    "name": "poolTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "timestamp",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "valid",
+                    "type": "bool",
+                    "internalType": "bool"
+                  }
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "sqrtRatioAtTickExt",
+            "inputs": [
+              {
+                "name": "tick",
+                "type": "int24",
+                "internalType": "int24"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "",
+                "type": "uint160",
+                "internalType": "uint160"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "strategyAmountsAtTick",
+            "inputs": [
+              {
+                "name": "lower",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "upper",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "tick",
+                "type": "int24",
+                "internalType": "int24"
+              },
+              {
+                "name": "liquidity",
+                "type": "uint128",
+                "internalType": "uint128"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "amount0",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount1",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "updateTrendExpertWeights",
+            "inputs": [
+              {
+                "name": "weights",
+                "type": "uint16[4]",
+                "internalType": "uint16[4]"
+              },
+              {
+                "name": "predictions",
+                "type": "int24[4]",
+                "internalType": "int24[4]"
+              },
+              {
+                "name": "realized",
+                "type": "int24",
+                "internalType": "int24"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "updated",
+                "type": "uint16[4]",
+                "internalType": "uint16[4]"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "updateUnsignedExpertWeights",
+            "inputs": [
+              {
+                "name": "weights",
+                "type": "uint16[3]",
+                "internalType": "uint16[3]"
+              },
+              {
+                "name": "predictions",
+                "type": "uint24[3]",
+                "internalType": "uint24[3]"
+              },
+              {
+                "name": "realized",
+                "type": "uint24",
+                "internalType": "uint24"
+              },
+              {
+                "name": "scaleFloor",
+                "type": "uint24",
+                "internalType": "uint24"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "updated",
+                "type": "uint16[3]",
+                "internalType": "uint16[3]"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "validateMinOutsAgainstOracle",
+            "inputs": [
+              {
+                "name": "tokenInIsToken0",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "swapAmountsIn",
+                "type": "uint256[]",
+                "internalType": "uint256[]"
+              },
+              {
+                "name": "minAmountsOut",
+                "type": "uint256[]",
+                "internalType": "uint256[]"
+              },
+              {
+                "name": "pc",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.PriceCache",
+                "components": [
+                  {
+                    "name": "price0",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "price1",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "poolSqrtPriceX96",
+                    "type": "uint160",
+                    "internalType": "uint160"
+                  },
+                  {
+                    "name": "poolTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "timestamp",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "valid",
+                    "type": "bool",
+                    "internalType": "bool"
+                  }
+                ]
+              },
+              {
+                "name": "config",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.RangeConfig",
+                "components": [
+                  {
+                    "name": "fee",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "token0Decimals",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "token1Decimals",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "toleranceBps",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  },
+                  {
+                    "name": "maxSlippageBps",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "lastRebalanceTime",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "oraclesConfigured",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "maxPositions",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  }
+                ]
+              },
+              {
+                "name": "initMultiSwapTvl",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "totalSwapUsd",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "validateSwapAgainstOracle",
+            "inputs": [
+              {
+                "name": "tokenInIsToken0",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "minAmountOut",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "pc",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.PriceCache",
+                "components": [
+                  {
+                    "name": "price0",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "price1",
+                    "type": "uint128",
+                    "internalType": "uint128"
+                  },
+                  {
+                    "name": "poolSqrtPriceX96",
+                    "type": "uint160",
+                    "internalType": "uint160"
+                  },
+                  {
+                    "name": "poolTick",
+                    "type": "int24",
+                    "internalType": "int24"
+                  },
+                  {
+                    "name": "timestamp",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "valid",
+                    "type": "bool",
+                    "internalType": "bool"
+                  }
+                ]
+              },
+              {
+                "name": "cfg",
+                "type": "tuple",
+                "internalType": "struct RangeOperations.RangeConfig",
+                "components": [
+                  {
+                    "name": "fee",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "token0Decimals",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "token1Decimals",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "toleranceBps",
+                    "type": "uint16",
+                    "internalType": "uint16"
+                  },
+                  {
+                    "name": "maxSlippageBps",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "lastRebalanceTime",
+                    "type": "uint64",
+                    "internalType": "uint64"
+                  },
+                  {
+                    "name": "oraclesConfigured",
+                    "type": "bool",
+                    "internalType": "bool"
+                  },
+                  {
+                    "name": "maxPositions",
+                    "type": "uint32",
+                    "internalType": "uint32"
+                  }
+                ]
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "error",
+            "name": "E45",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E46",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "InvalidSlippage",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "InvalidTicks",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "MinOutBelowOracleFloor",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "NoFundsToAdd",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "NoTokens",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "PartialFill",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "PriceOutsideRange",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "SqrtRatioAIsZero",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "SwapChunkAboveCap",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "Uint128Overflow",
+            "inputs": []
+          }
+        ]
+      },
+      "VaultAccountingLib": {
+        "name": "VaultAccountingLib",
+        "source": "src/VaultAccountingLib.sol",
+        "runtimeBytes": 20220,
+        "normalizedRuntimeHash": "0x6b4ad500f3500d1294bed26cb3abd2667bdc3c3cb00b14d82153428ce63e7927",
+        "linkReferences": {
+          "src/ProtocolSafetyLib.sol": {
+            "ProtocolSafetyLib": [
+              {
+                "start": 6146,
+                "length": 20
+              },
+              {
+                "start": 8665,
+                "length": 20
+              }
+            ]
+          },
+          "src/RangeOperations.sol": {
+            "RangeOperations": [
+              {
+                "start": 1265,
+                "length": 20
+              },
+              {
+                "start": 13629,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "library_deploy_address": [
+            {
+              "start": 9,
+              "length": 32
+            }
+          ]
+        },
+        "envKey": "VAULT_ACCOUNTING_LIB",
+        "abi": [
+          {
+            "type": "function",
+            "name": "currentRangeBalances",
+            "inputs": [],
+            "outputs": [
+              {
+                "name": "",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateAdditionalCapital",
+            "inputs": [
+              {
+                "name": "controller",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "incomingUsdE8",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateFactorySafe",
+            "inputs": [
+              {
+                "name": "controller",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "expectedSafe",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "emergencySafe",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "event",
+            "name": "EmergencyUserRecovered",
+            "inputs": [
+              {
+                "name": "user",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount0",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount1",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "shares",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "LiquidityCompounded",
+            "inputs": [
+              {
+                "name": "tokenId",
+                "type": "uint256",
+                "indexed": true,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount0",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount1",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "error",
+            "name": "AutonomousCheck",
+            "inputs": [
+              {
+                "name": "reason",
+                "type": "bytes4",
+                "internalType": "bytes4"
+              }
+            ]
+          },
+          {
+            "type": "error",
+            "name": "CompoundHedgeChanged",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E03",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E24",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E43",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E44",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "E46",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "EmergencyLiquidityShortfall",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "FirstDepositTooSmall",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "InvalidRecipient",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "LiquidityRouteInvalid",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "OnlyEmergencySafe",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "PendingReserveDeficit",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "ProgressiveMarketGuard",
+            "inputs": []
+          }
+        ]
+      },
+      "AutonomousRevenueLib": {
+        "name": "AutonomousRevenueLib",
+        "source": "src/AutonomousRevenueLib.sol",
+        "runtimeBytes": 22071,
+        "normalizedRuntimeHash": "0x0682b77ea3c5422a2875c2e1809ac37c5e880371f131f9122ff7c01723c220a3",
+        "linkReferences": {
+          "src/TreasuryPolicyLib.sol": {
+            "TreasuryPolicyLib": [
+              {
+                "start": 720,
+                "length": 20
+              },
+              {
+                "start": 5585,
+                "length": 20
+              },
+              {
+                "start": 6554,
+                "length": 20
+              },
+              {
+                "start": 8630,
+                "length": 20
+              },
+              {
+                "start": 12490,
+                "length": 20
+              }
+            ]
+          },
+          "src/TreasurySettlementLib.sol": {
+            "TreasurySettlementLib": [
+              {
+                "start": 980,
+                "length": 20
+              },
+              {
+                "start": 2059,
+                "length": 20
+              },
+              {
+                "start": 2444,
+                "length": 20
+              },
+              {
+                "start": 17510,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "library_deploy_address": [
+            {
+              "start": 8,
+              "length": 32
+            }
+          ]
+        },
+        "envKey": "AUTONOMOUS_REVENUE_LIB",
+        "abi": [
+          {
+            "type": "function",
+            "name": "bounds",
+            "inputs": [
+              {
+                "name": "tokenIn",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "usdc",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "tokenFeed",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "stableFeed",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "maxAge",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "usdcMaxAge",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "slippageBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "minUsdcOut",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "sqrtPriceLimitX96",
+                "type": "uint160",
+                "internalType": "uint160"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "hedgeAlternativeFee",
+            "inputs": [],
+            "outputs": [
+              {
+                "name": "preferred",
+                "type": "uint24",
+                "internalType": "uint24"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "liquidityHedgeFees",
+            "inputs": [],
+            "outputs": [
+              {
+                "name": "preferred",
+                "type": "uint24",
+                "internalType": "uint24"
+              },
+              {
+                "name": "alternate",
+                "type": "uint24",
+                "internalType": "uint24"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validatePoolFee",
+            "inputs": [
+              {
+                "name": "isSealed",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "token",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "stable",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "fee",
+                "type": "uint24",
+                "internalType": "uint24"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "validatePublicConversion",
+            "inputs": [
+              {
+                "name": "isSealed",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "token",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "stable",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "decimals",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "maxInput",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "minUsdc",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "cooldown",
+                "type": "uint64",
+                "internalType": "uint64"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateSwapFeed",
+            "inputs": [
+              {
+                "name": "isSealed",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "existingFeed",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "token",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "feed",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "_swapSlippageBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "_maxAge",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "usdcDecimals",
+                "type": "uint8",
+                "internalType": "uint8"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "event",
+            "name": "BountyFunded",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "BountyReserveCredited",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "revenue",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "reserved",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "BountyReserveSpent",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "ConversionBountyConfigured",
+            "inputs": [
+              {
+                "name": "enabled",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "ConversionBountyCooldownConfigured",
+            "inputs": [
+              {
+                "name": "cooldown",
+                "type": "uint64",
+                "indexed": false,
+                "internalType": "uint64"
+              },
+              {
+                "name": "ratio",
+                "type": "uint16",
+                "indexed": false,
+                "internalType": "uint16"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "DepositBountyConfigured",
+            "inputs": [
+              {
+                "name": "enabled",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "DepositBountyLimitsConfigured",
+            "inputs": [
+              {
+                "name": "vaultCooldown",
+                "type": "uint64",
+                "indexed": false,
+                "internalType": "uint64"
+              },
+              {
+                "name": "keeperCooldown",
+                "type": "uint64",
+                "indexed": false,
+                "internalType": "uint64"
+              },
+              {
+                "name": "cap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "DepositBountyPaid",
+            "inputs": [
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "HedgeBountyConfigured",
+            "inputs": [
+              {
+                "name": "enabled",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "HedgeBountyDailyCapConfigured",
+            "inputs": [
+              {
+                "name": "cap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "HedgeInventoryNormalized",
+            "inputs": [
+              {
+                "name": "amount0",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount1",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "complete",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "KeeperBountyConfigured",
+            "inputs": [
+              {
+                "name": "enabled",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "KeeperBountyDailyCapConfigured",
+            "inputs": [
+              {
+                "name": "cap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "RepayDebt",
+            "inputs": [
+              {
+                "name": "wethRepaid",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "RevenueRecorded",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "token",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "SourceInstalled",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "actor",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "SourceSealed",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "StrategyCheckpointBountyConfigured",
+            "inputs": [
+              {
+                "name": "enabled",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "StrategyCheckpointBountyDailyCapConfigured",
+            "inputs": [
+              {
+                "name": "cap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "SwappedToUSDC",
+            "inputs": [
+              {
+                "name": "tokenIn",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "fee",
+                "type": "uint24",
+                "indexed": false,
+                "internalType": "uint24"
+              },
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "usdcOut",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "TokenRescued",
+            "inputs": [
+              {
+                "name": "token",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "to",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "error",
+            "name": "AutonomousCheck",
+            "inputs": [
+              {
+                "name": "reason",
+                "type": "bytes4",
+                "internalType": "bytes4"
+              }
+            ]
+          },
+          {
+            "type": "error",
+            "name": "ConversionBountyCooldownZero",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "ConversionBountyMinRatioZero",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "HedgeCheck",
+            "inputs": [
+              {
+                "name": "code",
+                "type": "uint8",
+                "internalType": "uint8"
+              }
+            ]
+          },
+          {
+            "type": "error",
+            "name": "InvalidNegativeHedgeSwap",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "UnreachableConversionMinimum",
+            "inputs": [
+              {
+                "name": "token",
+                "type": "address",
+                "internalType": "address"
+              }
+            ]
+          }
+        ]
+      },
+      "StrategyStateLib": {
+        "name": "StrategyStateLib",
+        "source": "src/StrategyStateLib.sol",
+        "runtimeBytes": 22296,
+        "normalizedRuntimeHash": "0x3785c235060102ddb254c2cad0b4dc18bfa5f03683d780da523b28950396ce0c",
+        "linkReferences": {
+          "src/RangeOperations.sol": {
+            "RangeOperations": [
+              {
+                "start": 4041,
+                "length": 20
+              },
+              {
+                "start": 5354,
+                "length": 20
+              },
+              {
+                "start": 10135,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "library_deploy_address": [
+            {
+              "start": 7,
+              "length": 32
+            }
+          ]
+        },
+        "envKey": "STRATEGY_STATE_LIB",
+        "abi": [
+          {
+            "type": "function",
+            "name": "hedgeData",
+            "inputs": [],
+            "outputs": [
+              {
+                "name": "collateral",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "debt",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "hf",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "borrowable",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "hedgeStrategyReserveData",
+            "inputs": [],
+            "outputs": [
+              {
+                "name": "idleStable",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "target",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "liveLtvBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              }
+            ],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "requireFactoryHedgeInstallation",
+            "inputs": [
+              {
+                "name": "vault",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "voting",
+                "type": "address",
+                "internalType": "address"
+              }
+            ],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "function",
+            "name": "validateDepositorHedgeSeal",
+            "inputs": [],
+            "outputs": [],
+            "stateMutability": "view"
+          },
+          {
+            "type": "event",
+            "name": "DepositorHfBufferApplied",
+            "inputs": [
+              {
+                "name": "bufferBps",
+                "type": "uint16",
+                "indexed": false,
+                "internalType": "uint16"
+              },
+              {
+                "name": "targetBps",
+                "type": "uint16",
+                "indexed": false,
+                "internalType": "uint16"
+              },
+              {
+                "name": "revision",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "DepositorVotingInstalled",
+            "inputs": [
+              {
+                "name": "voting",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "boundsHash",
+                "type": "bytes32",
+                "indexed": false,
+                "internalType": "bytes32"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "DepositorVotingInstalled",
+            "inputs": [
+              {
+                "name": "voting",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "LiquidityRouteUsed",
+            "inputs": [
+              {
+                "name": "route",
+                "type": "uint8",
+                "indexed": true,
+                "internalType": "uint8"
+              },
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amountOut",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "SwapExecuted",
+            "inputs": [
+              {
+                "name": "tokenIn",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "tokenOut",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amountOut",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "error",
+            "name": "DepositorConfigurationInvalid",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "HedgeCheck",
+            "inputs": [
+              {
+                "name": "code",
+                "type": "uint8",
+                "internalType": "uint8"
+              }
+            ]
+          },
+          {
+            "type": "error",
+            "name": "InvalidConfiguration",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "InvalidStrategyDecision",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "InvalidSwapPlan",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "LiquidityPostGuard",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "LiquidityRouteInvalid",
+            "inputs": []
+          }
+        ]
+      },
+      "TreasuryPolicyLib": {
+        "name": "TreasuryPolicyLib",
+        "source": "src/TreasuryPolicyLib.sol",
+        "runtimeBytes": 22573,
+        "normalizedRuntimeHash": "0x18cb21a1e451e7e9d18e9e675462e4774d565f8276934eb5dfdc2186530e7a97",
+        "linkReferences": {
+          "src/TreasurySettlementLib.sol": {
+            "TreasurySettlementLib": [
+              {
+                "start": 3602,
+                "length": 20
+              },
+              {
+                "start": 10111,
+                "length": 20
+              },
+              {
+                "start": 11091,
+                "length": 20
+              }
+            ]
+          }
+        },
+        "immutableReferences": {
+          "library_deploy_address": [
+            {
+              "start": 8,
+              "length": 32
+            }
+          ]
+        },
+        "envKey": "TREASURY_POLICY_LIB",
+        "abi": [
+          {
+            "type": "function",
+            "name": "bountyBounds",
+            "inputs": [
+              {
+                "name": "kind",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "decimals",
+                "type": "uint8",
+                "internalType": "uint8"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "minAmount",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "maxAmount",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "minCap",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "maxCap",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "initialAmount",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "initialCap",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "quoteConversionBounds",
+            "inputs": [
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "assetPrice",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "settlementPrice",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "outScale",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "inScale",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "slippageBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "zeroForOne",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "minUsdcOut",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "sqrtPriceLimitX96",
+                "type": "uint160",
+                "internalType": "uint160"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "event",
+            "name": "AssetSealed",
+            "inputs": [
+              {
+                "name": "token",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "BountyFunded",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "BountyReserveCredited",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "revenue",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "reserved",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "BountyReserveSpent",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "ConversionBountyPaid",
+            "inputs": [
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "DepositBountyPaid",
+            "inputs": [
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "GovernanceBountiesConfigured",
+            "inputs": [
+              {
+                "name": "previousControl",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "previousAction",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "previousGlobalCap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "previousAddressCap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "control",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "action",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "globalCap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "addressCap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "effectiveAt",
+                "type": "uint64",
+                "indexed": false,
+                "internalType": "uint64"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "GovernanceBountyPaid",
+            "inputs": [
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "actionKey",
+                "type": "bytes32",
+                "indexed": true,
+                "internalType": "bytes32"
+              },
+              {
+                "name": "category",
+                "type": "uint8",
+                "indexed": false,
+                "internalType": "uint8"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "GovernanceBountySkipped",
+            "inputs": [
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "actionKey",
+                "type": "bytes32",
+                "indexed": true,
+                "internalType": "bytes32"
+              },
+              {
+                "name": "category",
+                "type": "uint8",
+                "indexed": false,
+                "internalType": "uint8"
+              },
+              {
+                "name": "reason",
+                "type": "uint8",
+                "indexed": false,
+                "internalType": "uint8"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "GovernancePolicyInstalled",
+            "inputs": [
+              {
+                "name": "governance",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "catalogue",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "registry",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "GovernanceReserveCredited",
+            "inputs": [
+              {
+                "name": "revenue",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "HedgeBountyConfigured",
+            "inputs": [
+              {
+                "name": "enabled",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "HedgeBountyDailyCapConfigured",
+            "inputs": [
+              {
+                "name": "cap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "HedgeBountyPaid",
+            "inputs": [
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "KeeperBountyConfigured",
+            "inputs": [
+              {
+                "name": "enabled",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "KeeperBountyDailyCapConfigured",
+            "inputs": [
+              {
+                "name": "cap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "KeeperBountyPaid",
+            "inputs": [
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "RevenueRecorded",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "token",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "SourceBountyConfigured",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "kind",
+                "type": "uint8",
+                "indexed": true,
+                "internalType": "uint8"
+              },
+              {
+                "name": "previousAmount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "previousCap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "dailyCap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              },
+              {
+                "name": "effectiveAt",
+                "type": "uint64",
+                "indexed": false,
+                "internalType": "uint64"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "SourceInstalled",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "actor",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "SourceSealed",
+            "inputs": [
+              {
+                "name": "source",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "StrategyCheckpointBountyConfigured",
+            "inputs": [
+              {
+                "name": "enabled",
+                "type": "bool",
+                "indexed": false,
+                "internalType": "bool"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "StrategyCheckpointBountyDailyCapConfigured",
+            "inputs": [
+              {
+                "name": "cap",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "StrategyCheckpointBountyPaid",
+            "inputs": [
+              {
+                "name": "keeper",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "engine",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "epoch",
+                "type": "uint64",
+                "indexed": false,
+                "internalType": "uint64"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "event",
+            "name": "TokenRescued",
+            "inputs": [
+              {
+                "name": "token",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "to",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256",
+                "indexed": false,
+                "internalType": "uint256"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "error",
+            "name": "AutonomousCheck",
+            "inputs": [
+              {
+                "name": "reason",
+                "type": "bytes4",
+                "internalType": "bytes4"
+              }
+            ]
+          },
+          {
+            "type": "error",
+            "name": "PolicyInvalid",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "Unauthorized",
+            "inputs": []
+          }
+        ]
+      },
+      "TreasurySettlementLib": {
+        "name": "TreasurySettlementLib",
+        "source": "src/TreasurySettlementLib.sol",
+        "runtimeBytes": 12728,
+        "normalizedRuntimeHash": "0x6f9d81da75d9441f1699f00e5fc779b4e197d8bee9d7f2bb01f6a3a85e4adbb6",
+        "linkReferences": {},
+        "immutableReferences": {
+          "library_deploy_address": [
+            {
+              "start": 7,
+              "length": 32
+            }
+          ]
+        },
+        "envKey": "TREASURY_SETTLEMENT_LIB",
+        "abi": [
+          {
+            "type": "function",
+            "name": "bountyBounds",
+            "inputs": [
+              {
+                "name": "kind",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "decimals",
+                "type": "uint8",
+                "internalType": "uint8"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "minAmount",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "maxAmount",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "minCap",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "maxCap",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "initialAmount",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "initialCap",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "function",
+            "name": "quoteConversionBounds",
+            "inputs": [
+              {
+                "name": "amountIn",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "assetPrice",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "settlementPrice",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "outScale",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "inScale",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "slippageBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "zeroForOne",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ],
+            "outputs": [
+              {
+                "name": "minUsdcOut",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "sqrtPriceLimitX96",
+                "type": "uint160",
+                "internalType": "uint160"
+              }
+            ],
+            "stateMutability": "pure"
+          },
+          {
+            "type": "event",
+            "name": "BackupRouteUsed",
+            "inputs": [
+              {
+                "name": "token",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "router",
+                "type": "address",
+                "indexed": true,
+                "internalType": "address"
+              },
+              {
+                "name": "fee",
+                "type": "uint24",
+                "indexed": false,
+                "internalType": "uint24"
+              }
+            ],
+            "anonymous": false
+          },
+          {
+            "type": "error",
+            "name": "AutonomousCheck",
+            "inputs": [
+              {
+                "name": "reason",
+                "type": "bytes4",
+                "internalType": "bytes4"
+              }
+            ]
+          },
+          {
+            "type": "error",
+            "name": "InsufficientPrimaryGas",
+            "inputs": []
+          },
+          {
+            "type": "error",
+            "name": "PolicyInvalid",
+            "inputs": []
+          }
+        ]
+      }
+    }
   }
 }

@@ -79,11 +79,14 @@ test('compiled layout generation rejects unknown target or unresolved placeholde
  const f=fixture();assert.throws(()=>artifactLayout(f.root,'AnotherName'));
  const artifact=structuredClone(f.root);artifact.deployedBytecode.object='0x__unknown__';assert.throws(()=>artifactLayout(artifact,'RangeManager'));
 });
-test('shipped metadata covers the eight Standard and ten DN libraries and needs no out directory at runtime',()=>{
+test('shipped metadata covers Standard, DN and Stable without an out directory',()=>{
  for(const filename of ['pool-layout.json','pool-layout.previous.json']){
  const metadata=JSON.parse(fs.readFileSync(path.join(__dirname,'..',filename),'utf8'));
  assert.equal(metadata.schema,'liquidhub.pool-runtime-layout.v1');assert.equal(metadata.schemaVersion,1);
- for(const[profile,count]of [['Standard',8],['DN',10]]){const item=metadata[profile];assert.equal(Object.keys(item.libraries).length,count);for(const record of [...Object.values(item.contracts),...Object.values(item.libraries)]){ranges(record);assert.equal(ethers.isHexString(record.normalizedRuntimeHash,32),true);}for(const record of Object.values(item.libraries)){assert.equal(record.envKey,envKey(record.name));assert.ok(Array.isArray(record.abi));}}
+ const profiles=[['Standard',8],['DN',10]];
+ if(filename==='pool-layout.json')profiles.push(['Stable',8]);
+ for(const[profile,count]of profiles){const item=metadata[profile];assert.equal(Object.keys(item.libraries).length,count);for(const record of [...Object.values(item.contracts),...Object.values(item.libraries)]){ranges(record);assert.equal(ethers.isHexString(record.normalizedRuntimeHash,32),true);}for(const record of Object.values(item.libraries)){assert.equal(record.envKey,envKey(record.name));assert.ok(Array.isArray(record.abi));}}
+ if(filename==='pool-layout.json')assert.notEqual(metadata.Stable.contracts.rangeManager.normalizedRuntimeHash,metadata.Standard.contracts.rangeManager.normalizedRuntimeHash);
  }
  assert.equal(envKey('RangeOperations'),'RANGE_OPERATIONS_LIB');assert.equal(envKey('DnDepositLib'),'DN_DEPOSIT_LIB');
 });
@@ -127,7 +130,11 @@ test('link extraction preserves exact repeated offsets for public source inspect
 });
 
 // Keep the offline descriptor and verifier tests enabled when the App skips compilation.
-if (process.env.LIQUIDHUB_CI_ABI !== 'false') for(const[variant,pool,count]of [['Standard','UNI-ARB-WETH-USDC',8],['DN','UNI-ARB-WETH-USDC-DN',10]]){
+if (process.env.LIQUIDHUB_CI_ABI !== 'false') for(const[variant,pool,count]of [
+ ['Standard','UNI-ARB-WETH-USDC',8],
+ ['DN','UNI-ARB-WETH-USDC-DN',10],
+ ['Stable','UNI-ARB-USDC-USDT0',8],
+]){
  const nativeRoot=path.resolve(__dirname,'../../..',pool,'out');
  test(`actual compiled ${variant} runtimes resolve all ${count} linked libraries`,{skip:!fs.existsSync(path.join(nativeRoot,'MultiUserVault.sol/MultiUserVault.json'))},async()=>{
   const layout=JSON.parse(fs.readFileSync(path.join(__dirname,'../pool-layout.json'),'utf8'))[variant],codes=new Map(),contracts={};
@@ -144,7 +151,7 @@ if (process.env.LIQUIDHUB_CI_ABI !== 'false') for(const[variant,pool,count]of [[
   for(const[kind,record]of Object.entries(layout.contracts)){const at=address(Object.keys(contracts).length+1),code=runtime(record);codes.set(at,code);contracts[kind]={address:at,codeHash:ethers.keccak256(code)};}
   const previous=JSON.parse(fs.readFileSync(path.join(__dirname,'../pool-layout.previous.json'),'utf8'))[variant];
   const runtimes=Object.fromEntries([...codes].map(([at,code])=>[at.toLowerCase(),code]));
-  assert.equal(selectRuntimeLayout([layout,previous],contracts,runtimes),layout);
+  assert.equal(selectRuntimeLayout(previous?[layout,previous]:[layout],contracts,runtimes),layout);
   const found=await discoverLibraries({contracts,layout,provider:{getCode:async(at,block)=>{assert.equal(block,123);return codes.get(ethers.getAddress(at))||'0x';}},blockTag:123});
   assert.equal(Object.keys(found).length,count);assert.deepEqual(Object.fromEntries(Object.entries(found).map(([name,record])=>[name,record.address])),links);
  });
