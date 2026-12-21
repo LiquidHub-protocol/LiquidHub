@@ -1,0 +1,35 @@
+name: Set up governance Foundry
+description: Install pinned Foundry, Solidity and the shared Registry dependencies
+
+runs:
+  using: composite
+  steps:
+    - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+      with:
+        version: v1.10.1
+        cache: false
+
+    - name: Install checksum-verified Solidity compiler
+      shell: bash
+      run: |
+        solc="$RUNNER_TEMP/solc-0.8.38"
+        curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 --retry 3 \
+          https://raw.githubusercontent.com/argotorg/solc-bin/gh-pages/linux-amd64/solc-linux-amd64-v0.8.38+commit.1835d247 \
+          --output "$solc"
+        printf '%s  %s\n' 65c3180a336eabb6bdc4bbd49cc405aeb233976964ae6c11fba2a6c8be8f3243 "$solc" | sha256sum --check
+        chmod 755 "$solc"
+
+    - name: Verify the shared Registry dependencies
+      shell: bash
+      working-directory: registry/contracts
+      run: |
+        mkdir lib
+        git clone --quiet --depth 1 --branch v1.16.1 \
+          https://github.com/foundry-rs/forge-std.git lib/forge-std
+        git clone --quiet --depth 1 --branch v4.8.3 \
+          https://github.com/OpenZeppelin/openzeppelin-contracts.git lib/openzeppelin-contracts
+        test "$(git -C lib/forge-std rev-parse HEAD)" = 620536fa5277db4e3fd46772d5cbc1ea0696fb43
+        test "$(git -C lib/openzeppelin-contracts rev-parse HEAD)" = 0a25c1940ca220686588c4af3ec526f725fe2582
+        node ci-overrides/patch-solidity-compatibility.cjs lib/forge-std/src forge-std
+        node ci-overrides/patch-solidity-compatibility.cjs lib/openzeppelin-contracts/contracts openzeppelin
+        sha256sum --check foundry-dependencies.sha256
