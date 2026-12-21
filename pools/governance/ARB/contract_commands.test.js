@@ -5,6 +5,14 @@ const { buildCommand, loadManifest, parseArgs, COMMANDS, CONTRACT_NAMES } = requ
 const abis = require('./abi.json');
 const names = CONTRACT_NAMES;
 const manifest = { schemaVersion: 1, chainId: 42161, contracts: Object.fromEntries(Object.entries(names).map(([key, name], i) => [key, { name, address: `0x${(i + 1).toString(16).padStart(40, '0')}` }])) };
+test('exclusion pages are read-only and the founder cannot select seats to remove', () => {
+  const command = buildCommand('members/pending-exclusions', [16], manifest, abis);
+  assert.equal(command.target, 'membership');
+  assert.equal(command.readOnly, true);
+  assert.equal(command.iface.decodeFunctionData('pendingExclusions', command.data)[0], 16n);
+  assert.equal(command.fragment.outputs.length, 3);
+  assert.ok(!Object.values(COMMANDS).some(([,method]) => method === 'reconcileFactoryThreshold'));
+});
 test('dependency consent and Safe threshold proof encode distinct signers and targets', () => {
   const presenter=manifest.contracts.governance.address;
   const payload='0x'+'12'.repeat(128), dossier='0x'+'34'.repeat(32);

@@ -120,6 +120,112 @@ contract FounderFactoryPhaseTest is CatalogueFixture {
         assertGt(_propose(4), id);
     }
 
+    function testThresholdPrerequisiteReconcilesExpiredMandateWithoutKeeper() public {
+        _grow(97);
+        address wallet = _fixtureWallet(0);
+        fixtureSource.withdraw(wallet, 600e8);
+        _advance(7 days - 1);
+        (address[] memory due, uint256 count,) = members.pendingExclusions(0);
+        assertEq(count, 99);
+        assertEq(due.length, 0);
+        _advance(1);
+        (due,,) = members.pendingExclusions(0);
+        assertEq(due.length, 1);
+        assertEq(due[0], wallet);
+        assertEq(gov.liveMandates(), 100);
+        assertEq(gov.activeMemberCount(), 99);
+        uint256 id = _propose(710);
+        assertEq(gov.liveMandates(), 99);
+        assertTrue(gov.proposal(id).founderFactory);
+        (due, count,) = members.pendingExclusions(0);
+        assertEq(due.length, 0);
+        assertEq(count, 98);
+        _open(id);
+        vm.prank(founderVoter);
+        gov.castVote(id, 1);
+        _finalize(id);
+        _advance(48 hours);
+        gov.execute(id);
+        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Executed));
+    }
+
+    function testThresholdAuthorizedInstanceReconcilesFifthMissAndKeepsSafeChecks() public {
+        _prepareModel(MODEL, T.Profile.EXPOSED);
+        bytes32 instance = bytes32("reconcile");
+        T.InstanceRequest memory request = _request(instance, MODEL, 500);
+        bytes memory configuration = abi.encode(instance, MODEL, uint24(500), bytes32("calibration"), bytes32("economics"));
+        request.configurationHash = keccak256(configuration);
+        catalogue.publishConfiguration(configuration);
+        _approveExternalAddresses(founder, instance, MODEL, request.configurationHash);
+        _grow(97);
+        uint256 seat = members.memberSeat(_fixtureWallet(96));
+        vm.mockCall(address(gov), abi.encodeCall(gov.missedVotesForSeat, (seat)), abi.encode(uint256(5)));
+        vm.mockCall(address(gov), abi.encodeCall(gov.fifthMissedAt, (seat)), abi.encode(uint64(block.timestamp)));
+        (address[] memory due,,) = members.pendingExclusions(96);
+        assertEq(due.length, 1);
+        assertEq(due[0], _fixtureWallet(96));
+        vm.prank(founder);
+        vm.expectRevert();
+        gov.propose(T.Action.AuthorizeInstance, abi.encode(request), bytes32("denied"));
+        assertEq(gov.liveMandates(), 100);
+        vm.prank(founderVoter);
+        uint256 id = gov.propose(T.Action.AuthorizeInstance, abi.encode(request), bytes32("company"));
+        assertTrue(gov.proposal(id).founderFactory);
+        assertEq(gov.liveMandates(), 99);
+        assertFalse(gov.isEligibleMember(_fixtureWallet(96)));
+    }
+
+    function testThresholdUnknownReadingCannotTriggerFounderMode() public {
+        _grow(97);
+        address wallet = _fixtureWallet(96);
+        vm.mockCallRevert(address(journal), abi.encodeCall(journal.snapshot, (wallet)), bytes("unavailable"));
+        (address[] memory due,,) = members.pendingExclusions(96);
+        assertEq(due.length, 0);
+        uint256 id = _propose(711);
+        assertFalse(gov.proposal(id).founderFactory);
+        assertEq(gov.liveMandates(), 100);
+    }
+
+    function testThresholdUrgentPagesSeparateSixHourRefreshFromExpiredSeats() public {
+        _grow(97);
+        (address[] memory due, uint256 count, address[] memory refreshDue) = members.pendingExclusions(96);
+        assertEq(count, 99);
+        assertEq(due.length + refreshDue.length, 0, "fresh seats");
+        fixtureSource.withdraw(_fixtureWallet(96), 600e8);
+        _advance(6 hours);
+        (due,, refreshDue) = members.pendingExclusions(96);
+        assertEq(due.length, 0, "grace still running");
+        assertEq(refreshDue.length, 3);
+        _advance(7 days - 6 hours);
+        (due,, refreshDue) = members.pendingExclusions(96);
+        assertEq(due.length, 1);
+        assertEq(refreshDue.length, 2);
+        assertEq(gov.observeBatch(due), 1, "first keeper excludes");
+        assertEq(gov.observeBatch(due), 0, "stale keeper batch");
+        assertEq(gov.liveMandates(), 99);
+        vm.prank(_fixtureWallet(0));
+        members.resign();
+        (due, count, refreshDue) = members.pendingExclusions(96);
+        assertEq(count, 97);
+        assertEq(due.length, 0, "compact live page");
+        assertEq(refreshDue.length, 1);
+    }
+
+    function testThresholdNonFactoryDoesNotReconcileOrAcquirePrivilege() public {
+        _grow(97);
+        fixtureSource.withdraw(_fixtureWallet(0), 600e8);
+        _advance(7 days);
+        bytes memory development = _fundedPayload(901);
+        vm.prank(founderVoter);
+        uint256 id = gov.propose(T.Action.Development, development, bytes32("funded"));
+        assertFalse(gov.proposal(id).founderFactory);
+        assertEq(gov.liveMandates(), 100);
+        (address[] memory due,,) = members.pendingExclusions(0);
+        assertEq(gov.observeBatch(due), 1);
+        assertTrue(gov.founderFactoryPhaseActive());
+        assertFalse(gov.proposal(id).founderFactory);
+    }
+
     function testFounderBallotCannotReviveEvenWhenNoKeeperObservedTheCrossing() public {
         _grow(96);
         uint256 stale = _propose(83);

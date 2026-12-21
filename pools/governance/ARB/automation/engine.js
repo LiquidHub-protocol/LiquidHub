@@ -38,6 +38,14 @@ async function financialRead(read) {
 function maintenanceActions(snapshot) {
   const now = num(snapshot.timestamp);
   const actions = [];
+  // Settle already-proven exclusions first, even before electorate preparation.
+  // Do not fetch a fresh valuation to requalify a wallet that already expired.
+  const expired = new Set((snapshot.members || [])
+    .filter(m => !m.founder && m.active && m.eligible === false && m.wallet && m.wallet !== ethers.ZeroAddress)
+    .map(m => m.wallet.toLowerCase()));
+  const priority = [...expired];
+  for (let i = 0; i < priority.length; i += MAX_BATCH)
+    actions.push({ command: 'members/observe-batch', args: [priority.slice(i, i + MAX_BATCH)] });
   for(const incident of snapshot.incidents||[]){
     if(incident.fault&&num(incident.nextAt)<=now)actions.push({command:'incident/observe',args:[incident.vault,incident.kind,ethers.ZeroAddress,ethers.ZeroAddress]});
   }
@@ -77,11 +85,11 @@ function maintenanceActions(snapshot) {
   const due = [];
   for (const item of snapshot.members || []) {
     if (item.founder || item.eligible === null || !item.wallet || item.wallet === ethers.ZeroAddress || (!item.active && !item.applicant)) continue;
-    if ((item.active && !item.eligible) || now >= num(item.qualification?.checkedAt) + INTERVAL_SECONDS) due.push(item.wallet);
+    if (!expired.has(item.wallet.toLowerCase()) && (item.refreshDue || now >= num(item.qualification?.checkedAt) + INTERVAL_SECONDS)) due.push(item.wallet);
   }
   const unique = [...new Set(due.map((a)=>a.toLowerCase()))];
   for(const wallet of unique){const member=(snapshot.members||[]).find(m=>m.wallet?.toLowerCase()===wallet);const pages=Math.ceil(num(member?.sources)/16);if(pages>1)for(let page=0;page<pages;page++)actions.push({command:'exposure/refresh',args:[wallet]});}
-  const observed = new Set(unique);
+  const observed = new Set([...unique, ...priority]);
   for (const member of snapshot.members || []) {
     if (!member.refreshBallotQuote || observed.has(member.wallet.toLowerCase())) continue;
     const pages = Math.max(1, Math.ceil(num(member.sources) / MAX_BATCH));
@@ -158,6 +166,21 @@ async function readSnapshot(contracts, provider, _cursor = {}, pageSize = 50, mo
     qualification: await contracts.membership.account(wallet, at),
     sources: contracts.exposure ? await contracts.exposure.walletSourceCount(wallet, at) : 0,
   });
+  if (!scanMembers) {
+    // Pages use the same pinned block, even if a concurrent keeper removes a
+    // seat. Only due addresses cross the RPC boundary, never the full ledger.
+    let offset = 0;
+    do {
+      const [expired, count, due] = await contracts.membership.pendingExclusions(offset, at);
+      for (const wallet of expired) result.members.push({wallet, active:true, eligible:false});
+      for (const wallet of due) {
+        const sources = contracts.exposure ? await financialRead(() => contracts.exposure.walletSourceCount(wallet, at)) : 0;
+        if (sources !== null) result.members.push({wallet, active:true, eligible:true, refreshDue:true, sources});
+      }
+      offset += MAX_BATCH;
+      if (offset >= num(count)) break;
+    } while (true);
+  }
   if (scanMembers) await scan(await contracts.membership.seatCount(at),async(id)=>{
     const seat=await contracts.membership.seats(id,at);
     // Historical seats stay on-chain, but former members need no financial

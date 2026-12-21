@@ -103,7 +103,7 @@ library GovernanceBallotLib {
         uint256 seat
     ) external returns (uint256 id) {
         if(T.poolPrerequisite(action)) revert InvalidProposal();
-        bool founderFactory = seat == 1 && action == T.Action.AuthorizeInstance && _founderPhase();
+        bool founderFactory = seat == 1 && action == T.Action.AuthorizeInstance && _prepareFounderPhase(d);
         id = _propose(b, d, policy, action, payload, dossierHash, seat, founderFactory);
         if (action == T.Action.AuthorizeInstance) {
             T.InstanceRequest memory request = abi.decode(payload, (T.InstanceRequest));
@@ -121,7 +121,7 @@ library GovernanceBallotLib {
         T.InstanceRequest calldata request,
         uint256 seat
     ) external returns (uint256 id) {
-        bool initial = seat==1 && _founderPhase();
+        bool initial = seat == 1 && _prepareFounderPhase(d);
         bytes32 intent = GovernanceExecutionLib.validatePoolPrerequisite(d,action,payload,request);
         id = _propose(b, d, policy, action, payload, dossierHash, seat, initial);
         b.poolRequests[id] = request;
@@ -193,6 +193,12 @@ library GovernanceBallotLib {
 
     function _founderPhase() private view returns (bool) {
         return IFounderFactoryPhase(address(this)).founderFactoryPhaseActive();
+    }
+
+    function _prepareFounderPhase(GovernanceExecutionLib.Dependencies memory d) private returns (bool) {
+        if (_founderPhase()) return true;
+        d.membership.reconcileFactoryThreshold();
+        return _founderPhase();
     }
 
     function support(

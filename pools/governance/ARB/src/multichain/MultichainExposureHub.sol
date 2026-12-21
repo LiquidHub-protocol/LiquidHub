@@ -379,7 +379,12 @@ contract MultichainExposureHub {
                 previous.checkpointTime < activationTime ? (checkpointTime < activationTime ? checkpointTime : activationTime) - previous.checkpointTime : 0;
             zeroDuration = zeroDuration > beforeActivation ? zeroDuration - beforeActivation : 0;
             duration = zeroDuration;
-            if (previous.valid && previous.value < 450e8 && r.value < 450e8 && elapsed <= 30 minutes) {
+            // Same rule as the native journal. Bridge the normal six-hour cadence
+            // only between finalized low totals with stable principal and scope.
+            // A missing observation never extends a price or a voting right.
+            if (previous.valid && previous.value < 450e8 && r.value < 450e8 && elapsed <= 7 hours
+                && epochs[previous.checkpointTime].revision == chainRevision && snapshotValid(previous.checkpointTime)
+                && (elapsed <= 30 minutes || (!changed && r.stableCredit == previous.credited && r.stableCredit == r.credited))) {
                 duration = elapsed - beforeActivation;
             }
         }

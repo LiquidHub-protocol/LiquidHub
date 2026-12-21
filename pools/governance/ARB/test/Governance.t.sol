@@ -1509,6 +1509,61 @@ contract GovernanceTest is GovernanceFixture {
         assertEq(members.account(alice).used, 0);
     }
 
+    function testThresholdLowNonzeroUsesSevenDaysAtSixHourCadence() public {
+        source.withdraw(alice, 151e8);
+        uint64 start = uint64(vm.getBlockTimestamp());
+        for (uint256 i = 1; i <= 28; i++) {
+            _advance(6 hours);
+            (,bool valid,,) = journal.snapshot(alice);
+            assertFalse(valid); // Financial evidence must not lengthen price validity.
+            assertTrue(gov.isEligibleMember(alice));
+            gov.observe(alice);
+            assertEq(members.toleranceUsed(alice), i * 6 hours);
+            assertEq(gov.isEligibleMember(alice), i < 28);
+        }
+        assertEq(journal.insufficiencyReachedAt(alice, journal.insufficientAtTime(alice, start) + 7 days), start + 7 days);
+        assertEq(gov.liveMandates(), 2);
+        assertTrue(gov.isEligibleMember(founderVoter));
+    }
+
+    function testThresholdPartialRecoveryAndLongOrUnknownGaps() public {
+        source.withdraw(alice, 200e8);
+        _advance(6 hours + 31 minutes);
+        gov.observe(alice);
+        assertEq(members.toleranceUsed(alice), 6 hours + 31 minutes);
+        source.setBroken(true);
+        _advance(2 hours);
+        gov.observe(alice);
+        source.setBroken(false);
+        _advance(2 hours);
+        gov.observe(alice);
+        assertEq(members.toleranceUsed(alice), 7 hours + 1 minutes);
+        _advance(7 hours + 1);
+        gov.observe(alice);
+        assertEq(members.toleranceUsed(alice), 7 hours + 31 minutes);
+        source.invest(alice, 50e8); // exactly 450, no consumption or recharge
+        _advance(6 hours);
+        gov.observe(alice);
+        assertEq(members.toleranceUsed(alice), 7 hours + 31 minutes);
+        _advance(6 hours);
+        gov.observe(alice);
+        assertEq(members.toleranceUsed(alice), 7 hours + 31 minutes);
+    }
+
+    function testThresholdInterruptedPositionDoesNotBridgeUnobservedInterval() public {
+        source.withdraw(alice, 200e8);
+        _advance(2 hours);
+        source.invest(alice, 200e8);
+        _advance(2 hours);
+        source.withdraw(alice, 200e8);
+        _advance(2 hours);
+        gov.observe(alice);
+        assertEq(members.toleranceUsed(alice), 30 minutes);
+        _advance(6 hours);
+        gov.observe(alice);
+        assertEq(members.toleranceUsed(alice), 6 hours + 30 minutes);
+    }
+
     function testSub450QuoteExpiresAfterThirtyMinutes() public {
         source.setNav(600e8);
         _advance(15 minutes);
