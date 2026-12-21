@@ -230,9 +230,9 @@ function buildCommand(command,args,manifest,abis){const spec=COMMANDS[command];i
 function parseArgs(argv){const opts={command:argv[0]||'help',args:[]};for(let i=1;i<argv.length;i++){const key=argv[i];if(key==='--send')opts.send=true;else if(key==='--simulate')opts.simulate=true;else if(key==='--args')opts.args=JSON.parse(argv[++i]);else if(['--manifest','--rpc','--from','--file','--env','--model','--template','--output','--chain','--layout','--catalogue','--block','--prior-layout'].includes(key))opts[key==='--prior-layout'?'priorLayout':key.slice(2)]=argv[++i];else throw new Error('Invalid option');}return opts;}
 async function run(argv=process.argv.slice(2),env=process.env,dependencies={}){const opts=parseArgs(argv);if(opts.command==='help'){process.stdout.write('Offline: prepare-network-pool-plan --file network-pool-plan.json\nOffline: encode-config --file pool-config.json [--env reviewed-pool.env]\nOffline: venue-leaf --file pool-config.json --chain 42161 [--env reviewed-pool.env]\nRead-only: capture-installation-layout --file pool-config.json --model model.json --manifest target.json --catalogue ARBITRUM_CATALOGUE --rpc ARBITRUM_RPC --block N [--prior-layout initial-layout.json] --output layout.json\nOffline: prepare-instance --file pool-config.json [--env reviewed-pool.env] --model model.json [--layout layout.json] --template template.json --manifest manifest.json\nTyped: '+Object.keys(COMMANDS).join(', ')+'\nWrites prepare calldata by default; --simulate uses eth_call; only explicit --send broadcasts.\n');return;}const abis=JSON.parse(fs.readFileSync(path.join(__dirname,'abi.json'),'utf8'));let result;
  const configured = chainId => {
-  const config = JSON.parse(fs.readFileSync(opts.file,'utf8'));
+  const config = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ opts.file,'utf8'));
   if (!opts.env) return config;
-  const poolEnv = require('node:util').parseEnv(fs.readFileSync(opts.env,'utf8'));
+  const poolEnv = require('node:util').parseEnv(fs.readFileSync(/* turbopackIgnore: true */ opts.env,'utf8'));
   if (poolEnv.TAUX_PRELEV_BPS !== undefined) {
    const rate = commissionBps(poolEnv.TAUX_PRELEV_BPS);
    if (config.commissionBps !== undefined && commissionBps(config.commissionBps) !== rate)
@@ -241,27 +241,27 @@ async function run(argv=process.argv.slice(2),env=process.env,dependencies={}){c
   }
   return require('../../liquidity-configuration').factoryLiquidityFromEnv(config,poolEnv,chainId);
  };
- if(opts.command==='prepare-network-pool-plan')result=prepareNetworkPoolPlan(JSON.parse(fs.readFileSync(opts.file,'utf8')));
+ if(opts.command==='prepare-network-pool-plan')result=prepareNetworkPoolPlan(JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ opts.file,'utf8')));
  else if(opts.command==='encode-config')result=encodeConfiguration(configured(),abis);
  else if(opts.command==='venue-leaf'){
   const chainId=opts.chain||env.CHAINID;
   result=venueIdentity(configured(chainId),chainId);
  }
  else if(opts.command==='prepare-instance'||opts.command==='capture-installation-layout'){
-  const manifest=JSON.parse(fs.readFileSync(opts.manifest||env.GOVERNANCE_MANIFEST,'utf8')),model=JSON.parse(fs.readFileSync(opts.model,'utf8'));
+  const manifest=JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ opts.manifest||env.GOVERNANCE_MANIFEST,'utf8')),model=JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ opts.model,'utf8'));
   if(Number(model.chainId)!==Number(manifest.chainId))throw Error('Source manifest chain mismatch');
   const config=configured(manifest.chainId),factory=manifest.contracts.factory.address,validator=manifest.contracts.validator.address;
   if(opts.command==='capture-installation-layout'){
-   result=await captureInstallationLayout(dependencies.provider||new ethers.JsonRpcProvider(opts.rpc||env.GOVERNANCE_RPC_URL),Number(opts.block),opts.catalogue,config,model,factory,validator,abis,opts.priorLayout?JSON.parse(fs.readFileSync(opts.priorLayout,'utf8')):undefined);
+   result=await captureInstallationLayout(dependencies.provider||new ethers.JsonRpcProvider(opts.rpc||env.GOVERNANCE_RPC_URL),Number(opts.block),opts.catalogue,config,model,factory,validator,abis,opts.priorLayout?JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ opts.priorLayout,'utf8')):undefined);
   } else {
-   const layout=opts.layout?JSON.parse(fs.readFileSync(opts.layout,'utf8')):undefined;
+   const layout=opts.layout?JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ opts.layout,'utf8')):undefined;
    const bytecode=selectInstallerPort(model)?undefined:JSON.parse(fs.readFileSync(path.join(__dirname,'out/PoolSuiteInstaller.sol/PoolSuiteInstaller.json'),'utf8')).bytecode.object;
    result=prepareInstance(config,model,factory,validator,bytecode,abis,layout);
-   if(opts.template)result=withTemplate(result,JSON.parse(fs.readFileSync(opts.template,'utf8')),model);
+   if(opts.template)result=withTemplate(result,JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ opts.template,'utf8')),model);
   }
  }
  if(result){const out=JSON.stringify(result,null,2)+'\n';if(opts.output)fs.writeFileSync(opts.output,out);else process.stdout.write(out);return;}
- const manifest=JSON.parse(fs.readFileSync(opts.manifest||env.GOVERNANCE_MANIFEST,'utf8'));if(manifest.schemaVersion!==1||!Number.isSafeInteger(manifest.chainId))throw new Error('Invalid manifest');
+ const manifest=JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ opts.manifest||env.GOVERNANCE_MANIFEST,'utf8'));if(manifest.schemaVersion!==1||!Number.isSafeInteger(manifest.chainId))throw new Error('Invalid manifest');
  const cmd=buildCommand(opts.command,opts.args,manifest,abis);if(!cmd.readOnly&&!opts.send&&!opts.simulate){process.stdout.write(JSON.stringify({chainId:manifest.chainId,to:cmd.to,data:cmd.data,value:'0'},null,2)+'\n');return;}
  const provider=dependencies.provider||new ethers.JsonRpcProvider(opts.rpc||env.GOVERNANCE_RPC_URL);if((await provider.getNetwork()).chainId!==BigInt(manifest.chainId))throw new Error('RPC chain mismatch');const runtime=await provider.getCode(cmd.to);if(runtime==='0x'||(manifest.contracts[cmd.target].codeHash&&ethers.keccak256(runtime)!==manifest.contracts[cmd.target].codeHash))throw new Error('Runtime mismatch');
  if(cmd.readOnly||opts.simulate){const output=await provider.call({to:cmd.to,data:cmd.data,...(opts.from?{from:ethers.getAddress(opts.from)}:{})});process.stdout.write(JSON.stringify(cmd.iface.decodeFunctionResult(cmd.fragment,output),(_,v)=>typeof v==='bigint'?v.toString():v,2)+'\n');return;}

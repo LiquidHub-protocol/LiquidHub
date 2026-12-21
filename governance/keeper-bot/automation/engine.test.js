@@ -212,13 +212,37 @@ test('an interim governance scan skips the full seat and financial-account inven
   const {readSnapshot}=require('./engine');
   const contracts={
     governance:{closedTechnicalCount:async()=>0,readyCount:async()=>0,maintenanceProposalCount:async()=>0},
-    membership:{revision:async()=>3,seatCount:async()=>{throw Error('Full seat scan before six hours');},
+    membership:{revision:async()=>3,pendingExclusions:async()=>[[],0n,[]],seatCount:async()=>{throw Error('Full seat scan before six hours');},
       admissionQueueLength:async()=>0,applicationCount:async()=>0},
     catalogue:{instanceCount:async()=>0,modelCount:async()=>0},
   };
   const snapshot=await readSnapshot(contracts,{getBlock:async()=>({number:123,timestamp:1000})},{},50,{}, {scanMembers:false});
   assert.equal(snapshot.membershipRevision,'3');
   assert.deepEqual(snapshot.members,[]);
+});
+test('interim check prioritizes exclusions across live pages without repricing the whole membership', async () => {
+  const {readSnapshot}=require('./engine');
+  const calls=[];
+  const contracts={
+    governance:{closedTechnicalCount:async()=>0,readyCount:async()=>0,maintenanceProposalCount:async()=>0},
+    membership:{revision:async()=>7,seatCount:async()=>assert.fail('unexpected historical scan'),
+      pendingExclusions:async(offset,at)=>{
+        assert.equal(at.blockTag,123);
+        calls.push(offset);
+        return [offset===0?['late']:offset===96?['absent']:[],99n,offset===16?['regular']:[]];
+      },admissionQueueLength:async()=>0,applicationCount:async()=>0},
+    exposure:{walletSourceCount:async(wallet,at)=>{assert.equal(wallet,'regular');assert.equal(at.blockTag,123);return 1n;}},
+    catalogue:{instanceCount:async()=>0,modelCount:async()=>0},
+  };
+  const snapshot=await readSnapshot(contracts,{getBlock:async()=>({number:123,timestamp:1000})},{},50,{}, {scanMembers:false});
+  assert.deepEqual(calls,[0,16,32,48,64,80,96]);
+  snapshot.readyCount=1;
+  snapshot.technicalReady=true;
+  assert.deepEqual(maintenanceActions(snapshot),[
+    {command:'members/observe-batch',args:[['absent','late']]},
+    {command:'proposal/open-next',args:[]},
+    {command:'members/observe-batch',args:[['regular']]},
+  ]);
 });
 test('a resigned or excluded seat is not financially monitored, while a new application resumes checks', async () => {
   const {readSnapshot}=require('./engine');
@@ -327,8 +351,10 @@ test('adopted decisions independently settle attendance when the on-chain deadli
 test('large-wallet refresh finishes all pages; expired projects cannot spend operator gas',()=>{
  const wallet='0x0000000000000000000000000000000000000099';
  const projects=Array.from({length:1000},(_,i)=>({id:`project-${i}`,project:{consumed:false,expiresAt:900,budget:0}}));
- const actions=maintenanceActions({timestamp:1000,members:[{wallet,active:true,eligible:false,sources:33}],projects});
+ const actions=maintenanceActions({timestamp:25000,members:[{wallet,active:true,eligible:true,sources:33}],projects});
  assert.deepEqual(actions.map(a=>a.command),['exposure/refresh','exposure/refresh','exposure/refresh','members/observe-batch']);
+ assert.deepEqual(maintenanceActions({timestamp:25000,members:[{wallet,active:true,eligible:false,sources:33}]}),
+   [{command:'members/observe-batch',args:[[wallet]]}]);
 });
 
 test('funded project refunds remain automatic with bounded rotating reads and four actions per cycle',async()=>{

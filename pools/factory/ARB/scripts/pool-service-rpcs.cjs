@@ -51,10 +51,10 @@ function readProfile(chainId, instanceId, directory = process.env.LIQUIDHUB_POOL
   }
   const scopes = instanceId === null ? [null] : [instanceId.toLowerCase()];
   for (const scope of scopes) {
-    const file = path.join(directory, scope ? chainId + '-' + scope + '.json' : chainId + '.json');
+    const file = path.join(/* turbopackIgnore: true */ directory, scope ? chainId + '-' + scope + '.json' : chainId + '.json');
     let fd;
     try {
-      fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      fd = fs.openSync(/* turbopackIgnore: true */ file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     } catch (error) {
       if (error.code === 'ENOENT') continue;
       throw Error('Pool RPC profile could not be opened');

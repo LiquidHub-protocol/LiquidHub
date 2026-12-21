@@ -88,6 +88,7 @@ The first version must remain available for at least 48 hours before it can be l
 - Exposure sums the same EOA's eligible positions across admitted chains. No second seat is created. It includes net DN exposure rather than ignoring its debt.
 - Admission uses three valid observations, J0/J7/J14, meeting the 500 USD qualification threshold. These are sampled observations; this model does not claim a continuously proven USD market value for every second.
 - The member maintenance tolerance uses the 450 USD floor, seven days of accounted insufficiency and the established recharge rule. Unknown quotes or missing remote proofs are not recorded as zero balances.
+- For an ordinary six-hour gap, two finalized totals below 450 USD can establish the time between them. The maximum separation is seven hours. Both references must have valid evidence for the same chain set. Beyond 30 minutes, the withdrawal generations and credited principal must also be stable. A larger gap never extrapolates a low price. Only independently established zero-share time can still count. This rule does not extend the validity of any quote, proof or voting snapshot.
 - The local journal independently records periods with **no shares**. The Hub uses the conservative intersection of those intervals across chains. Small deposit/withdrawal cycles cannot erase previously proved zero-share time.
 - Withdrawal generations prevent withdrawing and redepositing fresh capital to reuse old qualification. A different chain's newly moved capital cannot conceal the cycle; unchanged-generation principal must independently support the preserved age.
 - Already consumed native tolerance is carried into the first multichain aggregate. A common reference older than activation does not charge that pre-activation time twice and does not offer a new grace budget.
@@ -112,7 +113,7 @@ The built-in observer runs on Ethereum:
 
 These steps have real latency. Rollup challenge/finality can put the usable reference several days behind current wall-clock time. Complete qualification is therefore not promised at the exact wall-clock instant J14, and global weights are not described as real-time balances. Each activated chain has an explicit maximum lag; the common reference must also satisfy the Hub's ten-day limit. A staged chain is excluded from that active financial checkpoint until its separate activation proofs pass.
 
-One finalized root can prove many wallets and contracts. Publish and relay roots **when needed**, shared across those proofs. A bot scanning every fifteen minutes does not send an Ethereum transaction or CCIP message every fifteen minutes.
+One finalized root can prove many wallets and contracts. Publish and relay roots **when needed**, shared across those proofs. A maintenance check every 30 minutes does not require an Ethereum transaction or a CCIP message on each cycle.
 
 ## 5. Generate public proof packets
 
@@ -219,7 +220,7 @@ node automation/multichain-runner.js --once
 
 This is simulation by default. `automation/.env.sample` describes the explicit RPC, authenticated manifest, optional proof packet and optional wallet-list files. A wallet-list file has the form `{"wallets":["<address>"]}`; it grants no membership or execution authority. A source-only manifest may set `multichain.sourceOnly` to publish its own local checkpoints before the first remote aggregate is active.
 
-The internal PM2 deployment uses the ordinary governance runner at a fifteen-minute cadence. Do not create a second competing process for the same signer. A future-chain operator can run the standalone process with its own chain manifest and operator signer; independent keepers choose their cadence.
+The internal PM2 deployment uses the ordinary governance runner at a 30-minute cadence. Do not create a second competing process for the same signer. A future-chain operator can run the standalone process with its own chain manifest and operator signer; independent keepers choose their cadence.
 
 Per cycle, the engine inspects bounded work, scans wallets in round-robin batches of at most sixteen and prepares at most thirty-two actions. It advances aggregation in pages of at most sixteen chain operations per transaction. It resumes a pinned incomplete round before starting a newer reference. Read-only preflight skips already-published checkpoints, already-received proofs, completed pages and previously dispatched relays. Transaction locks and reconciliation cover interruption, pending nonces and competing operators.
 

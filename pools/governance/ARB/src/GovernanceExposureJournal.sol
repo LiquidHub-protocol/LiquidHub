@@ -39,6 +39,9 @@ contract GovernanceExposureJournal is ReentrancyGuard, HedgeQueueAccounting {
     GovernanceCapitalSnapshotBuilder public immutable capitalSnapshotBuilder = new GovernanceCapitalSnapshotBuilder();
     uint256 private constant UNIT = 1e27;
     uint64 public constant QUOTE_LIFE = 30 minutes;
+    // Two confirmed low observations may span the six-hour cycle plus scheduling
+    // drift. This does not extend the validity of a price or a voting checkpoint.
+    uint64 private constant LOW_SAMPLE_GAP = 7 hours;
     uint256 public constant REFRESH_BATCH = 16;
     address public immutable bootstrap;
     IPoolCatalogue public catalogue;
@@ -263,7 +266,6 @@ contract GovernanceExposureJournal is ReentrancyGuard, HedgeQueueAccounting {
     /// A partial page never certifies an incomplete aggregate or earns a milestone.
     function refresh(address wallet) external nonReentrant {
         Capital storage a = _capital[wallet];
-        _accrue(wallet, a);
         RefreshRound storage r = refreshRound[wallet];
         if (r.cursor == 0 || r.revision != a.revision) {
             r.cursor = 0;
@@ -319,9 +321,16 @@ contract GovernanceExposureJournal is ReentrancyGuard, HedgeQueueAccounting {
         if (end != list.length) {
             // Keep the previous complete quote and its original expiry. Starting
             // a public page must not pause a known insufficiency interval.
-            _mode(a);
             return;
         }
+        // Only a *complete*, fresh second low mark can confirm the gap. A holding
+        // change settles the previous interval in recordExposure and resets _mode.
+        // Partial pages neither restart the clock nor extend a stale quotation.
+        if (a.nonzero != 0 && a.low && r.valid && r.expires >= block.timestamp && r.value < 450e8
+            && block.timestamp <= uint256(a.validUntil) + LOW_SAMPLE_GAP - QUOTE_LIFE) {
+            a.lowUntil = uint64(block.timestamp);
+        }
+        _accrue(wallet, a);
         a.value = r.value;
         a.validUntil = r.expires;
         a.valid = r.valid && r.expires >= block.timestamp;

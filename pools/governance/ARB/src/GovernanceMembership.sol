@@ -119,6 +119,11 @@ contract GovernanceMembership is ReentrancyGuard {
     }
     FinancialPause[] public financialPauses;
 
+    // Dense index of external live mandates only. Historical IDs and wallet
+    // rotations must not make a threshold check grow with the lifetime of the DAO.
+    uint256[] private _liveSeats;
+    mapping(uint256 => uint256) private _liveIndex;
+
     error GovernanceOnly();
     error FounderSafeOnly();
     error NotQualified();
@@ -394,6 +399,54 @@ contract GovernanceMembership is ReentrancyGuard {
         return uint256(q.used) + _chargedDelta(wallet, q, insufficient) < WEEK;
     }
 
+    /// Read-only keeper sweep. No price refresh, paid observation or judgement
+    /// on an unavailable source. Pin every page to the same block.
+    function pendingExclusions(uint256 offset)
+        external view returns (address[] memory due, uint256 count, address[] memory refreshDue)
+    {
+        count = _liveSeats.length;
+        uint256 end = offset + 16;
+        if (end > count) end = count;
+        due = new address[](16);
+        refreshDue = new address[](16);
+        uint256 n;
+        uint256 m;
+        for (uint256 i = offset; i < end; ++i) {
+            address wallet = seats[_liveSeats[i]].wallet;
+            try this.isEligibleMember(wallet) returns (bool eligible) {
+                if (!eligible) due[n++] = wallet;
+                else if (block.timestamp >= uint256(qualifications[wallet].checkedAt) + REGULAR_CONTROL_INTERVAL)
+                    refreshDue[m++] = wallet;
+            } catch {} // No exclusion or paid refresh on an unavailable read.
+        }
+        assembly ("memory-safe") {
+            mstore(due, n)
+            mstore(refreshDue, m)
+        }
+    }
+
+    function _expired(address wallet) private view returns (bool) {
+        try this.isEligibleMember(wallet) returns (bool eligible) { return !eligible; }
+        catch { return false; } // Unknown never removes a mandate.
+    }
+
+    /// Only called by the governor for a founding-seat factory proposal.
+    /// One public observation batch can cross the threshold from 100..115.
+    /// Larger backlogs are drained by permissionless observeBatch calls first.
+    function reconcileFactoryThreshold() external onlyGovernance nonReentrant {
+        uint256 n = _liveSeats.length;
+        if (n < 99 || n > 114) return;
+        syncFinancialAvailability();
+        while (n != 0 && _liveSeats.length >= 99) {
+            uint256 id = _liveSeats[--n];
+            if (_expired(seats[id].wallet)) _excludeExpired(id);
+        }
+    }
+
+    function _excludeExpired(uint256 id) private {
+        _exclude(id, IAttendanceGovernance(governance).missedVotesForSeat(id) >= 5 ? 2 : 1);
+    }
+
     /// @notice Immutable-revision electorate reads. Future observations cannot
     /// grant a vote retroactively, including same-block admission or rotation.
     function eligibleAtSnapshot(uint256,uint64,uint64,uint64) external view returns(bool) { _historyRead(); }
@@ -447,6 +500,10 @@ contract GovernanceMembership is ReentrancyGuard {
     {
         require(wallets.length > 0 && wallets.length <= 16);
         for (uint256 i; i < wallets.length; ++i) {
+            // A competing keeper may already have removed this mandate. A stale
+            // maintenance batch must not start a new qualification for it.
+            uint256 seat = memberSeat[wallets[i]];
+            if (seat != 0 && !seats[seat].active && activeApplication[wallets[i]] == 0) continue;
             bool due = _regularControlDue(wallets[i]);
             bool observed = _observe(wallets[i]);
             if (observed) ++changed;
@@ -469,7 +526,7 @@ contract GovernanceMembership is ReentrancyGuard {
         uint256 id = memberSeat[wallet];
         Seat storage s = seats[id];
         if (id != 0 && s.active && !isEligibleMember(wallet)) {
-            _exclude(id, IAttendanceGovernance(governance).missedVotesForSeat(id) >= 5 ? 2 : 1);
+            _excludeExpired(id);
             return true;
         }
         if (q.checkedAt != 0 && block.timestamp < uint256(q.checkedAt) + INTERVAL) return false;
@@ -480,11 +537,14 @@ contract GovernanceMembership is ReentrancyGuard {
         if(!newReference)return false;
         if (s.active) {
             uint256 used = uint256(q.used) + _chargedDelta(wallet, q, insufficient);
-            q.used = uint64(used > WEEK ? WEEK : used);
-            if (q.used == WEEK) {
+            if (used >= WEEK) {
+                // Resolve the exact crossing from the previous checkpoint before
+                // changing its budget, including a newly confirmed low interval.
                 _exclude(id, 1);
+                q.used = WEEK;
                 return true;
             }
+            q.used = uint64(used);
         }
         if (generation != q.generation) {
             q.stage = 0;
@@ -561,6 +621,8 @@ contract GovernanceMembership is ReentrancyGuard {
         absenceCarry[id][epoch] = carried;
         attendanceGroup[id][epoch] = block.timestamp < _debtUntil[id] ? attendanceGroup[id][epoch - 1] : epoch;
         seats[id] = Seat(wallet, epoch, uint64(block.timestamp), uint64(block.number), 0, 0, 0, true);
+        _liveIndex[id] = _liveSeats.length;
+        _liveSeats.push(id);
         seatSuspendCounter[id] = financialSuspendCounter;
         timeHistory.openPeriod(wallet,epoch);
         timeHistory.bindSeat(id, wallet, _nextRevision(), epoch);
@@ -658,6 +720,12 @@ contract GovernanceMembership is ReentrancyGuard {
         _debtUntil[id] = uint64(block.timestamp) + 30 days;
         uint64 expiry = (reason == 1 || reason == 2) ? _effectiveExpiry(s.wallet) : uint64(block.timestamp);
         s.active = false;
+        uint256 index = _liveIndex[id];
+        uint256 last = _liveSeats[_liveSeats.length - 1];
+        _liveSeats[index] = last;
+        _liveIndex[last] = index;
+        _liveSeats.pop();
+        delete _liveIndex[id];
         s.excludedAt = uint64(block.timestamp);
         s.excludedBlock = uint64(block.number);
         s.exclusionReason = reason;

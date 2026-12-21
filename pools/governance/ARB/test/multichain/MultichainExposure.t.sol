@@ -752,6 +752,30 @@ contract MultichainExposureTest is Test {
         hub.submitExposure(8453, WALLET, x, p, account);
     }
 
+    function testThresholdCrossChainSixHourEvidenceConsumesExactlyOneWeek() public {
+        uint64 first = t0 + 900; // first full common epoch after chain activation at t0 + 1
+        for (uint64 i; i <= 28; ++i) {
+            _observe(first + i * 6 hours, 200e8, 249e8, 250e8, 250e8, 0);
+            (,,, uint64 used) = hub.snapshot(WALLET);
+            assertEq(used, i * 6 hours);
+        }
+        _observe(first + 7 days + 6 hours, 200e8, 250e8, 250e8, 250e8, 0);
+        (,,, uint64 finalUsed) = hub.snapshot(WALLET);
+        assertEq(finalUsed, 7 days);
+    }
+
+    function testThresholdCrossChainChangesAndGapsRequireNewPair() public {
+        _observe(t0, 100e8, 200e8, 250e8, 250e8, 0);
+        _observe(t0 + 6 hours, 100e8, 200e8, 250e8, 250e8, 1);
+        _observe(t0 + 12 hours, 100e8, 200e8, 240e8, 250e8, 1);
+        _observe(t0 + 20 hours, 100e8, 200e8, 240e8, 250e8, 1);
+        (,,, uint64 used) = hub.snapshot(WALLET);
+        assertEq(used, 0);
+        _observe(t0 + 26 hours, 100e8, 200e8, 240e8, 250e8, 1);
+        (,,, used) = hub.snapshot(WALLET);
+        assertEq(used, 6 hours);
+    }
+
     function testPriceBearingGapDoesNotConsumeUnobservedSevenDays() public {
         _observe(t0, 100e8, 100e8, 250e8, 250e8, 0);
         _observe(t0 + 7 days, 100e8, 100e8, 250e8, 250e8, 0);

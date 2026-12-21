@@ -14757,6 +14757,35 @@
     },
     {
       "type": "function",
+      "name": "pendingExclusions",
+      "inputs": [
+        {
+          "name": "offset",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "due",
+          "type": "address[]",
+          "internalType": "address[]"
+        },
+        {
+          "name": "count",
+          "type": "uint256",
+          "internalType": "uint256"
+        },
+        {
+          "name": "refreshDue",
+          "type": "address[]",
+          "internalType": "address[]"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
       "name": "periodAt",
       "inputs": [
         {
@@ -14917,6 +14946,13 @@
           "internalType": "uint256"
         }
       ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "reconcileFactoryThreshold",
+      "inputs": [],
       "outputs": [],
       "stateMutability": "nonpayable"
     },

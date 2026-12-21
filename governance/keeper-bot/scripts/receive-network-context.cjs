@@ -178,11 +178,11 @@ async function durableSourceRecords({home,abis,directory,providerFactory=provide
 async function main(argv=process.argv.slice(2),env=process.env){
  const args={},allowed=new Set(['manifest','output','contexts','from-block','offset','max-networks']);for(let i=0;i<argv.length;i+=2){const key=argv[i].replace(/^--/,'');if(!allowed.has(key)||!argv[i].startsWith('--')||!argv[i+1]||Object.hasOwn(args,key))throw Error('Invalid received-network argument');args[key]=argv[i+1];}
  if(!args.manifest||!args.output||!path.isAbsolute(args.manifest)||!path.isAbsolute(args.output)||!env.GOVERNANCE_RPC_URL)throw Error('Absolute home manifest/output and operator RPC required');
- const home=normalizeManifest(JSON.parse(fs.readFileSync(args.manifest,'utf8'))),abis=require('../abi.json'),provider=providerFor(env.GOVERNANCE_RPC_URL);
+ const home=normalizeManifest(JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ args.manifest,'utf8'))),abis=require('../abi.json'),provider=providerFor(env.GOVERNANCE_RPC_URL);
  try{if(home.chainId!==42161||(await provider.getNetwork()).chainId!==BigInt(home.chainId)||!Number.isSafeInteger(home.deploymentBlock)||home.deploymentBlock<1||!Number.isInteger(home.confirmations)||home.confirmations<1)throw Error('Received Arbitrum home context required');
   const block=await provider.getBlockNumber()-home.confirmations;if(block<home.deploymentBlock)throw Error('Home confirmation unavailable');
   const scan=args['from-block']?await scanCertificates({manifest:home,provider,abis,block,fromBlock:Number(args['from-block'])}):await installedCertificates({manifest:home,provider,abis,block,offset:Number(args.offset||0),maximum:Number(args['max-networks']||16)});
-  if(args.contexts&&!path.isAbsolute(args.contexts))throw Error('Absolute public context file required');const contexts=args.contexts?JSON.parse(fs.readFileSync(args.contexts,'utf8')):{};
+  if(args.contexts&&!path.isAbsolute(args.contexts))throw Error('Absolute public context file required');const contexts=args.contexts?JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ args.contexts,'utf8')):{};
   const records=await discoverRemoteNetworks({home,homeProvider:provider,abis,block,certificates:scan.certificates,contexts,directory:args.output,maximum:Math.max(1,scan.certificates.length),privateRpcForChain:chain=>env['GOVERNANCE_SOURCE_RPC_URL_'+chain]});
   process.stdout.write(JSON.stringify({block,nextOffset:scan.nextOffset,nextBlock:scan.nextBlock,complete:scan.complete,networks:records.map(({chainId,networkLabel,certificate,status,readOnly})=>({chainId,networkLabel,certificate,status,readOnly}))})+'\n');
  }finally{provider.destroy();}}
