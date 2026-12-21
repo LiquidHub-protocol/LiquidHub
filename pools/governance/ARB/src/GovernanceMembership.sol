@@ -783,3 +783,5 @@ contract GovernanceMembership is ReentrancyGuard {
     }
 
 }
+
+// Temporary comment to verify the governance Solidity CI gate.
