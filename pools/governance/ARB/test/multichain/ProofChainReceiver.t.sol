@@ -156,6 +156,68 @@ contract ProofChainReceiverTest is Test {
         assertTrue(receiver.submitIncident(pool,2,evidence,next,false,refreshed));
         assertTrue(receiver.verifyObjectiveIncident(pool,2,evidence));
     }
+    function _recordFault(bytes32 pool, uint8 reason, bytes32 evidence, bool permanent) private {
+        uint64 at_ = uint64(vm.getBlockTimestamp());
+        Receiver.Proof memory p = _proof(keccak256(abi.encode("INCIDENT_V1",pool,reason,evidence,at_)),
+            keccak256(abi.encode(at_,permanent)),0);
+        assertTrue(receiver.submitIncident(pool,reason,evidence,at_,permanent,p));
+    }
+    function _recordRecovery(bytes32 pool, uint8 reason, bytes32 evidence) private returns (Receiver.Proof memory p) {
+        uint64 at_ = uint64(vm.getBlockTimestamp());
+        p = _proof(keccak256(abi.encode("INCIDENT_CLEAR_V1",pool,reason,evidence,at_)),keccak256(abi.encode(at_)),0);
+        assertTrue(receiver.submitIncidentClearance(pool,reason,evidence,at_,p));
+    }
+    function testProofRecurrenceRequiresIrrevocableRecoveryThenFreshDistinctEvidence() public {
+        _useIrrevocableSource();
+        bytes32 pool = bytes32("pool");
+        uint64 start = uint64(vm.getBlockTimestamp());
+        _recordFault(pool, 2, "first", false);
+        vm.warp(uint256(start) + 10 days + 1);
+        uint64 recovery = uint64(vm.getBlockTimestamp());
+        _recordRecovery(pool, 2, "first");
+        _recordFault(pool, 2, "at recovery", false);
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "at recovery", start));
+        vm.warp(uint256(recovery) + 1);
+        _recordFault(pool, 2, "second", false);
+        assertTrue(receiver.verifiedRecurrence(pool, 2, "first", "second", start));
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "second", recovery));
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "first", start));
+        assertFalse(receiver.verifiedRecurrence(pool, 3, "first", "second", start));
+        assertFalse(receiver.verifiedRecurrence("other", 2, "first", "second", start));
+        vm.warp(uint256(recovery) + 10 days + 2);
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "second", start));
+    }
+    function testProofRecurrenceRejectsRevocableAndRevokedRecovery() public {
+        bytes32 pool = bytes32("pool");
+        uint64 start = uint64(vm.getBlockTimestamp());
+        _recordFault(pool, 2, "first", false);
+        vm.warp(uint256(start) + 1);
+        Receiver.Proof memory recovery = _recordRecovery(pool, 2, "first");
+        vm.warp(uint256(start) + 2);
+        _recordFault(pool, 2, "second", false);
+        assertTrue(receiver.verifyObjectiveIncident(pool, 2, "second"));
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "second", start));
+        _revoke(recovery);
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "second", start));
+    }
+    function testProofRecurrenceRejectsPermanentPredecessorAndRefreshedOverlap() public {
+        _useIrrevocableSource();
+        bytes32 pool = bytes32("pool");
+        uint64 start = uint64(vm.getBlockTimestamp());
+        _recordFault(pool, 1, "principal", true);
+        _recordFault(pool, 2, "first", false);
+        vm.warp(uint256(start) + 1);
+        _recordFault(pool, 2, "second", false);
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "second", start));
+        vm.warp(uint256(start) + 2);
+        _recordRecovery(pool, 1, "principal");
+        _recordRecovery(pool, 2, "first");
+        vm.warp(uint256(start) + 3);
+        _recordFault(pool, 1, "new", false);
+        _recordFault(pool, 2, "second", false);
+        assertFalse(receiver.verifiedRecurrence(pool, 1, "principal", "new", start));
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "second", start));
+    }
     function testPermanentPrincipalDrainDoesNotExpire()public{
         bytes32 pool=keccak256("drained pool");bytes32 evidence=keccak256("principal evidence");
         uint64 first=uint64(block.timestamp);

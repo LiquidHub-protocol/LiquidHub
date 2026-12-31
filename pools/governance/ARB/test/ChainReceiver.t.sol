@@ -193,6 +193,39 @@ contract ChainReceiverTest is Test {
         assertFalse(receiver.verifyObjectiveIncident(poolId, 2, fault));
     }
 
+    function testCCIPRecurrenceRequiresExactRecoveryThenFreshDistinctEvidence() public {
+        bytes32 pool = bytes32("pool");
+        bytes32 previous = bytes32("first");
+        bytes32 current = bytes32("second");
+        uint64 start = uint64(vm.getBlockTimestamp());
+        router.deliver(address(receiver), _message("first proof", 2, pool, previous, start, 2));
+        vm.warp(uint256(start) + 10 days + 3);
+        uint64 recovery = start + 10 days + 1;
+        assertFalse(receiver.verifiedRecurrence(pool, 2, previous, current, start));
+        router.deliver(address(receiver), _message("clear", 6, pool, previous, recovery, 2));
+        router.deliver(address(receiver), _message("second proof", 2, pool, current, recovery + 1, 2));
+        assertTrue(receiver.verifiedRecurrence(pool, 2, previous, current, start));
+        assertFalse(receiver.verifiedRecurrence(pool, 2, previous, current, recovery));
+        assertFalse(receiver.verifiedRecurrence(pool, 2, previous, previous, start));
+        assertFalse(receiver.verifiedRecurrence(pool, 3, previous, current, start));
+        assertFalse(receiver.verifiedRecurrence("other", 2, previous, current, start));
+        vm.warp(uint256(recovery) + 6 hours + 2);
+        assertFalse(receiver.verifiedRecurrence(pool, 2, previous, current, start));
+    }
+
+    function testCCIPRecurrenceRejectsOverlappingEvidenceEvenAfterRefresh() public {
+        bytes32 pool = bytes32("pool");
+        uint64 start = uint64(vm.getBlockTimestamp());
+        vm.warp(uint256(start) + 4);
+        router.deliver(address(receiver), _message("first proof", 2, pool, "first", start, 2));
+        router.deliver(address(receiver), _message("second proof", 2, pool, "second", start + 1, 2));
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "second", start));
+        router.deliver(address(receiver), _message("recovery", 6, pool, "first", start + 2, 2));
+        router.deliver(address(receiver), _message("refresh", 2, pool, "second", start + 3, 2));
+        assertTrue(receiver.verifyObjectiveIncident(pool, 2, "second"));
+        assertFalse(receiver.verifiedRecurrence(pool, 2, "first", "second", start));
+    }
+
     function testHistoricalPrincipalIncidentIsNotExpiredByReversiblePolicy() public {
         bytes32 poolId = bytes32("pool");
         bytes32 evidence = bytes32("principal-drain");
@@ -202,6 +235,8 @@ contract ChainReceiverTest is Test {
         assertEq(receiver.currentObjectiveIncident(poolId, 1), evidence);
         vm.expectRevert();
         router.deliver(address(receiver), _message(bytes32("bad-clear"), 6, poolId, evidence, uint64(block.timestamp), 1));
+        router.deliver(address(receiver), _message("new", 2, poolId, "other", uint64(vm.getBlockTimestamp()), 1));
+        assertFalse(receiver.verifiedRecurrence(poolId, 1, evidence, "other", 0));
     }
 
     function testReversiblePrincipalSecurityIncidentExpiresAndCanBeCleared() public {

@@ -85,29 +85,7 @@ contract ElectorateSnapshots {
     }
 
     function validateCapacity(bytes calldata payload, uint64 order) external view {
-        if (payload.length != 96) revert InvalidDecision();
-        (uint256 chain, bytes32 pool, uint8 tier) = abi.decode(payload, (uint256, bytes32, uint8));
-        if (tier > 2 || pool == 0 || chain == 0) revert InvalidDecision();
-        ICapacityRegistry registry = ICapacityRegistry(ICapacityGovernance(governance).registry());
-        uint8 mask;
-        uint64 lastOrder;
-        if (chain == block.chainid) {
-            address vault = address(uint160(uint256(pool)));
-            if (uint256(pool) > type(uint160).max || !registry.isCanonicalActive(vault)) revert InvalidDecision();
-            ICapacityController controller = ICapacityController(ICapacityVault(vault).pauseController());
-            mask = controller.capacityChangeMask();
-            lastOrder = controller.lastCapacityOrder();
-        } else {
-            if (registry.remotePoolChain(pool) != chain || !registry.isRemoteCanonicalActive(pool)) revert InvalidDecision();
-            uint64 revision;
-            (revision, lastOrder, mask) = _capacityJournal().remoteCapacity(pool);
-            if (revision == 0) revert CapacityEvidenceUnavailable();
-        }
-        if (order != 0 && order <= lastOrder) revert InvalidDecision();
-        uint8 bit = uint8(1 << tier);
-        if (!T.validCapacityMask(mask)) revert CapacityEvidenceUnavailable();
-        if (mask & bit == 0) revert InvalidDecision();
-        if ((mask >> 3) & bit != 0) revert CapacityEvidenceUnavailable();
+        capitalSnapshots.validateCapacity(payload, order);
     }
 
     function capacityAttendance(bytes memory payload, uint64 order, uint64 eta, uint64 nextEnd)
@@ -121,9 +99,9 @@ contract ElectorateSnapshots {
         return block.timestamp >= deadline ? 2 : 0;
     }
 
-    bytes32 public constant BUILDER_CODEHASH = 0x783ba523d004fa5a6a26cb44517569483fef0847576b479ef015943286fdc982;
+    bytes32 public constant BUILDER_CODEHASH = 0xfe77000e2aad3f015d71d6473603e08a6a49598d6501aaa2cf33e65aa3b8cf72;
     uint256 public constant MAX_PAGE = 32;
-    uint256 private constant BINDING_FLOOR = 100;
+    uint256 private constant BINDING_FLOOR = T.MIN_BINDING_MEMBERS;
     uint256 private constant PREPARATION_WINDOW = 30 minutes;
     address public immutable governance;
     GovernanceMembership public immutable membership;
@@ -294,24 +272,10 @@ contract ElectorateSnapshots {
             && (membership.memberSeat(wallet) != seat || membership.membershipEpoch(seat) != epoch
                 || !membership.isEligibleMember(wallet))) return false;
         uint256 end = uint256(preparedAt[id]) + PREPARATION_WINDOW;
-        uint256 until;
-        if (!finalityBound[id]) {
-            // The native counter can grow by at most one second per second since the last observation.
-            GovernanceMembership.Qualification memory q = membership.account(wallet);
-            until = uint256(q.checkedAt) + 7 days - q.used;
-        }
-        if (until <= end) {
-            uint64 used = membership.toleranceUsed(wallet);
-            if (used >= 7 days) return false;
-            uint256 horizon = block.timestamp;
-            if (finalityBound[id]) {
-                // A stored observation also covers wallets that change delegation between pages.
-                horizon = membership.openingHorizon(wallet);
-            }
-            until = horizon == 0 ? 0 : horizon + 7 days - used;
-        }
+        uint8 coverage = mandateHistory.openingCoverage(seat, wallet, end, finalityBound[id]);
+        if (coverage == 0) return false;
         if (floor.guaranteed < BINDING_FLOOR) {
-            if (until > end) ++floor.guaranteed;
+            if (coverage == 2) ++floor.guaranteed;
             else if (floor.recheck.length < BINDING_FLOOR) floor.recheck.push(wallet);
         }
         return true;
@@ -328,8 +292,10 @@ contract ElectorateSnapshots {
         uint256 count = floor.guaranteed;
         for (uint256 i; count < minimum && i < floor.recheck.length; ++i) {
             // markOpened has just verified the unchanged mandates and closed attendance order.
-            // Only elapsed financial tolerance can remove one of these prequalified seats.
-            if (membership.toleranceUsed(floor.recheck[i]) < 7 days) ++count;
+            // Both the activity deadline and financial tolerance can elapse between pages.
+            address wallet = floor.recheck[i];
+            if (block.timestamp < membership.activityUntil(membership.memberSeat(wallet))
+                && membership.toleranceUsed(wallet) < 7 days) ++count;
         }
         return count >= minimum;
     }
@@ -459,8 +425,31 @@ contract ElectorateSnapshots {
     function attendanceReady(uint256 id,uint64 eta)external view returns(bool){
         return block.timestamp>=eta&&!finalityBound[id];
     }
+    /// Development is funded separately and never creates absence debt.
+    function recordBindingVote(uint256 id, uint256 seat, uint8 choice, T.Action action,
+        uint64 order, uint256 expressed, uint256 required) external onlyGovernance returns (bool) {
+        capitalSnapshots.castVote(id, seat, choice, false);
+        if (action == T.Action.Development) return false;
+        if (order != 0) capitalSnapshots.recordParticipation(seat, membership.membershipEpoch(seat), order);
+        return choice != 3 && uint8(action) >= uint8(T.Action.RecoverWallet)
+            && capitalSnapshots.firstFullQuorum(id, seat, expressed, required);
+    }
+
     function castCapitalVote(uint256 id, uint256 seat, uint8 choice, bool review) external onlyGovernance {
         capitalSnapshots.castVote(id, seat, choice, review);
+    }
+
+    /// @dev q - floor(q / 5) = ceil(80% of q), even for a fractional USD quorum.
+    function nearQuorum(uint256 id, T.Action action, uint256 expressed, uint256 required)
+        external view returns (bool)
+    {
+        if (expressed < required - required / 5) return false;
+        if (action == T.Action.Orientation) return expressed < required;
+        GovernanceCapitalSnapshots.Snapshot memory c = capitalSnapshots.snapshot(id);
+        uint256 q = capitalSnapshots.quorum(id, uint8(action) >= uint8(T.Action.RecoverWallet));
+        uint256 participating = c.yes + c.no;
+        return c.complete && c.valid && q != 0 && participating >= q - q / 5
+            && (expressed < required || participating < q);
     }
 
     function snapshot(uint256 id) external view returns (Snapshot memory) {

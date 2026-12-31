@@ -19,7 +19,7 @@ import {GovernanceBallotLib, IProposalValidity} from "./GovernanceBallotLib.sol"
 import {IObjectivePoolSafety} from "./interfaces/IObjectivePoolSafety.sol";
 
 interface IGovernanceChainExecution {
-    function requestRetirement(bytes32 canonicalId, bytes32 decisionId, uint8 reason, bytes32 evidence) external;
+    function requestRetirement(bytes32 canonicalId, bytes32 decisionId, uint8 reason, bytes32 evidence, uint64 eta) external;
     function assertRetirementEvidence(bytes32 canonicalId,uint8 reason,bytes32 evidence) external view;
 }
 
@@ -363,7 +363,7 @@ library GovernanceExecutionLib {
         bytes memory payload,
         bytes32 decision,
         uint64 eta,
-        mapping(uint256 => mapping(address => bool)) storage /* rotationConsent */
+        uint64 order
     ) external returns (uint256 admittedSeat) {
         if (T.companyCodeAction(action)) revert InvalidDecision();
         if (action == T.Action.Admission || action == T.Action.Readmission) {
@@ -390,20 +390,23 @@ library GovernanceExecutionLib {
             (bytes32 target, uint8 reason, bytes32 evidence) = abi.decode(payload, (bytes32, uint8, bytes32));
             _securityReason(reason, evidence);
             IGovernanceChainExecution(d.gateway).assertRetirementEvidence(target,reason,evidence);
-            IGovernanceChainExecution(d.gateway).requestRetirement(target, decision, reason, evidence);
-        } else if (action != T.Action.Orientation && action != T.Action.Development && action != T.Action.SetPoolCapacity) {
+            IGovernanceChainExecution(d.gateway).requestRetirement(target, decision, reason, evidence, eta);
+        } else if (action == T.Action.SetPoolCapacity) {
+            (uint256 chain, bytes32 pool, uint8 tier) = abi.decode(payload, (uint256, bytes32, uint8));
+            if (chain == block.chainid) applyCapacityChange(d.registry, address(uint160(uint256(pool))), tier, order);
+        } else if (action != T.Action.Orientation && action != T.Action.Development) {
             d.catalogue.applyGovernanceAction(action, payload, decision, eta);
         }
         return admittedSeat; // No action in the current vocabulary admits a member.
     }
 
-    function hasEligibleSeats(address governance, uint256[100] calldata ids) external view returns (bool) {
+    function hasEligibleSeats(address governance, uint256[100] memory ids) internal view returns (bool) {
         return TechnicalGovernance(governance).electorateSnapshots().capitalSnapshots().hasEligibleSeats(ids);
     }
 
 
     /// Verify the model's published dossier independently of dependency registration.
-    function validateDependencyDossier(T.ModelPublication storage model, bytes storage raw) external view {
+    function validateDependencyDossier(T.ModelPublication storage model, bytes storage raw) internal view {
         if (raw.length == 0) revert InvalidDecision();
         IPoolDossierValidator validator = IPoolDossierValidator(model.validator);
         try validator.dossierConfigurationValid(raw, model.profile) returns (bool valid) {
@@ -580,6 +583,33 @@ library GovernanceExecutionLib {
         delete s.fundedProjectIndex[id];
     }
 
+    /// The notice, the voting deadline (including any extension) and a single
+    /// fixed challenge window are the only clocks. Late maintenance never restarts one.
+    function decisionDeadline(TechnicalGovernance.Proposal storage p, PolicyState storage s, uint64 end)
+        external view returns (uint64)
+    {
+        if (p.action == T.Action.Orientation || end == 0) return 0;
+        if (p.eta == 0) {
+            uint64 reviewEnd = s.reviews[p.root].end;
+            uint64 overlap = reviewEnd > end ? reviewEnd - end : 0;
+            return end + 14 days + (overlap > 72 hours ? uint64(72 hours) : overlap);
+        }
+        if (p.action == T.Action.RetirePool || p.action == T.Action.RetireRemotePool
+            || p.action == T.Action.CancelInstance) return p.eta + 7 days;
+        if (p.action == T.Action.ApproveDossierDependencies) return p.eta + 14 days;
+        uint64 cutoff = p.eta + 30 days;
+        if (p.action == T.Action.Development) {
+            (bytes32 project,) = abi.decode(p.payload, (bytes32, bytes32));
+            uint64 funding = s.projects[project].expiresAt;
+            if (funding < cutoff) return funding;
+        }
+        if (p.action == T.Action.AuthorizeInstance) {
+            T.InstanceRequest memory request = abi.decode(p.payload, (T.InstanceRequest));
+            return PoolCatalogue(address(TechnicalGovernance(address(this)).catalogue())).startDeadline(request.modelId, p.eta);
+        }
+        return cutoff;
+    }
+
     function supportChallenge(
         PolicyState storage s,
         TechnicalGovernance.Proposal storage p,
@@ -605,8 +635,8 @@ library GovernanceExecutionLib {
             uint256 cq = p.action == T.Action.Orientation ? 0 : snapshots.capitalSnapshots().quorum(snapshotId, true);
             s.reviews[p.root] = Review(snapshotId, q < 2 ? 2 : q, 0, 0, uint64(block.timestamp + 72 hours), 1, reason, cq, 0, 0);
             if (p.result == TechnicalGovernance.Result.Adopted || p.action == T.Action.ApproveDossierDependencies) snapshots.setAdoptedReview(p.order, true);
-            // Fix the new notice at challenge opening so a delayed resolution cannot revive a capacity mandate.
-            if (p.action == T.Action.SetPoolCapacity && p.result == TechnicalGovernance.Result.Adopted) {
+            // Fix the new notice at challenge opening so a delayed resolution cannot revive an expired mandate.
+            if (p.result == TechnicalGovernance.Result.Adopted) {
                 p.eta = s.reviews[p.root].end + 48 hours;
             }
             emit ChallengeOpened(id, reason, uint64(block.timestamp + 72 hours), q < 2 ? 2 : q);

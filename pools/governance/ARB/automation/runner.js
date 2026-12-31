@@ -3,7 +3,7 @@ require('../runtime-security.cjs').assertPatchedNode();
 const fs = require('node:fs');
 const path = require('node:path');
 const { ethers, loadManifest, CONTRACT_NAMES, OPTIONAL_CONTRACT_TARGETS } = require('../contract_commands');
-const { readSnapshot, maintenanceActions, executeActions } = require('./engine');
+const { readSnapshot, maintenanceActions, executeActions, deadlineAlerts } = require('./engine');
 const { GovernanceTransactions, stateDirectory } = require('./signer-transactions');
 const {loadJobs,readTasks,executeTasks}=require('./multichain-maintenance');
 const { maintainRebates, LOG_BLOCKS } = require('./rebate-settlement');
@@ -201,7 +201,7 @@ async function main(env = process.env, argv = process.argv.slice(2), { authorize
         multichain=await executeTasks(task.actions,{contracts,manifest,abis,provider,signer,send,sender:transactionSender,
           allowRelay:env.GOVERNANCE_MULTICHAIN_RELAY==='true',maxRelayFeeWei:env.GOVERNANCE_MAX_RELAY_FEE_WEI||'1000000000000000'});
       }catch{multichain={unavailable:true};}
-      process.stdout.write(JSON.stringify({ multichain, handoffHistory, timestamp: snapshot.timestamp, mode: send ? 'send' : 'simulation', scanned: snapshot.members.length, fullMemberScan: snapshot.fullMemberScan, actions: results, rebates }) + '\n');
+      process.stdout.write(JSON.stringify({ multichain, handoffHistory, deadlineAlerts:deadlineAlerts(snapshot), timestamp: snapshot.timestamp, mode: send ? 'send' : 'simulation', scanned: snapshot.members.length, fullMemberScan: snapshot.fullMemberScan, actions: results, rebates }) + '\n');
     } catch (error) {
       const code=/^(GOVERNANCE_|SIGNER_LOCK_)[A-Z_]+$/.test(String(error.code||''))?` (${error.code})`:'';
       process.stderr.write(`Governance cycle unavailable${code}; retrying next cycle. Credentials are not logged.\n`);

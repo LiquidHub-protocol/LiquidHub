@@ -62,6 +62,53 @@ test('a nonempty admission queue and a queued proposal produce a block-pinned sn
  assert.equal(actions.filter(a=>a.command==='application/process').length,1);
 });
 
+test('seat one keeps its ordinary deadline and only the active factory ballot skips the author interval',async()=>{
+ const createdAt=1000,deadline=createdAt+30*86400;
+ let now=deadline-1,factory=false;
+ const contracts={governance:{closedTechnicalCount:async()=>0,readyCount:async()=>1,
+  maintenanceProposalCount:async()=>1,maintenanceProposalId:async()=>42,
+  proposal:async()=>({action:factory?11:0,founderFactory:factory,createdAt,order:0,start:0,result:0,queued:true,proposerSeat:1}),
+  proposalSnapshots:async()=>0,challenge:async()=>({result:0}),
+  nextTechnicalOpening:async(seat,at)=>{assert.equal(Number(seat),1);assert.equal(at.blockTag,123);return factory?0:deadline;},
+  assertDecisionValid:async()=>true},
+  membership:{seatCount:async()=>0,applicationCount:async()=>0,admissionQueueLength:async()=>0},
+  catalogue:{instanceCount:async()=>0,modelCount:async()=>0}};
+ const provider={getBlock:async()=>({number:123,timestamp:now})};
+ const openings=async()=>maintenanceActions(await readSnapshot(contracts,provider))
+   .filter(action=>action.command==='proposal/open-next').length;
+ assert.equal(await openings(),0);
+ now=deadline;
+ assert.equal(await openings(),1);
+ factory=true;
+ now=createdAt+48*3600-1;
+ assert.equal(await openings(),0);
+ now++;
+ assert.equal(await openings(),1);
+});
+
+test('a linked prerequisite follows the seat deadline read from the contract and keeps its discussion',async()=>{
+ let now=1000+48*3600-1;
+ let authorDeadline=0;
+ const contracts={governance:{closedTechnicalCount:async()=>0,readyCount:async()=>1,
+  maintenanceProposalCount:async()=>1,maintenanceProposalId:async()=>42,
+  proposal:async()=>({action:16,createdAt:1000,order:0,start:0,result:0,queued:true,proposerSeat:2}),
+  proposalSnapshots:async()=>0,challenge:async()=>({result:0}),
+  nextTechnicalOpening:async seat=>{assert.equal(Number(seat),2);return authorDeadline;},
+  assertDecisionValid:async()=>true},
+  membership:{seatCount:async()=>0,applicationCount:async()=>0,admissionQueueLength:async()=>0},
+  catalogue:{instanceCount:async()=>0,modelCount:async()=>0}};
+ const provider={getBlock:async()=>({number:123,timestamp:now})};
+ const openings=async()=>maintenanceActions(await readSnapshot(contracts,provider))
+   .filter(action=>action.command==='proposal/open-next').length;
+ assert.equal(await openings(),0);
+ now++;
+ assert.equal(await openings(),1);
+ authorDeadline=now+86400;
+ assert.equal(await openings(),0);
+ now=authorDeadline;
+ assert.equal(await openings(),1);
+});
+
 test('pool discussion does not spend keeper gas before 48 hours and records expiry after seven days',async()=>{
  let now=1000;
  const contracts={governance:{closedTechnicalCount:async()=>0,readyCount:async()=>1,maintenanceProposalCount:async()=>1,maintenanceProposalId:async()=>1,

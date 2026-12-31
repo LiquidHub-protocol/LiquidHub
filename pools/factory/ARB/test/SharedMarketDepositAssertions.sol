@@ -90,7 +90,22 @@ abstract contract SharedMarketDepositAssertions is Test {
         assertTrue(vm.revertToStateAndDelete(snapshot));
     }
 
-    function _acceptFloorTestVote(DepositorVoting votes, address vault, address voter) internal returns (uint256 id) {
+    function _acceptFloorTestVote(DepositorVoting votes, address vault, address voter, address processor) internal returns (uint256 id) {
+        Vault source = Vault(payable(vault));
+        for (uint160 i = 0; i < 2; ++i) {
+            (uint256 units, uint256 index,,,) = PauseController(vault).minimumDepositQuote();
+            assertGt(units, 0, "voting peer needs a live minimum deposit quote");
+            assertLe(index, 1);
+            IERC20Metadata token = IERC20Metadata(index == 0 ? address(source.token0()) : address(source.token1()));
+            uint256 amount = units / (10 ** (18 - token.decimals()));
+            address peer = address(0xDE902 + i);
+            deal(address(token), peer, amount);
+            vm.startPrank(peer);
+            token.approve(vault, amount);
+            source.deposit(index == 0 ? amount : 0, index == 1 ? amount : 0);
+            vm.stopPrank();
+            _processMinimum(QuotedDeposit(source,peer,index == 0 ? amount : 0,index == 1 ? amount : 0),processor);
+        }
         vm.warp(vm.getBlockTimestamp() + 7 days + 1);
         votes.processMaturities(vault, 256);
         (uint32 current, uint32 low,, uint32 step,,) = votes.parameterBounds(vault, 0);
@@ -100,6 +115,10 @@ abstract contract SharedMarketDepositAssertions is Test {
         vm.warp(p.startsAt);
         vm.prank(voter);
         votes.vote(id, DepositorVoting.Choice.For);
+        vm.prank(address(0xDE902));
+        votes.vote(id, DepositorVoting.Choice.For);
+        vm.prank(address(0xDE903));
+        votes.vote(id, DepositorVoting.Choice.Against);
         vm.warp(p.executableAt);
         vm.roll(vm.getBlockNumber() + 1);
         assertEq(uint8(votes.finalize(id)), uint8(DepositorVoting.Outcome.Accepted));

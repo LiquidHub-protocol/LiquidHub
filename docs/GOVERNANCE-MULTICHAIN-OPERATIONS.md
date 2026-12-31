@@ -10,6 +10,14 @@ This guide covers financial checkpoints, independent finality, public execution 
 
 The same public contract functions are available to the company's bot and independent keepers. Neither operator decides a balance, eligibility, an incident or a governance result. A database, frontend response, RPC JSON or operator signature does not replace the on-chain proof checks.
 
+## Execution and remote receipts
+
+Each adopted network prerequisite has its own 30-day execution clock after the 48-hour notice. A remote retirement must be initiated on Arbitrum within seven days of its ETA. Its destination cutoff remains ETA + 30 days even with a delayed relay. `GovernanceChainGateway.retirementProgress(decisionId)` returns the digest, exclusive deadline, dispatch flag and receipt stage. Stage 0 is pending, 1 records retirement, 2 confirms final removal and 3 closes an unused or proven unexecuted order. A dispatched reservation cannot be cleared by local timeout alone. A timely effect can be confirmed after the cutoff without restoring voting penalties.
+
+A factory authorization uses the original Arbitrum ETA. [Collective protection](GOVERNANCE-PUBLIC-GUIDE.md#who-can-start-collective-model-protection) can pause the 30-day start budget only while it is open, for up to two ten-day holds on distinct incidents. The same fingerprint and its aliases share the limit of two starts in any rolling 90 days.
+
+On the destination, installation must finish strictly before the earlier of **the first reservation plus seven days** and **the Arbitrum ETA plus 57 days**. The envelope encodes the last valid second as `expiresAt = ETA + 57 days - 1 second`. Neither another hold nor a repeated import extends these cutoffs. A verified receipt can arrive later if it proves timely work. It never renews the reservation. See [binding decision deadlines](GOVERNANCE-PUBLIC-GUIDE.md#binding-decision-deadlines).
+
 ## 1. Installed contracts and trust boundaries
 
 See the [live Safe network table in the governance charter](https://liquidhub.org/governance/charter#governance-safe-networks) for networks offered by Safe and separately verified Liquid Hub Safes. The six-hour cache updates automatically; no fixed list is maintained here. Members may propose and discuss a network pre-project before a Liquid Hub Safe exists on that chain. The founding company creates and registers a local Safe before the network-admission ballot if the project advances. A listed network does not guarantee admission or pool creation; the remaining network, Treasury, code, finality and model checks still apply.

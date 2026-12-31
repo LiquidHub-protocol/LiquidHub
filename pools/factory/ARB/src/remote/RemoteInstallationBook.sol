@@ -170,8 +170,8 @@ contract RemoteInstallationBook {
         bytes32 review = instanceDependencyReview[id];
         if(!dependencyProofClear[review] || !_localDependenciesClear(review)
             || !installationValidation.installationRootsCurrent(_network(),sourceBlockHash[id],dependencyProofBlock[review]))revert InvalidCommand();
-        if(block.timestamp<uint256(a.eta)||block.timestamp>uint256(a.eta)+47 days)revert Expired();
-        if(expected==G.InstanceState.Installing&&(sourceReservedAt[id]==0||block.timestamp>uint256(sourceReservedAt[id])+7 days))revert Expired();
+        if(block.timestamp<uint256(a.eta)||block.timestamp>=uint256(a.eta)+G.MAX_INSTALLATION_WINDOW)revert Expired();
+        if(expected==G.InstanceState.Installing&&(sourceReservedAt[id]==0||block.timestamp>=uint256(sourceReservedAt[id])+7 days))revert Expired();
         if(ICoordinatorContext(coordinator).isModelQuarantined(p.modelId))revert InvalidCommand();
     }
     function assertCanStart(bytes32 id)external view returns(G.InstanceAuthorization memory){return _usable(id,G.InstanceState.Available);}

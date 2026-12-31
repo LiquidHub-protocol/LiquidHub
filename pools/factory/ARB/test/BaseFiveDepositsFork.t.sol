@@ -69,7 +69,7 @@ contract BaseFiveDepositsForkTest is RemotePoolCoordinatorBaseFixture {
         assertFalse(registry.isCanonicalActive(retiring.vault));
         assertEq(registry.activePoolsOnChain(block.chainid), 5);
         DepositorVoting votes = DepositorVoting(components.voting);
-        uint256 id = _acceptFloorTestVote(votes, peer, user);
+        uint256 id = _acceptFloorTestVote(votes, peer, user, keeper);
         address[2] memory feeds = [ETH_FEED, USDC_FEED];
         for (uint256 i; i < feeds.length; ++i) {
             (uint80 round, int256 price,,, uint80 answered) = IStartupFeed(feeds[i]).latestRoundData();

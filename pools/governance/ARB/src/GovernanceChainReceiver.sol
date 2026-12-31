@@ -67,11 +67,12 @@ contract GovernanceChainReceiver is IGovernanceCCIPReceiverV2 {
     uint64 public immutable remoteSelector;
     mapping(bytes32 => bytes32) public receivedMessage;
     mapping(bytes32 => bool) public objectiveIncident;
-    mapping(bytes32 => bool) private _clearedIncident;
+    mapping(bytes32 => uint64) private _clearedAt;
     mapping(bytes32 => uint64) public incidentObservedAt;
     mapping(bytes32 => uint64) public incidentValidUntil;
     mapping(bytes32 => bytes32) public activeIncidentEvidence;
     mapping(bytes32 => bytes32) public permanentIncidentEvidence;
+    mapping(bytes32 => uint64) private _firstObservedAt;
 
     error Unauthorized();
     error InvalidMessage();
@@ -128,19 +129,20 @@ contract GovernanceChainReceiver is IGovernanceCCIPReceiverV2 {
             // The authenticated source endpoint must put its block timestamp
             // in revision. Old or out-of-order messages cannot revive a fault.
             bytes32 incidentKey = keccak256(abi.encode(subject, reason));
-            if (kind == OBJECTIVE_INCIDENT_CLEARED && reason == 1
-                && objectiveIncident[keccak256(abi.encode(subject, reason, value))]) revert InvalidMessage();
+            bytes32 proofKey = keccak256(abi.encode(subject, reason, value));
+            if (kind == OBJECTIVE_INCIDENT_CLEARED && reason == 1 && objectiveIncident[proofKey]) revert InvalidMessage();
             if (revision == 0 || revision <= incidentObservedAt[incidentKey]
                 || revision > block.timestamp || block.timestamp - revision > REVERSIBLE_INCIDENT_TTL) {
                 revert InvalidMessage();
             }
             incidentObservedAt[incidentKey] = revision;
             if (kind == OBJECTIVE_INCIDENT) {
-                _clearedIncident[keccak256(abi.encode(subject,reason,value))]=false;
+                delete _clearedAt[proofKey];
+                if (_firstObservedAt[proofKey] == 0) _firstObservedAt[proofKey] = revision;
                 activeIncidentEvidence[incidentKey] = value;
                 incidentValidUntil[incidentKey] = revision + REVERSIBLE_INCIDENT_TTL;
             } else {
-                _clearedIncident[keccak256(abi.encode(subject,reason,value))]=true;
+                _clearedAt[proofKey] = revision;
                 if(activeIncidentEvidence[incidentKey]==value){
                     delete activeIncidentEvidence[incidentKey];
                     delete incidentValidUntil[incidentKey];
@@ -199,7 +201,23 @@ contract GovernanceChainReceiver is IGovernanceCCIPReceiverV2 {
 
     function verifyObjectiveClearance(bytes32 pool,uint8 reason,bytes32 evidence) external view returns(bool){
         bytes32 key=keccak256(abi.encode(pool,reason,evidence));
-        return _clearedIncident[key]&&!objectiveIncident[key];
+        return _clearedAt[key]!=0&&!objectiveIncident[key];
+    }
+
+    /// @notice An authenticated recovery must precede the first source observation
+    /// of the new fault. Refreshes and unrelated clearances cannot move that date.
+    function verifiedRecurrence(bytes32 pool, uint8 reason, bytes32 previous, bytes32 current, uint64 afterTime)
+        external view returns (bool)
+    {
+        if (previous == current || previous == 0 || current == 0 || pool == 0) return false;
+        bytes32 oldKey = keccak256(abi.encode(pool, reason, previous));
+        bytes32 newKey = keccak256(abi.encode(pool, reason, current));
+        uint64 recovery = _clearedAt[oldKey];
+        bytes32 subject = keccak256(abi.encode(pool, reason));
+        // Historical principal drains use revision zero and cannot prove chronology.
+        return !objectiveIncident[oldKey] && !objectiveIncident[newKey]
+            && recovery > afterTime && _firstObservedAt[newKey] > recovery
+            && activeIncidentEvidence[subject] == current && block.timestamp <= incidentValidUntil[subject];
     }
 
     function currentObjectiveIncident(bytes32 poolId,uint8 reason) external view returns(bytes32) {

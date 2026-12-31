@@ -347,7 +347,7 @@ contract GovernanceChainGateway {
             bytes32(0),
             ++nonce,
             a.eta,
-            a.eta + 47 days,
+            a.eta + T.MAX_INSTALLATION_WINDOW - 1, // Wire expiry is the last valid second, like retirement.
             0
         );
         digest = _storeWithReceiver(e,receiver);
@@ -379,13 +379,14 @@ contract GovernanceChainGateway {
             return bytes32(0);
     }
 
-    function requestRetirement(bytes32 canonicalId, bytes32 decisionId, uint8 reason, bytes32 evidence)
+    function requestRetirement(bytes32 canonicalId, bytes32 decisionId, uint8 reason, bytes32 evidence, uint64 eta)
         external
         nonReentrant
         returns (bytes32 digest)
     {
         if (msg.sender != governance || decisionId == bytes32(0)) revert Unauthorized();
         if (reason < 1 || reason > 3 || evidence == bytes32(0)) revert InvalidEnvelope();
+        if (block.timestamp < eta || block.timestamp >= uint256(eta) + 7 days) revert InvalidEnvelope();
         assertRetirementEvidence(canonicalId,reason,evidence);
         uint256 chain = registry.remotePoolChain(canonicalId);
         address receiver = _poolAdapter(canonicalId);
@@ -401,7 +402,8 @@ contract GovernanceChainGateway {
             canonicalId,
             ++nonce,
             uint64(block.timestamp),
-            uint64(block.timestamp) + 30 days,
+            // The receiver checks the last valid second inclusively.
+            eta + 30 days - 1,
             revision
         );
         digest = _storeWithReceiver(e, receiver);
@@ -411,10 +413,20 @@ contract GovernanceChainGateway {
         retirementEvidence[digest]=evidence;
     }
 
+    /// A delayed acknowledgement is distinct from a decision that was never sent.
+    function retirementProgress(bytes32 decisionId)
+        external view returns (bytes32 digest, uint64 deadline, bool sent, uint8 stage)
+    {
+        digest = _retirementByDecision[decisionId];
+        if (digest != 0) deadline = envelopes[digest].expiresAt + 1;
+        sent = dispatched[digest];
+        stage = receiptStage[digest];
+    }
+
     /// @notice Wait (0), count (1) or waive (2) attendance using the authenticated destination receipt.
     function retirementAttendance(bytes32 decisionId, uint64 nextEnd) external view returns (uint8) {
         bytes32 digest = _retirementByDecision[decisionId];
-        uint64 deadline = envelopes[digest].expiresAt;
+        uint64 deadline = envelopes[digest].expiresAt + 1;
         if (nextEnd != 0 && nextEnd < deadline) deadline = nextEnd;
         uint64 confirmedAt = _retirementConfirmedAt[digest];
         if (confirmedAt != 0) return confirmedAt < deadline ? 1 : 2;

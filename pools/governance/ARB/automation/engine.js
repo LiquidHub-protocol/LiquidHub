@@ -2,6 +2,7 @@
 const { buildCommand, ethers } = require('../contract_commands');
 const { GovernanceTransactions } = require('./signer-transactions');
 const MAX_BATCH = 16;
+const MIN_BINDING_MEMBERS = 100;
 const INTERVAL_SECONDS = 6 * 60 * 60;
 const PROJECT_ROTATION_SECONDS = 30 * 60;
 const MAX_APPLICATIONS_PER_CYCLE = 100;
@@ -17,6 +18,9 @@ const objectiveInvalidity = data => typeof data === 'string' && data.length === 
 const num = (value) => Number(value || 0);
 const factoryBallot = action => [11,13,16,19,20].includes(num(action));
 const asString = (value) => BigInt(value).toString();
+const currentTie = item => num(item.proposal.result) === 3 && num(item.currentBallot) === num(item.id);
+const reopening = item => num(item.proposal.action) === 11 && (currentTie(item)
+  || (num(item.proposal.result) === 0 && item.proposal.continuation && !num(item.proposal.start)));
 // Ask the contract when an unexecuted decision can be waived or a receipt is due.
 const needsAttendanceReceipt = proposal => num(proposal.result) === 1
   || (!proposal.founderFactory && num(proposal.result) === 5 && [11, 14, 21].includes(num(proposal.action)));
@@ -33,6 +37,30 @@ async function financialRead(read) {
     return null;
   }
 }
+// A report of the current urgency, computed from the same pinned block as the
+// maintenance plan. Expiry is enforced by Solidity even when no operator runs.
+function deadlineAlerts(snapshot) {
+  const alerts = [];
+  function add(id, stage, cutoff) {
+    const secondsLeft = num(cutoff) - num(snapshot.timestamp);
+    if (secondsLeft <= 0 || secondsLeft > 72 * 3600) return;
+    alerts.push({id:String(id), stage, deadline:num(cutoff), secondsLeft,
+      thresholdHours:secondsLeft <= 24 * 3600 ? 24 : 72});
+  }
+  for (const item of snapshot.proposals || []) {
+    const {id,proposal:p,decisionDeadline} = item;
+    if (reopening(item)) add(id,'pool reopening',decisionDeadline);
+    else if (num(p.result) === 0 && num(p.end) <= num(snapshot.timestamp)) add(id,'finalization',decisionDeadline);
+    if (num(p.result) === 1) add(id,'execution',decisionDeadline);
+  }
+  for (const item of snapshot.instances || []) {
+    if ([1,2].includes(num(item.authorization.state)))
+      add(item.id,num(item.authorization.startedAt) ? 'installation' : 'start',item.deadline);
+  }
+  for (const item of snapshot.retirementWindows || []) add(item.digest,item.sent?'remote application':'relay',item.deadline);
+  return alerts;
+}
+
 /** Only deterministic public transitions. Never votes, support,
  * risk approvals, proposal creation or wallet signatures. No DB determines rights. */
 function maintenanceActions(snapshot) {
@@ -54,7 +82,11 @@ function maintenanceActions(snapshot) {
   }
   for (const item of snapshot.proposals || []) {
     const p = item.proposal;
-    if(([0,1].includes(num(p.result)) || (num(p.result)===3 && num(item.currentBallot)===num(item.id))) && item.valid===false){actions.push({command:'proposal/invalidate',args:[asString(item.id)]});continue;}
+    if (([0,1].includes(num(p.result)) || currentTie(item)) && num(item.decisionDeadline)>0 && now>=num(item.decisionDeadline)) {
+      actions.push({command:'proposal/invalidate',args:[asString(item.id)]});
+      continue;
+    }
+    if(([0,1].includes(num(p.result)) || currentTie(item)) && item.valid===false){actions.push({command:'proposal/invalidate',args:[asString(item.id)]});continue;}
     if(!p.founderFactory && num(item.review?.result)===1){if(now>=num(item.review.end))actions.push({command:'challenge/resolve',args:[asString(item.id)]});continue;}
     if (item.reviewOrderProgress === true) {
       actions.push({command:'proposal/advance-review-order',args:[asString(p.order)]});
@@ -66,7 +98,7 @@ function maintenanceActions(snapshot) {
       const poolExpired=factoryBallot(p.action)&&!p.continuation&&now>=num(p.createdAt)+7*86400;
       const eligible = num(item.electorate?.totalEligible);
       const openingReady = p.founderFactory ? eligible === 1
-        : (num(p.action) === 0 && eligible >= 3) || (eligible >= 100 && item.financialReady);
+        : (num(p.action) === 0 && eligible >= 3) || (eligible >= MIN_BINDING_MEMBERS && item.financialReady);
       if (num(p.result) === 0 && item.electorate) {
         const canPrepare = item.valid === true && item.financialReady !== null
           && (!item.electorate.complete || item.electorate.membershipRevision !== snapshot.membershipRevision || openingReady);
@@ -79,7 +111,7 @@ function maintenanceActions(snapshot) {
           || item.finalizationReady === true)) {
       actions.push({ command: 'finalize', args: [asString(item.id)] });
     } else if (num(p.result) === 1 && item.valid === true && item.effectReady !== false && now >= Math.max(num(p.eta), num(item.capacityReadyAt))) actions.push({ command: 'execute', args: [asString(item.id)] });
-    else if (num(p.result) === 3 && item.valid === true && num(item.currentBallot) === num(item.id)) actions.push({ command: 'restart-tied', args: [asString(item.id)] });
+    else if (currentTie(item) && item.valid === true) actions.push({ command: 'restart-tied', args: [asString(item.id)] });
   }
   if (num(snapshot.readyCount) !== 0 && snapshot.technicalReady !== false) for (let i=0;i<Math.min(3,num(snapshot.readyCount));i++) actions.push({ command: 'proposal/open-next', args: [] });
   const due = [];
@@ -120,6 +152,7 @@ function maintenanceActions(snapshot) {
   if (num(snapshot.admissionQueueLength) > 0) actions.push({command:'application/process',args:[32]});
   for(const item of snapshot.instances||[]){
     if([4,6].includes(num(item.authorization.state)))actions.push({command:'instance/expire',args:[item.id]});
+    if (num(item.deadline) && now >= num(item.deadline)) continue;
     if(!item.bundle||!item.rawConfiguration||item.protected||now<num(item.authorization.eta)||![1,2].includes(num(item.authorization.state)))continue;
     const start=num(item.authorization.state)===1?0:num(item.nextComponent);
     const components=item.bundle.components;
@@ -128,10 +161,10 @@ function maintenanceActions(snapshot) {
   }
   for (const item of snapshot.protections || []) {
     const {protection,electorate}=item;
-    if (item.financialValid !== true) continue;
+    if (item.financialValid !== true || item.protectionFloorMet !== true) continue;
     if (protection.modelId!==item.id || protection.used || !num(protection.openedAt) || now >= num(protection.openedAt)+86400) continue;
     const pages=electorate.complete
-      ? Number(num(electorate.totalEligible)>=3 && num(protection.approvals)>num(electorate.eligible)/2)
+      ? Number(num(electorate.totalEligible)>=MIN_BINDING_MEMBERS && num(protection.approvals)>num(electorate.eligible)/2)
       : Math.ceil((num(electorate.seats)-num(electorate.cursor))/32);
     for(let i=0;i<pages;i++) actions.push({command:'protection/process',args:[
       item.id,32,protection.alternative||ethers.ZeroHash,protection.subject,num(protection.reason),protection.evidence
@@ -212,8 +245,26 @@ async function readSnapshot(contracts, provider, _cursor = {}, pageSize = 50, mo
   });
   // The on-chain index contains only proposals with unfinished maintenance.
   // Withdrawn and settled history cannot make every cycle grow without bound.
-  await scan(await contracts.governance.maintenanceProposalCount(at),async(index)=>{const id=await contracts.governance.maintenanceProposalId(index-1,at);const p=await contracts.governance.proposal(id,at);const item={id,proposal:p,review:p.founderFactory ? null : await contracts.governance.challenge(id,at)};if(num(p.start)===0&&p.queued)item.authorReadyAt=num(p.proposerSeat)===0?0:await contracts.governance.nextTechnicalOpening(p.proposerSeat,at);
-    if(num(p.order)){const root=await contracts.governance.roots(p.root,at);item.attendanceClosed=Boolean(root.attendanceClosed);}
+  await scan(await contracts.governance.maintenanceProposalCount(at),async(index)=>{
+    const id=await contracts.governance.maintenanceProposalId(index-1,at);
+    const p=await contracts.governance.proposal(id,at);
+    const item={id,proposal:p,review:p.founderFactory ? null : await contracts.governance.challenge(id,at)};
+    if (num(p.start)===0 && p.queued) {
+      // Only the confirmed governor can waive this proposal's interval.
+      // Seat 1 alone and the historical seat count are insufficient.
+      item.authorReadyAt=num(p.proposerSeat)===0?0:await contracts.governance.nextTechnicalOpening(p.proposerSeat,at);
+    }
+    const root = num(p.order) || num(p.result) === 3 ? await contracts.governance.roots(p.root,at) : null;
+    if (root) item.attendanceClosed = Boolean(root.attendanceClosed);
+    if (num(p.result) === 3) item.currentBallot = num(root.currentBallot);
+    if ((reopening(item) || ([0,1].includes(num(p.result)) && num(p.start) && num(p.action) !== 0))
+        && contracts.governance.decisionDeadline) {
+      item.decisionDeadline = num(await contracts.governance.decisionDeadline(id, at));
+      if (item.decisionDeadline && result.timestamp >= item.decisionDeadline) {
+        result.proposals.push(item);
+        return;
+      }
+    }
     if (num(p.order) === num(result.closedTechnicalCount) + 1 && !item.attendanceClosed
         && needsAttendanceReceipt(p)) {
       try {
@@ -278,7 +329,6 @@ async function readSnapshot(contracts, provider, _cursor = {}, pageSize = 50, mo
         }
       }
     }
-    if (num(p.result) === 3) item.currentBallot = num((await contracts.governance.roots(p.root, at)).currentBallot);
     result.proposals.push(item);
   });
   // A qualified seat can have an expired voting quote between six-hour membership controls.
@@ -331,6 +381,11 @@ async function readSnapshot(contracts, provider, _cursor = {}, pageSize = 50, mo
         const pool = await registry.remotePoolIds((start + index) % count, at);
         const digest = await contracts.gateway.poolRetirementEnvelope(pool, at);
         if (digest === ethers.ZeroHash) return null;
+        if (contracts.gateway.getEnvelope && contracts.gateway.retirementProgress) {
+          const envelope = await contracts.gateway.getEnvelope(digest, at);
+          const progress = await contracts.gateway.retirementProgress(envelope.decisionId, at);
+          if (!num(progress.stage)) (result.retirementWindows ||= []).push({digest,sent:progress.sent,deadline:num(progress.deadline)});
+        }
         try {
           await contracts.gateway.cancelUnrelayedRetirement.staticCall(digest, at);
           return digest;
@@ -381,6 +436,8 @@ async function readSnapshot(contracts, provider, _cursor = {}, pageSize = 50, mo
     }
   }
   await scan(await contracts.catalogue.instanceCount(at),async(id)=>{const key=await contracts.catalogue.instanceIds(id-1,at);const authorization=await contracts.catalogue.authorization(key,at);const row={id:key,authorization};
+    if ([1,2].includes(num(authorization.state)) && contracts.catalogue.instanceDeadline)
+      row.deadline = num(await contracts.catalogue.instanceDeadline(key,at));
     if(contracts.factory&&[1,2].includes(num(authorization.state))){
       const model=(await contracts.catalogue.model(authorization.request.modelId,at))[0];const bundle=modelBundles[authorization.request.modelId];
       if(bundle&&String(model.factory).toLowerCase()===String(await contracts.factory.getAddress()).toLowerCase()&&bundle.templateRoot===model.templateRoot&&num(bundle.profile)===num(model.profile)){
@@ -390,15 +447,20 @@ async function readSnapshot(contracts, provider, _cursor = {}, pageSize = 50, mo
       }
     }
     result.instances.push(row);});
+  // Read once per pinned block, only when there is a pending protection.
+  let protectionFloor;
   await scan(await contracts.catalogue.modelCount(at), async id => {
     const key = await contracts.catalogue.modelIds(id - 1, at);
     const protection = await contracts.catalogue.protectionInfo(key, at);
     if (!num(protection.snapshotId) || protection.used || protection.modelId !== key
         || block.timestamp >= num(protection.openedAt) + 86400) return;
+    protectionFloor ??= financialRead(() => contracts.membership.hasBindingElectorate(at));
+    const protectionFloorMet = await protectionFloor;
+    if (protectionFloorMet !== true) return;
     const financialValid = await financialRead(() => contracts.snapshots.financialValid(protection.snapshotId, at));
     if (!financialValid) return;
     const electorate = await contracts.snapshots.snapshot(protection.snapshotId, at);
-    result.protections.push({id:key, protection, electorate, financialValid});
+    result.protections.push({id:key, protection, electorate, financialValid, protectionFloorMet});
   });
   if(contracts.depositorVoting){
     const address=await contracts.depositorVoting.registry(at);const reg=new ethers.Contract(address,['function vaultCount() view returns(uint256)','function vaultAt(uint256) view returns(address)'],provider);
@@ -466,4 +528,4 @@ async function executeActions(actions,{manifest,abis,provider,signer,send=false,
   }
   return result;
 }
-module.exports={MAX_BATCH,INTERVAL_SECONDS,maintenanceActions,readSnapshot,executeActions};
+module.exports={MAX_BATCH,INTERVAL_SECONDS,deadlineAlerts,maintenanceActions,readSnapshot,executeActions};

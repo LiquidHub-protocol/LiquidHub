@@ -249,7 +249,7 @@ contract UntrustedGovernanceExecutor {
         GovernanceExecutionLib.Dependencies memory d;
         d.membership = members;
         GovernanceExecutionLib.executeAction(
-            d, T.Action.RecoverWallet, abi.encode(seat, replacement), bytes32(0), 0, consent
+            d, T.Action.RecoverWallet, abi.encode(seat, replacement), bytes32(0), 0, 0
         );
     }
 }
@@ -355,6 +355,18 @@ abstract contract GovernanceFixture is Test {
     function _advance(uint256 seconds_) internal {
         vm.warp(vm.getBlockTimestamp() + seconds_);
         vm.roll(vm.getBlockNumber() + 1);
+    }
+
+    // Long-running fixtures explicitly renew their test mandates without
+    // casting a vote. This must not clear attendance debt or fund tolerance.
+    function _confirmFixtureActivity() internal {
+        vm.prank(alice); members.confirmActivity();
+        vm.prank(bob); members.confirmActivity();
+        for (uint256 i; i < 97; ++i) {
+            address wallet = _fixtureWallet(i);
+            if (members.memberSeat(wallet) == 0) continue;
+            vm.prank(wallet); members.confirmActivity();
+        }
     }
 
     function _qualifyPair() internal {
@@ -528,6 +540,7 @@ abstract contract GovernanceFixture is Test {
         assertGt(gov.proposal(repeated).order, gov.proposal(first).order);
         _finalize(repeated);
         assertEq(gov.missedVotesForSeat(gov.memberSeat(alice)), 0);
+        _confirmFixtureActivity();
         uint256 changed = _attendanceBallot(601);
         assertNotEq(gov.proposal(changed).root, gov.proposal(first).root);
         vm.prank(founderVoter); gov.castVote(changed, 2);
@@ -649,7 +662,7 @@ contract RemoteRetirementAttendanceTest is GovernanceFixture {
     }
 
     function assertRetirementEvidence(bytes32, uint8, bytes32) external pure {}
-    function requestRetirement(bytes32, bytes32 decisionId, uint8, bytes32) external {
+    function requestRetirement(bytes32, bytes32 decisionId, uint8, bytes32, uint64) external {
         require(msg.sender == address(gov));
         decision = decisionId;
     }
@@ -944,7 +957,9 @@ contract GovernanceTest is GovernanceFixture {
         vm.prank(founderVoter);
         vm.expectRevert();
         members.resign();
-        _advance(100 days);
+        _advance(50 days);
+        _confirmFixtureActivity();
+        _advance(50 days);
         assertTrue(gov.isEligibleMember(founderVoter));
         uint256 id = _orientation(1);
         vm.prank(founderVoter);
@@ -1263,6 +1278,8 @@ contract GovernanceTest is GovernanceFixture {
 
     function testFiveExecutedTechnicalDecisionsExcludeWithoutAdministrator() public {
         for (uint256 i; i < 5; ++i) {
+            if (i != 0) _advance(23 days); // Seven days of voting complete the post-settlement interval.
+            _confirmFixtureActivity();
             uint256 id = _retirementBallot(100 + i);
             if (i == 2) {
                 vm.prank(alice);
@@ -1277,6 +1294,8 @@ contract GovernanceTest is GovernanceFixture {
         }
         assertEq(gov.missedVotesForSeat(gov.memberSeat(alice)), 4);
         assertTrue(gov.isEligibleMember(alice));
+        _advance(23 days);
+        _confirmFixtureActivity();
         uint256 sixth = _retirementBallot(105);
         vm.prank(bob); gov.castVote(sixth, 1);
         vm.prank(founderVoter); gov.castVote(sixth, 1);
@@ -2005,7 +2024,7 @@ contract GovernanceTest is GovernanceFixture {
         gov.execute(id);
         gov.invalidateProposal(id);
         while (gov.closedTechnicalCount() < gov.proposal(id).order) gov.settleAttendance(id, 32);
-        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Invalidated));
+        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Expired));
         assertEq(vault.lastCapacityOrder(), 0);
         assertEq(registry.nextCapacityChangeAt(address(vault)), 0);
         assertEq(gov.missedVotesForSeat(gov.memberSeat(alice)), 0);
@@ -2403,6 +2422,7 @@ contract GovernanceTest is GovernanceFixture {
     function testRotationPreservesMissesAlongsideLiveFinancialDebt() public {
         _qualify(carol);
         for (uint256 i; i < 2; ++i) {
+            if (i != 0) _advance(23 days);
             uint256 id = _retirementBallot(900 + i);
             vm.prank(founderVoter);
             gov.castVote(id, 1);
@@ -2498,6 +2518,7 @@ contract GovernanceTest is GovernanceFixture {
         members.syncFinancialAvailability();
         source.withdraw(alice, 600e8);
         _advance(40 days);
+        vm.prank(alice); members.confirmActivity();
         assertTrue(gov.isEligibleMember(alice));
         assertEq(members.toleranceUsed(alice), 0);
         registry.setNoSources(false);
@@ -2543,6 +2564,7 @@ contract GovernanceTest is GovernanceFixture {
         source.withdraw(alice, 600e8);
         registry.setNoSources(true);
         _advance(40 days);
+        vm.prank(alice); members.confirmActivity();
         registry.setNoSources(false);
         _advance(20 days);
         assertTrue(gov.isEligibleMember(alice));

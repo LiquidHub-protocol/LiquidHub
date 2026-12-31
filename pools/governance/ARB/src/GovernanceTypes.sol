@@ -3,6 +3,11 @@ pragma solidity 0.8.38;
 
 /// @notice Closed action vocabulary. No generic target, selector, value or call.
 library GovernanceTypes {
+    uint256 internal constant MIN_BINDING_MEMBERS = 100;
+    uint64 internal constant PROTECTION_LENGTH = 10 days;
+    // Absolute limit from the original ETA. A ballot can overlap at most
+    // two ten-day protections during its start and installation budgets.
+    uint64 internal constant MAX_INSTALLATION_WINDOW = 30 days + 2 * PROTECTION_LENGTH + 7 days;
     uint16 internal constant MIN_POOL_COMMISSION_BPS = 1000;
     uint16 internal constant MAX_POOL_COMMISSION_BPS = 2000;
     uint16 internal constant MEMBER_REBATE_BPS = 200;

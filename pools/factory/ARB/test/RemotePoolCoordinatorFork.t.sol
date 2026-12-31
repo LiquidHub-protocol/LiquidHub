@@ -54,6 +54,11 @@ import {INonfungiblePositionManager} from "v3-periphery/contracts/interfaces/INo
 import {ERC20} from "openzeppelin-contracts/contracts/token/ERC20/ERC20.sol";
 
 interface IRealSafeFactoryRemote {function createProxyWithNonce(address,bytes calldata,uint256)external returns(address);}
+interface IBaseCompanySafe {
+    function nonce() external view returns(uint256);
+    function getTransactionHash(address,uint256,bytes calldata,uint8,uint256,uint256,uint256,address,address,uint256) external view returns(bytes32);
+    function execTransaction(address,uint256,bytes calldata,uint8,uint256,uint256,uint256,address,address payable,bytes calldata) external returns(bool);
+}
 
 /// Fork-only, six-decimal deposit receipt backed one-for-one by actual Base USDC.
 contract BaseTestReceipt is ERC20 {
@@ -153,7 +158,11 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
         _role("REMOTE_INSTALL_VALIDATION",type(RemoteInstallationValidation).creationCode);
         _role("FINALITY_STORE",type(CanonicalFinalityStore).creationCode);_role("STATE_VERIFIER",type(FinalizedStateProofVerifier).creationCode);
         _role("REMOTE_COORDINATOR",type(RemotePoolCoordinator).creationCode);
-        _role("REGISTRY",type(Registry).creationCode);_role("DEPOSITOR_VOTING",type(DepositorVoting).creationCode);
+        // The JS deployment-tooling replay also authenticates the Registry
+        // runtime compiled with its own release profile, not the test profile.
+        string memory artifact=vm.envOr("REMOTE_COMPANY_REGISTRY_ARTIFACT",string(""));
+        _role("REGISTRY",bytes(artifact).length==0?type(Registry).creationCode:vm.parseJsonBytes(vm.readFile(artifact),".bytecode.object"));
+        _role("DEPOSITOR_VOTING",type(DepositorVoting).creationCode);
         _role("EXPOSURE_JOURNAL",type(GovernanceExposureJournal).creationCode);_role("TREASURY",type(Treasury).creationCode);
         _role("PRINCIPAL_WITNESS",type(LPPrincipalWitness).creationCode);_role("OBJECTIVE_SAFETY",type(ObjectivePoolSafety).creationCode);
         _role("ELIGIBILITY_MIRROR",type(GovernanceEligibilityMirror).creationCode);_role("CHECKPOINT_RECEIVER",type(FinalizedCheckpointReceiver).creationCode);
@@ -264,7 +273,7 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
         G.InstanceRequest memory r=G.InstanceRequest(poolConfig.instanceId,poolConfig.modelId,keccak256(data),p.economicHash,installHash,poolConfig.calibrationDigest,block.chainid,poolConfig.fee, poolConfig.botOperator == address(0) ? keccak256("tested RPC capabilities") : bytes32(0));
         uint64 now_=uint64(block.timestamp);bytes32 decision=keccak256("injected adopted source decision");
         G.InstanceAuthorization memory a=G.InstanceAuthorization(r,decision,bytes32(0),address(0),now_,now_,0,1,1,1,G.InstanceState.Available);
-        Gateway.Envelope memory e=Gateway.Envelope(Gateway.Kind.Installation,42161,block.chainid,decision,poolConfig.instanceId,poolConfig.modelId,keccak256(data),bytes32(0),1,now_,now_+47 days,0);
+        Gateway.Envelope memory e=Gateway.Envelope(Gateway.Kind.Installation,42161,block.chainid,decision,poolConfig.instanceId,poolConfig.modelId,keccak256(data),bytes32(0),1,now_,now_+57 days-1,0);
         command=N.Installation(e,p,a,data,address(0),bytes32(0),keccak256(validator.dependencyDescriptor(poolConfig,p.profile)),keccak256(abi.encode(_review(p))));
     }
     function _review(G.ModelPublication memory model) internal view returns(N.DependencyReview memory r){
@@ -404,6 +413,10 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
         }
     }
     function _investAmount(F.Suite memory suite, uint256 amountUsdc)internal{
+        _processDeposit(suite,amountUsdc);
+        coordinator.publishStarted(poolConfig.instanceId);
+    }
+    function _processDeposit(F.Suite memory suite, uint256 amountUsdc)internal{
         bool usdcFirst=poolConfig.token0==USDC;
         deal(USDC,user,amountUsdc);vm.startPrank(user);IERC20(USDC).approve(suite.vault,amountUsdc);
         Vault(payable(suite.vault)).deposit(usdcFirst?amountUsdc:0,usdcFirst?0:amountUsdc);vm.stopPrank();
@@ -414,7 +427,6 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
             uint256 unit0=10**uint256(poolConfig.decimals0); uint256 unit1=10**uint256(poolConfig.decimals1);
             outputs[0]=zero?amount*uint256(p0)*unit1/uint256(p1)/unit0*99/100:amount*uint256(p1)*unit0/uint256(p0)/unit1*99/100;}
         vm.prank(keeper);Vault(payable(suite.vault)).processDepositPermissionless(inputs,outputs,zero?poolConfig.token0:poolConfig.token1,zero?poolConfig.token1:poolConfig.token0);
-        coordinator.publishStarted(poolConfig.instanceId);
     }
     function _retirement(F.Suite memory suite,bytes32 evidence)internal view returns(N.Retirement memory retirement){
         bytes32 pool=keccak256(abi.encode(block.chainid,suite.vault,poolConfig.instanceId));
@@ -426,6 +438,58 @@ abstract contract RemotePoolCoordinatorBaseFixture is SharedMarketDepositAsserti
 
 contract RemotePoolCoordinatorBaseForkTest is RemotePoolCoordinatorBaseFixture {
     using stdStorage for StdStorage;
+
+    function _signLocalCall(uint256 key,bytes32 digest) private pure returns(bytes memory) {
+        (uint8 v,bytes32 r,bytes32 s)=vm.sign(key,digest);
+        return abi.encodePacked(r,s,v);
+    }
+
+    function testManualCompanySafeAndCanonicalKeeperReceipt() public {
+        F.Suite memory suite=_preparedSuite();
+        PoolSuiteInstaller installer=PoolSuiteInstaller(factory.installers(poolConfig.instanceId));
+        vm.prank(address(factory));
+        installer.configure();
+        assertNotEq(cfg.founder,cfg.companySafe);
+        assertEq(coordinator.founder(),cfg.founder);
+        assertEq(coordinator.companySafe(),cfg.companySafe);
+        bytes32 protocol=command.model.protocolId;
+        bytes memory data=abi.encodeCall(coordinator.registerCompanyVault,
+            (suite.vault,suite.engine,suite.hedge,poolConfig.modelId,uint8(command.model.profile),protocol,1));
+        vm.prank(cfg.founder);
+        vm.expectRevert(RemotePoolCoordinator.Unauthorized.selector);
+        coordinator.registerCompanyVault(suite.vault,suite.engine,suite.hedge,poolConfig.modelId,uint8(command.model.profile),protocol,1);
+        IBaseCompanySafe safe=IBaseCompanySafe(cfg.companySafe);
+        bytes32 digest=safe.getTransactionHash(address(coordinator),0,data,0,0,0,0,address(0),address(0),safe.nonce());
+        bytes memory a=_signLocalCall(101,digest);
+        bytes memory b=_signLocalCall(102,digest);
+        bytes memory signatures=vm.addr(101)<vm.addr(102)?bytes.concat(a,b):bytes.concat(b,a);
+        assertTrue(safe.execTransaction(address(coordinator),0,data,0,0,0,0,address(0),payable(address(0)),signatures));
+        bytes32 instance=keccak256(abi.encode("company-manual",block.chainid,suite.vault));
+        bytes32 canonical=keccak256(abi.encode(block.chainid,suite.vault,instance));
+        bytes32 receipt=keccak256(abi.encode(block.chainid,suite.vault,poolConfig.modelId,suite.engine,suite.hedge,protocol,uint32(1)));
+        assertTrue(coordinator.companyInstalled(suite.vault));
+        assertEq(coordinator.poolVault(canonical),suite.vault);
+        assertEq(coordinator.companyInstallationHash(canonical),receipt);
+        assertEq(coordinator.companyInstallationHash(instance),bytes32(0));
+        assertTrue(Registry(components.registry).isDepositorVotingPool(suite.vault,suite.engine,suite.hedge,poolConfig.modelId));
+        _processDeposit(suite,5e6);
+        (uint256 shares,,,,,,,,)=Vault(payable(suite.vault)).userInfo(user);
+        assertGt(shares,0);
+        coordinator.publishCompanyStarted(canonical);
+        assertTrue(Registry(components.registry).isCanonicalActive(suite.vault));
+        // Optional isolated replay of the actual contracts by the JS exporter and keepers.
+        string memory output=vm.envOr("REMOTE_COMPANY_KEEPER_FIXTURE",string(""));
+        if(bytes(output).length!=0){
+            vm.writeFile(string.concat(output,"/receipt.hex"),vm.toString(abi.encode(
+                address(coordinator),cfg.companySafe,cfg.founder,components.registry,components.treasury,
+                suite,receipt,canonical,data,shares)));
+            vm.dumpState(string.concat(output,"/allocs.json"));
+        }
+        vm.warp(block.timestamp+4 hours+1);vm.roll(block.number+1);
+        vm.prank(user);Vault(payable(suite.vault)).withdrawPercentage(100);
+        (shares,,,,,,,,)=Vault(payable(suite.vault)).userInfo(user);
+        assertEq(shares,0);
+    }
 
     function testManualRegistrationRequiresTheBaseSafeAsTreasurySigner() public {
         F.Suite memory suite = _preparedSuite();
@@ -924,29 +988,58 @@ contract RemotePoolCoordinatorBaseForkTest is RemotePoolCoordinatorBaseFixture {
         command.authorization.startedAt=uint64(block.timestamp)-age;
         command.authorization.eta=uint64(block.timestamp)-age;
         command.envelope.notBefore=command.authorization.eta;
-        command.envelope.expiresAt=command.authorization.eta+47 days;
+        command.envelope.expiresAt=command.authorization.eta+57 days-1;
     }
     function _start()internal returns(address workspace){
         vm.prank(keeper);workspace=factory.start(poolConfig.instanceId,abi.encode(poolConfig),poolPrefixes[0],poolProofs[0]);
     }
     function testInstallationClockStartsOnceAtSourceReserveAfterFinalityDelay()public{
-        _olderArbitrumLock(8 days);_import();
+        // A reservation past the former global cutoff still gets exactly seven
+        // days when that is the earlier of the two destination deadlines.
+        _olderArbitrumLock(49 days);_import();
         assertEq(coordinator.sourceReservedAt(poolConfig.instanceId),0);
         uint64 reserved=uint64(block.timestamp);_start();
         assertEq(coordinator.sourceReservedAt(poolConfig.instanceId),reserved);
         assertEq(coordinator.suiteCreatedAt(poolConfig.instanceId),reserved);
-        vm.warp(uint256(reserved)+7 days);
+        vm.warp(uint256(reserved)+7 days-1);
         G.InstanceAuthorization memory a=coordinator.assertCanContinue(poolConfig.instanceId);
         assertEq(uint8(a.state),uint8(G.InstanceState.Installing));
         assertEq(a.startedAt,command.authorization.startedAt,"authenticated Arbitrum identity must remain unchanged");
-        vm.warp(block.timestamp+1);vm.expectRevert();coordinator.assertCanContinue(poolConfig.instanceId);
+        vm.warp(uint256(reserved)+7 days);vm.expectRevert(RemoteInstallationBook.Expired.selector);coordinator.assertCanContinue(poolConfig.instanceId);
         assertEq(coordinator.sourceReservedAt(poolConfig.instanceId),reserved,"expired calls cannot recharge the clock");
     }
+    function testInstallationEnvelopeRequiresExactGlobalWindow()public{
+        uint64 deadline=command.authorization.eta+57 days;
+        // Validate the wire commitment independently of the current time.
+        for(uint8 i;i<2;++i){
+            command.envelope.expiresAt=i==0?deadline-2:deadline;
+            bytes32 digest=keccak256(abi.encode(cfg.sourceGateway,command.envelope));
+            (FinalizedStateProofVerifier.State memory s,bytes[]memory p)=_state(N.installationKey(digest),keccak256(abi.encode(command)));
+            vm.expectRevert(RemoteInstallationValidation.InvalidCommand.selector);
+            coordinator.importInstallation(command,s,p,factoryCertificate,validatorCertificate,riskCertificate);
+        }
+        command.envelope.expiresAt=deadline-1;
+        _importCommand();
+    }
     function testGlobalExpiryCannotBeExtendedByLateSourceReserve()public{
-        _olderArbitrumLock(46 days);_import();_start();
-        uint256 expires=command.envelope.expiresAt;vm.warp(expires);
-        coordinator.assertCanContinue(poolConfig.instanceId);
-        vm.warp(expires+1);vm.expectRevert();coordinator.assertCanContinue(poolConfig.instanceId);
+        _olderArbitrumLock(56 days);_import();_start();
+        uint256 deadline=uint256(command.authorization.eta)+57 days;
+        assertEq(command.envelope.expiresAt,deadline-1);
+        vm.warp(deadline-1);coordinator.assertCanContinue(poolConfig.instanceId);
+        vm.warp(deadline);vm.expectRevert(RemoteInstallationBook.Expired.selector);coordinator.assertCanContinue(poolConfig.instanceId);
+    }
+    function testGlobalExpiryCannotStartOrImportAtCutoff()public{
+        _olderArbitrumLock(56 days);
+        uint256 cutoff=uint256(command.authorization.eta)+57 days;
+        uint256 snap=vm.snapshotState();
+        _import();vm.warp(cutoff-1);coordinator.assertCanStart(poolConfig.instanceId);
+        vm.warp(cutoff);vm.expectRevert(RemoteInstallationBook.Expired.selector);coordinator.assertCanStart(poolConfig.instanceId);
+        assertTrue(vm.revertToState(snap));
+        vm.warp(cutoff);
+        bytes32 digest=keccak256(abi.encode(cfg.sourceGateway,command.envelope));
+        (FinalizedStateProofVerifier.State memory s,bytes[]memory p)=_state(N.installationKey(digest),keccak256(abi.encode(command)));
+        vm.expectRevert(RemoteInstallationBook.InvalidCommand.selector);
+        coordinator.importInstallation(command,s,p,factoryCertificate,validatorCertificate,riskCertificate);
     }
     function testSafeOwnsBountySettingsAndNoPublicBootstrapPrivilegeRemains()public{
         F.Suite memory suite=_installedSuite();

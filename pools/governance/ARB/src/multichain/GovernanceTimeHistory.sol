@@ -2,7 +2,7 @@
 pragma solidity 0.8.38;
 
 import {IGovernanceExposureJournal} from "../interfaces/IGovernanceIntegration.sol";
-import {IRegistrySourceAvailability, IAttendanceGovernance} from "../GovernanceMembership.sol";
+import {IRegistrySourceAvailability, IAttendanceGovernance, GovernanceMembership} from "../GovernanceMembership.sol";
 
 
 interface ITimeMembership {
@@ -306,8 +306,68 @@ contract GovernanceTimeHistory {
         return own + _credit(journal, installedRegistry, clock);
     }
 
+    /// 0 ineligible, 1 recheck at opening, 2 valid through preparation.
+    function openingCoverage(uint256 seat, address wallet, uint256 end, bool remote) external view returns (uint8) {
+        GovernanceMembership m = GovernanceMembership(membership);
+        uint256 until;
+        if (!remote) {
+            // The native counter can grow by at most one second per second since the last observation.
+            GovernanceMembership.Qualification memory q = m.account(wallet);
+            until = uint256(q.checkedAt) + 7 days - q.used;
+        }
+        if (until <= end) {
+            uint64 used = m.toleranceUsed(wallet);
+            if (used >= 7 days) return 0;
+            uint256 horizon = block.timestamp;
+            if (remote) {
+                // A stored observation also covers wallets that change delegation between pages.
+                horizon = m.openingHorizon(wallet);
+            }
+            until = horizon == 0 ? 0 : horizon + 7 days - used;
+        }
+        uint64 activeUntil = m.activityUntil(seat);
+        if (activeUntil <= block.timestamp) return 0;
+        if (until > activeUntil) until = activeUntil;
+        return until > end ? 2 : 1;
+    }
+
+    function financialExempt(uint256 seat) external view returns (bool) {
+        if (seat == 1) return true;
+        IRegistrySourceAvailability history = IRegistrySourceAvailability(installedRegistry);
+        if (installedRegistry == address(0)) return false;
+        uint256 count = history.sourceAvailabilityCount();
+        if (count == 0) return false;
+        (uint64 from, uint64 until) = _pauseAt(history, count - 1);
+        GovernanceMembership m = GovernanceMembership(membership);
+        (address wallet,,uint64 admitted,,,,,) = m.seats(seat);
+        if (admitted > from || (until != 0 && block.timestamp >= until)) return false;
+        uint64 expiry = _financialEnd(m, wallet);
+        return expiry == 0 || expiry > block.timestamp;
+    }
+
+    function _financialEnd(GovernanceMembership m, address wallet) private view returns (uint64) {
+        GovernanceMembership.Qualification memory q = m.account(wallet);
+        return financialExpiry(wallet, q.insufficientSeen + 7 days - q.used, q.checkedAt,
+            uint64(block.timestamp), m.financialClock(wallet));
+    }
+
+    function effectiveExpiry(address wallet) external view returns (uint64 expiry) {
+        GovernanceMembership m = GovernanceMembership(membership);
+        uint256 id = m.memberSeat(wallet);
+        if (id <= 1) return 0;
+        (,,,,uint64 excluded,,,bool active) = m.seats(id);
+        if (!active) return excluded;
+        if (IAttendanceGovernance(governor).missedVotesForSeat(id) >= 5) {
+            expiry = IAttendanceGovernance(governor).fifthMissedAt(id);
+        }
+        uint64 inactiveAt = m.activityUntil(id);
+        if (block.timestamp >= inactiveAt && (expiry == 0 || inactiveAt < expiry)) expiry = inactiveAt;
+        uint64 financialAt = _financialEnd(m, wallet);
+        if (financialAt != 0 && (expiry == 0 || financialAt < expiry)) expiry = financialAt;
+    }
+
     function financialExpiry(address wallet, uint64 target, uint64 from, uint64 until, uint64 id)
-        external view returns (uint64)
+        public view returns (uint64)
     {
         if (id != 0) {
             WalletClock memory clock = walletClocks[id];

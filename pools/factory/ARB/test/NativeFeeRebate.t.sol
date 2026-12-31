@@ -93,6 +93,8 @@ abstract contract NativeFeeRebateBase is NativeFactoryFixture {
     }
     function _assertNativeDepositorVote() internal {
         _invest(alice);vm.warp(vm.getBlockTimestamp()+901);vm.roll(block.number+1);_invest(bob);
+        vm.warp(vm.getBlockTimestamp()+901);vm.roll(vm.getBlockNumber()+1);
+        _freshFeed(ETH_FEED);_freshFeed(USDC_FEED);_invest(address(0xDE903));
         vm.warp(vm.getBlockTimestamp()+7 days+1);vm.roll(block.number+1);voting.processMaturities(suite.vault,256);
         vm.prank(alice);uint256 id=voting.propose(suite.vault,0,250,keccak256("public bounded parameter proposal"));
         vm.expectRevert(abi.encodeWithSelector(DepositorVoting.PendingProposal.selector, id));
@@ -101,6 +103,7 @@ abstract contract NativeFeeRebateBase is NativeFactoryFixture {
         assertEq(voting.queuedSetting(suite.vault,0),0);
         vm.warp(voting.getProposal(id).startsAt);vm.roll(block.number+1);
         vm.prank(alice);voting.vote(id,DepositorVoting.Choice.For);vm.prank(bob);voting.vote(id,DepositorVoting.Choice.For);
+        vm.prank(address(0xDE903));voting.vote(id,DepositorVoting.Choice.Against);
         vm.warp(voting.getProposal(id).endsAt);vm.roll(block.number+1);voting.finalize(id);
         vm.warp(voting.getProposal(id).executableAt);vm.roll(block.number+1);
         _freshFeed(ETH_FEED); _freshFeed(USDC_FEED);
@@ -197,8 +200,8 @@ contract NativeMemberAuthorForkTest is NativeFeeRebateBase {
         vm.createSelectFork(rpc, _nativeForkBlock());
         assertEq(block.chainid, 42161);
         uint256 archiveTime = vm.getBlockTimestamp();
-        // One member authors both decisions. Include the real 30-day author interval.
-        _prepareOnSelectedNativeFork(G.Profile.EXPOSED, 55 days);
+        // Qualification (14 days), address approval (9), then installation approval (11).
+        _prepareOnSelectedNativeFork(G.Profile.EXPOSED, 34 days);
         _publishModelForPool(G.Profile.EXPOSED);
         _prepareBallotMarket();
         assertGt(config.dexPool.code.length, 0);
@@ -217,9 +220,13 @@ contract NativeMemberAuthorForkTest is NativeFeeRebateBase {
         review.assertApproved(config.instanceId,config.modelId,hash);
         assertEq(catalogue.instanceCount(),0);
         vm.clearMockedCalls();
-        vm.warp(archiveTime - 11 days);
-        assertGe(vm.getBlockTimestamp(),gov.nextTechnicalOpening(gov.memberSeat(alice)));
+        assertEq(vm.getBlockTimestamp(),archiveTime - 11 days);
+        uint256 ordinary = gov.nextTechnicalOpening(gov.memberSeat(alice));
+        assertLt(vm.getBlockTimestamp(),ordinary);
         uint256 poolVote = _configurationReadyForExecution(G.Profile.EXPOSED,false);
+        assertEq(gov.proposal(poolVote).start,gov.proposal(addresses).start + 11 days);
+        assertLt(gov.proposal(poolVote).start,ordinary);
+        assertEq(gov.nextTechnicalOpening(gov.memberSeat(alice)),gov.proposal(poolVote).start + 30 days);
         assertEq(gov.proposalAuthor(poolVote),alice);
         assertEq(gov.proposal(poolVote).recusedSeat,gov.memberSeat(alice));
         gov.execute(poolVote);

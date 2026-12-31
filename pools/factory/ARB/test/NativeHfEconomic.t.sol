@@ -111,6 +111,8 @@ contract NativeHfEconomicForkTest is NativeFeeRebateBase {
         voting.vote(id, DepositorVoting.Choice.For);
         vm.prank(bob);
         voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(address(0xDE903));
+        voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(voting.getProposal(id).endsAt);
         vm.roll(vm.getBlockNumber() + 1);
         voting.finalize(id);
@@ -254,6 +256,10 @@ contract NativeHfEconomicForkTest is NativeFeeRebateBase {
         vm.roll(vm.getBlockNumber() + 1);
         _freshOriginalPrices();
         _invest(bob);
+        vm.warp(vm.getBlockTimestamp() + 901);
+        vm.roll(vm.getBlockNumber() + 1);
+        _freshOriginalPrices();
+        _invest(address(0xDE903));
         Position memory first = _position();
         assertGt(first.debt, 0);
         assertGt(first.collateral, 0);
@@ -290,6 +296,8 @@ contract NativeHfEconomicForkTest is NativeFeeRebateBase {
         vm.warp(vm.getBlockTimestamp() + 4 hours + 1);
         vm.roll(vm.getBlockNumber() + 1);
         _freshOriginalPrices();
+        vm.prank(address(0xDE903));
+        MultiUserVault(payable(suite.vault)).withdrawPercentage(100);
         vm.prank(bob);
         MultiUserVault(payable(suite.vault)).withdrawPercentage(100);
         vm.prank(alice);

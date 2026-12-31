@@ -5,6 +5,24 @@ const { buildCommand, loadManifest, parseArgs, COMMANDS, CONTRACT_NAMES } = requ
 const abis = require('./abi.json');
 const names = CONTRACT_NAMES;
 const manifest = { schemaVersion: 1, chainId: 42161, contracts: Object.fromEntries(Object.entries(names).map(([key, name], i) => [key, { name, address: `0x${(i + 1).toString(16).padStart(40, '0')}` }])) };
+test('Safe quorum notice and exact cancellation use the journal and default to unsigned data', () => {
+  const read = buildCommand('quorum/read', [], manifest, abis);
+  assert.equal(read.readOnly, true);
+  assert.deepEqual(read.fragment.outputs.map(o => o.name), ['currentBps','pendingBps','effectiveAt','changeId']);
+  for (const [command, value, method] of [['quorum/schedule',3300,'scheduleSensitiveQuorum'],
+    ['quorum/schedule',5000,'scheduleSensitiveQuorum'],['quorum/cancel','9007199254740993','cancelSensitiveQuorum']]) {
+    const tx = buildCommand(command, [value], manifest, abis);
+    assert.equal(tx.to, read.to);
+    assert.equal(tx.target, 'exposure');
+    assert.equal(tx.readOnly, false);
+    assert.equal(tx.iface.decodeFunctionData(method,tx.data)[0],BigInt(value));
+    assert.equal(parseArgs([command,'--args',JSON.stringify([value])]).send,undefined);
+  }
+  for (const value of [3299,5001,33,33.5]) assert.throws(()=>buildCommand('quorum/schedule',[value],manifest,abis),/basis points/);
+  assert.throws(()=>buildCommand('quorum/cancel',[0],manifest,abis),/pending change ID/);
+  assert.throws(()=>buildCommand('quorum/cancel',[Number.MAX_SAFE_INTEGER+1],manifest,abis),/pending change ID/);
+  assert.throws(()=>buildCommand('quorum/schedule',[3300],{...manifest,chainId:8453},abis),/Arbitrum/);
+});
 test('exclusion pages are read-only and the founder cannot select seats to remove', () => {
   const command = buildCommand('members/pending-exclusions', [16], manifest, abis);
   assert.equal(command.target, 'membership');

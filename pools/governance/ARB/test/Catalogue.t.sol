@@ -451,7 +451,8 @@ contract CatalogueTest is CatalogueFixture {
         // Move the reader to the other chain; preserve the source validator's exact descriptor.
         vm.mockCall(address(validator), abi.encodeWithSelector(ValidatorMock.dependencyDescriptor.selector, raw, T.Profile.EXPOSED),
             abi.encode(descriptor));
-        vm.chainId(8453);
+        vm.chainId(request.chainId == 8453 ? 42161 : 8453);
+        assertNotEq(block.chainid, request.chainId);
         address receiver = address(validator);
         bytes memory query = abi.encodeWithSignature("protectionMarketObservedAt(bytes32,uint8)", request.configurationHash, T.Profile.EXPOSED);
         address directory = address(new ValidatorMock());
@@ -588,11 +589,14 @@ contract CatalogueTest is CatalogueFixture {
         bytes32 instance = bytes32("expired attendance");
         _prepareModel(MODEL, T.Profile.EXPOSED);
         _authorize(instance, MODEL, 500);
+        _confirmFixtureActivity();
         _advance(30 days);
         assertTrue(gov.settleAttendance(gov.proposalCount(), 32));
 
         uint256 seat = gov.memberSeat(alice);
         for (uint256 i; i < 4; ++i) {
+            if (i != 0) _advance(23 days);
+            _confirmFixtureActivity();
             uint256 id = _retirementBallot(6000 + i);
             vm.prank(bob); gov.castVote(id, 1);
             vm.prank(founderVoter); gov.castVote(id, 1);
@@ -606,6 +610,7 @@ contract CatalogueTest is CatalogueFixture {
         }
         assertEq(gov.missedVotesForSeat(seat), 4);
 
+        _confirmFixtureActivity();
         uint256 cancellation = _technical(T.Action.CancelInstance, abi.encode(instance));
         vm.prank(bob); gov.castVote(cancellation, 1);
         vm.prank(founderVoter); gov.castVote(cancellation, 1);
@@ -1432,11 +1437,11 @@ contract CatalogueTest is CatalogueFixture {
         assertEq(uint8(gov.proposal(ids[1]).result), uint8(TechnicalGovernance.Result.Withdrawn));
     }
 
-    function testTiedPoolBallotKeepsItsOriginalDiscussionAfterAuthorInterval() public {
+    function _tiedPoolBallot() internal returns (uint256 id) {
         _prepareModel(MODEL, T.Profile.EXPOSED);
         catalogue.publishConfiguration(_unitConfiguration(bytes32("tie"),MODEL,500));
         vm.prank(alice);
-        uint256 id = gov.propose(T.Action.AuthorizeInstance, abi.encode(_request(bytes32("tie"), MODEL, 500)), bytes32("signed pool dossier"));
+        id = gov.propose(T.Action.AuthorizeInstance, abi.encode(_request(bytes32("tie"), MODEL, 500)), bytes32("signed pool dossier"));
         _approveExternalAddresses(founder, bytes32("tie"), MODEL, _request(bytes32("tie"), MODEL, 500).configurationHash);
         _advance(48 hours);
         assertEq(_openReady(), id);
@@ -1444,12 +1449,92 @@ contract CatalogueTest is CatalogueFixture {
         vm.prank(bob);gov.castVote(id, 2);
         _finalize(id);
         assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Tie));
+        assertEq(gov.decisionDeadline(id), gov.proposal(id).start + 37 days);
+        assertEq(_tieReservation(), bytes32("tie"));
+    }
+
+    function _tieReservation() internal view returns (bytes32) {
+        bytes32 key = addressReview.identityOf(_request(bytes32("tie"), MODEL, 500));
+        return catalogue.admissionRegistry().treasuryInstallationGuard().reservedInstance(gov,key);
+    }
+
+    function testTiedPoolExpiresEvenWithoutARestartOrKeeper() public {
+        uint256 id = _tiedPoolBallot();
+        uint64 cutoff = gov.decisionDeadline(id);
+        vm.warp(cutoff - 1);
+        assertEq(_tieReservation(), bytes32("tie"));
+        vm.warp(cutoff);
+        assertEq(_tieReservation(), bytes32(0));
+        vm.expectRevert(); gov.restartTied(id);
+        uint256 paid = bounty.paid();
+        gov.invalidateProposal(id);
+        assertEq(uint8(gov.proposal(id).result),uint8(TechnicalGovernance.Result.Expired));
+        assertEq(gov.activeTechnicalProposal(gov.memberSeat(alice)),0);
+        assertEq(bounty.paid(), paid);
+    }
+
+    function testTiedPoolWithdrawalReleasesIdentityImmediately() public {
+        uint256 id = _tiedPoolBallot();
+        uint256 next = gov.restartTied(id);
+        assertEq(gov.decisionDeadline(next),gov.decisionDeadline(id));
+        assertEq(_tieReservation(),bytes32("tie"));
+        vm.prank(alice);gov.withdrawProposal(next);
+        assertEq(_tieReservation(),bytes32(0));
+        vm.expectRevert();gov.restartTied(id);
+        vm.expectRevert();gov.invalidateProposal(id);
+        assertEq(gov.readyCount(),0);
+    }
+
+    function testTiedPoolQueuedSuccessorDoesNotExtendCutoff() public {
+        uint256 id = _tiedPoolBallot();
+        _authorReady(alice);
+        _observeFixtureKeeper(MODEL,_request(bytes32("tie"),MODEL,500).configurationHash);
+        uint256 next = gov.restartTied(id);
+        uint64 cutoff = gov.decisionDeadline(id);
+        vm.warp(cutoff);
+        _observeFixtureKeeper(MODEL,_request(bytes32("tie"),MODEL,500).configurationHash);
+        assertEq(_tieReservation(),bytes32(0));
+        vm.expectRevert();gov.assertDecisionValidForOpening(next);
+        _openReady();
+        assertEq(gov.proposal(next).start,0);
+        gov.invalidateProposal(next);
+        assertEq(gov.readyCount(),0);
+        assertEq(gov.activeTechnicalProposal(gov.memberSeat(alice)),0);
+    }
+
+    function testTiedPoolSecondTieCannotRenewTheReservation() public {
+        uint256 id = _tiedPoolBallot();
+        uint256 next = gov.restartTied(id);
+        _authorReady(alice);
+        _observeFixtureKeeper(MODEL,_request(bytes32("tie"),MODEL,500).configurationHash);
+        assertEq(_openReady(), next);
+        vm.prank(founderVoter);gov.castVote(next,1);
+        vm.prank(bob);gov.castVote(next,2);
+        _finalize(next);
+        assertEq(uint8(gov.proposal(next).result),uint8(TechnicalGovernance.Result.Tie));
+        assertEq(gov.decisionDeadline(next),gov.proposal(next).finalizedAt);
+        assertEq(_tieReservation(),bytes32(0));
+        vm.expectRevert();gov.restartTied(next);
+        gov.invalidateProposal(next);
+        assertEq(gov.activeTechnicalProposal(gov.memberSeat(alice)),0);
+    }
+
+    function testTiedPoolBallotKeepsItsOriginalDiscussionAfterAuthorInterval() public {
+        uint256 id = _tiedPoolBallot();
         uint256 next = gov.restartTied(id);
         assertTrue(gov.proposal(next).continuation);
         _authorReady(alice);
         _observeFixtureKeeper(MODEL,_request(bytes32("tie"),MODEL,500).configurationHash);
         assertEq(_openReady(), next);
         assertGt(gov.proposal(next).start, gov.proposal(next).createdAt + 7 days);
+        assertGt(gov.decisionDeadline(next),gov.decisionDeadline(id));
+        _yes(next);
+        _finalize(next);
+        assertEq(uint8(gov.proposal(next).result),uint8(TechnicalGovernance.Result.Adopted));
+        assertEq(_tieReservation(),bytes32("tie"));
+        _advance(48 hours);
+        gov.execute(next);
+        assertEq(_tieReservation(),bytes32("tie"));
     }
 
     function testPublicationOnlyCompanyAndImmutable() public {
@@ -1559,6 +1644,7 @@ contract CatalogueTest is CatalogueFixture {
         _prepareModel(MODEL, T.Profile.EXPOSED);
         _authorize(bytes32("a"), MODEL, 500);
         factory.reserve(bytes32("a"), bytes32("suite"), address(source));
+        assertEq(catalogue.instanceDeadline(bytes32("a")), vm.getBlockTimestamp() + 7 days);
         _advance(7 days);
         vm.expectRevert();
         factory.activate(bytes32("a"), address(source), bytes32("installationhash"));
@@ -1579,6 +1665,9 @@ contract CatalogueTest is CatalogueFixture {
         if(!catalogue.protectedNow(MODEL))_protect(MODEL);
         assertTrue(catalogue.protectedNow(MODEL));
         assertTrue(addressReview.suspendedDependencies(collectiveHold));
+        uint64 eta = catalogue.authorization(bytes32("a")).eta;
+        assertEq(catalogue.startDeadline(MODEL, eta), eta + 40 days);
+        assertEq(catalogue.instanceDeadline(bytes32("a")), eta + 40 days);
         vm.expectRevert();
         factory.reserve(bytes32("a"), bytes32("suite"), address(source));
         T.ModelPublication memory aliasPublication = _publication(bytes32("alias"), T.Profile.EXPOSED);
@@ -1695,6 +1784,7 @@ contract CatalogueTest is CatalogueFixture {
         _prepareModel(MODEL, T.Profile.EXPOSED);
         _prepareDistinctModel(bytes32("REPLACEMENT"), T.Profile.EXPOSED);
         _authorize(bytes32("a"), MODEL, 500);
+        _confirmFixtureActivity();
         _advance(30 days);
         vm.prank(alice);
         _approveProtection(MODEL, bytes32(0));
@@ -1711,6 +1801,7 @@ contract CatalogueTest is CatalogueFixture {
         _authorize(bytes32("a"), MODEL, 500);
         factory.reserve(bytes32("a"), bytes32("suite"), address(source));
         factory.activate(bytes32("a"), address(source), bytes32("installationhash"));
+        _confirmFixtureActivity();
         _authorize(bytes32("b"), MODEL, 500);
         _decision(T.Action.RetireModel, abi.encode(MODEL, bytes32(0)));
         assertEq(uint256(catalogue.authorization(bytes32("a")).state), uint256(T.InstanceState.Activated));

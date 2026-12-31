@@ -5,24 +5,6 @@ import {GovernanceTypes as T} from "./GovernanceTypes.sol";
 import {PoolCatalogue,IProtectionGovernance} from "./PoolCatalogue.sol";
 import {PoolExternalAddressReview} from "./PoolExternalAddressReview.sol";
 import {ElectorateSnapshots} from "./ElectorateSnapshots.sol";
-import {IObjectivePoolSafety} from "./interfaces/IObjectivePoolSafety.sol";
-
-interface IModelProtectionContext {
-    function registry() external view returns (address);
-    function safetyVerifier() external view returns (IObjectivePoolSafety);
-    function chainGateway() external view returns (address);
-}
-
-interface IModelProtectionRegistry {
-    function governancePools(address vault)
-        external view returns (address, address, bytes32, uint8, uint8, bool, bool);
-    function remotePools(bytes32 canonicalId)
-        external view returns (uint256, address, bytes32, bytes32, uint64, uint8, bool);
-}
-
-interface IModelProtectionGateway {
-    function assertRetirementEvidence(bytes32 canonicalId, uint8 reason, bytes32 evidence) external view;
-}
 
 /// @notice Objective incident and route checks for a temporary collective stop.
 /// @dev Kept separate from the catalogue to preserve its deployment bytecode margin.
@@ -64,12 +46,13 @@ library GovernanceCatalogueSafetyLib {
         if (!model.admitted || model.retired) revert PoolCatalogue.InvalidPublication();
         bytes32 fingerprint = model.publication.technicalFingerprint;
         PoolCatalogue.Protection storage p = protections[fingerprint];
-        if (p.used) revert PoolCatalogue.InvalidState();
+        if (block.timestamp < p.endedAt) revert PoolCatalogue.InvalidState();
         ElectorateSnapshots snapshots = ElectorateSnapshots(g.electorateSnapshots());
         // A definitive invalidation starts a new round. An unavailable proof reader
         // reverts, preserving the current round and every approval already recorded.
         if (p.openedAt == 0 || block.timestamp >= uint256(p.openedAt) + window
             || !snapshots.financialValid(p.snapshotId)) {
+            p.used = false;
             p.modelId = modelId;
             p.snapshotId = g.createProtectionSnapshot();
             if (!snapshots.financialValid(p.snapshotId)) revert PoolCatalogue.InvalidState();
@@ -84,7 +67,7 @@ library GovernanceCatalogueSafetyLib {
             revert PoolCatalogue.Unauthorized();
         if (approvedEpoch[fingerprint][seat] == p.epoch) revert PoolCatalogue.InvalidState();
         approvedEpoch[fingerprint][seat] = p.epoch;
-        _assertIncident(governance, model.publication.chainId, modelId, subject, reason, evidence);
+        _checkIncident(governance, model.publication, modelId, subject, reason, evidence, false);
         bytes32 dossier = keccak256(abi.encode(modelId, p.epoch, subject, reason, evidence, alternative));
         uint256 count = ++incidentApprovals[dossier];
         if (count > p.approvals) {
@@ -113,7 +96,7 @@ library GovernanceCatalogueSafetyLib {
         ElectorateSnapshots.Snapshot memory snap=snapshots.snapshot(p.snapshotId);
         if(!snap.complete)return;
         p.electorate=snap.eligible;
-        if(p.used||snap.totalEligible<3||p.approvals<=p.electorate/2)return;
+        if (p.used || snap.totalEligible < T.MIN_BINDING_MEMBERS || p.approvals <= p.electorate / 2) return;
         if (!snapshots.financialValid(p.snapshotId)) revert PoolCatalogue.InvalidState();
         if (p.subject != subject || p.reason != reason || p.evidence != evidence
             || (p.alternative != 0 && p.alternative != alternative)) revert PoolCatalogue.InvalidState();
@@ -158,36 +141,15 @@ library GovernanceCatalogueSafetyLib {
             revert PoolCatalogue.InvalidState();
     }
 
-    function _assertIncident(
-        address governance,
-        uint256 chainId,
-        bytes32 modelId,
-        bytes32 subject,
-        uint8 reason,
-        bytes32 evidence
-    ) private view {
-        if (subject == 0 || evidence == 0 || reason < 1 || reason > 3) revert PoolCatalogue.InvalidState();
-        IModelProtectionContext g = IModelProtectionContext(governance);
-        IModelProtectionRegistry registry = IModelProtectionRegistry(g.registry());
-        if (chainId == block.chainid) {
-            if (uint256(subject) > type(uint160).max) revert PoolCatalogue.InvalidState();
-            address vault = address(uint160(uint256(subject)));
-            (,, bytes32 boundModel,, uint8 lifecycle, bool counted, bool safetyClosed) =
-                registry.governancePools(vault);
-            if (boundModel != modelId || lifecycle != 0 || !counted || safetyClosed)
-                revert PoolCatalogue.InvalidState();
-            g.safetyVerifier().assertEvidence(vault, reason, evidence);
-        } else {
-            (uint256 remoteChain,, , bytes32 boundModel,, uint8 lifecycle, bool counted) =
-                registry.remotePools(subject);
-            if (remoteChain != chainId || boundModel != modelId || lifecycle != 0 || !counted)
-                revert PoolCatalogue.InvalidState();
-            IModelProtectionGateway(g.chainGateway()).assertRetirementEvidence(subject, reason, evidence);
-        }
+    function _checkIncident(address governance, T.ModelPublication storage target, bytes32 modelId,
+        bytes32 subject, uint8 reason, bytes32 evidence, bool activate) private {
+        PoolCatalogue(address(this)).admissionRegistry().treasuryInstallationGuard().verifyModelIncident(
+            governance, target.chainId, modelId, target.technicalFingerprint, subject, reason, evidence, activate
+        );
     }
 
-    /// @dev The proof is checked only when the counted majority can actually
-    /// start protection. A public risk report or an arbitrary digest is never proof.
+    /// @dev Recheck the winning evidence and the independent installed alternative
+    /// atomically. A public risk report or an arbitrary digest is never proof.
     function assertProtectionContinuity(
         mapping(bytes32 => PoolCatalogue.PublishedModel) storage models,
         mapping(address => PoolCatalogue.Factory) storage factories,
@@ -202,9 +164,9 @@ library GovernanceCatalogueSafetyLib {
         bytes32 subject,
         uint8 reason,
         bytes32 evidence
-    ) private view {
+    ) private {
         T.ModelPublication storage target = models[modelId].publication;
-        _assertIncident(governance, target.chainId, modelId, subject, reason, evidence);
+        _checkIncident(governance, target, modelId, subject, reason, evidence, true);
         bytes32 group = keccak256(abi.encode(target.chainId, target.protocolId, target.profile));
         if (alternative != 0) {
             PoolCatalogue.PublishedModel storage candidate = models[alternative];

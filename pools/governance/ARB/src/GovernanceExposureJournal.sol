@@ -10,6 +10,7 @@ import {GovernanceCrossChainTypes as CrossChain} from "./multichain/GovernanceCr
 
 interface ICatalogueGovernanceBinding {
     function governance() external view returns (address);
+    function founder() external view returns (address);
 }
 
 interface ICompanySourceBinding {
@@ -133,6 +134,55 @@ contract GovernanceExposureJournal is ReentrancyGuard, HedgeQueueAccounting {
     );
     event QuoteRefreshed(address indexed wallet, uint256 valueUsdE8, bool valid, uint64 expires);
     event InstallationSealed(address indexed catalogue);
+
+    // The sealed catalogue's immutable founder is the company Safe, not seat 1.
+    // Only future financial snapshots use a newly effective threshold.
+    uint16 private _baseQuorumBps = 4000;
+    uint16 private _announcedQuorumBps;
+    uint64 private _quorumEffectiveAt;
+    uint64 private _quorumChangeId;
+    error InvalidSensitiveQuorum();
+    error InvalidQuorumChange();
+    event SensitiveQuorumScheduled(uint64 indexed changeId, uint16 currentBps, uint16 nextBps, uint64 effectiveAt);
+    event SensitiveQuorumCancelled(uint64 indexed changeId);
+
+    modifier onlyCompanySafe() {
+        if (!installationSealed || msg.sender != ICatalogueGovernanceBinding(address(catalogue)).founder()) {
+            revert Unauthorized();
+        }
+        _;
+    }
+
+    function sensitiveQuorumBps() public view returns (uint16) {
+        return _quorumEffectiveAt != 0 && block.timestamp >= _quorumEffectiveAt
+            ? _announcedQuorumBps : _baseQuorumBps;
+    }
+
+    function sensitiveQuorumPolicy() external view returns (
+        uint16 currentBps, uint16 pendingBps, uint64 effectiveAt, uint64 changeId
+    ) {
+        currentBps = sensitiveQuorumBps();
+        if (block.timestamp < _quorumEffectiveAt) {
+            return (currentBps, _announcedQuorumBps, _quorumEffectiveAt, _quorumChangeId);
+        }
+    }
+
+    function scheduleSensitiveQuorum(uint16 nextBps) external onlyCompanySafe {
+        if (block.timestamp < _quorumEffectiveAt) revert InvalidQuorumChange();
+        uint16 current = sensitiveQuorumBps();
+        if (nextBps < 3300 || nextBps > 5000 || nextBps == current) revert InvalidSensitiveQuorum();
+        _baseQuorumBps = current;
+        _announcedQuorumBps = nextBps;
+        _quorumEffectiveAt = uint64(block.timestamp) + 7 days;
+        emit SensitiveQuorumScheduled(++_quorumChangeId, current, nextBps, _quorumEffectiveAt);
+    }
+
+    function cancelSensitiveQuorum(uint64 changeId) external onlyCompanySafe {
+        if (changeId != _quorumChangeId || block.timestamp >= _quorumEffectiveAt) revert InvalidQuorumChange();
+        delete _quorumEffectiveAt;
+        delete _announcedQuorumBps;
+        emit SensitiveQuorumCancelled(changeId);
+    }
 
     constructor(address bootstrap_) {
         require(bootstrap_ != address(0));

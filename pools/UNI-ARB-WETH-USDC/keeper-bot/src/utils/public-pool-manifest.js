@@ -13,6 +13,35 @@ const PUBLIC_KEYS=new Set(['CHAINID','CHAIN_ID','POOL_TYPE','STRATEGY_PROFILE','
 let selected=null;
 for(const key of [...Object.keys(ROUTE_ENV),'MAX_POOL_TVL_USD'])PUBLIC_KEYS.add(key);
 const same=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
+function companyIdentity(chainId,vault){
+ const coder=ethers.AbiCoder.defaultAbiCoder();
+ const instanceId=ethers.keccak256(coder.encode(['string','uint256','address'],['company-manual',chainId,vault]));
+ const canonicalPool=ethers.keccak256(coder.encode(['uint256','address','bytes32'],[chainId,vault,instanceId]));
+ return {instanceId,canonicalPool};
+}
+// The trusted Registry determines the authority and chain, never a descriptor-supplied ABI.
+async function companyReceipt(provider,anchor,chainId,vault){
+ const registry=new ethers.Contract(anchor,['function deploymentChainId() view returns(uint256)','function owner() view returns(address)'],provider);
+ const [chain,owner]=await Promise.all([registry.deploymentChainId(),registry.owner()]);
+ if(chain!==BigInt(chainId)||owner===ethers.ZeroAddress)throw Error('Company registry chain or owner mismatch');
+ const {canonicalPool}=companyIdentity(chain,vault);
+ const remote=chain!==42161n;
+ const authority=new ethers.Contract(owner,[
+  'function companyInstalled(address) view returns(bool)',
+  remote?'function companyInstallationHash(bytes32) view returns(bytes32)':'function companyInstallationHash(address) view returns(bytes32)',
+  'function poolVault(bytes32) view returns(address)','function sourceChainId() view returns(uint256)',
+  'function registry() view returns(address)','function installationSealed() view returns(bool)'
+ ],provider);
+ if(!await authority.companyInstalled(vault))throw Error('Company vault is not installed');
+ if(remote){
+  const [source,sealed,registered,boundVault]=await Promise.all([
+   authority.sourceChainId(),authority.installationSealed(),authority.registry(),authority.poolVault(canonicalPool)]);
+  if(source!==42161n||!sealed||!same(registered,anchor)||!same(boundVault,vault))throw Error('Remote company pool binding mismatch');
+ }
+ const receipt=await authority.companyInstallationHash(remote?canonicalPool:vault);
+ if(receipt===ethers.ZeroHash)throw Error('Missing company integration receipt');
+ return receipt;
+}
 function validateManifest(manifest,local={}){
  if(manifest?.schema!=='liquidhub.public-pool.v1'||manifest.schemaVersion!==1||!/^\d+$/.test(String(manifest.chainId))||BigInt(manifest.chainId)<=0n||!['EXPOSED','STABLE','DN'].includes(manifest.profile)||!ethers.isHexString(manifest.modelId,32)||!ethers.isHexString(manifest.instanceId,32)||!ethers.isHexString(manifest.configurationHash,32)||!ethers.isHexString(manifest.rawConfiguration)||ethers.keccak256(manifest.rawConfiguration)!==manifest.configurationHash)throw Error('Unsupported public pool manifest');
  if(manifest.origin!==undefined&&!['factory','company'].includes(manifest.origin)||manifest.origin==='company'&&(!ethers.isHexString(manifest.companyInstallationHash,32)||/^0x0{64}$/i.test(manifest.companyInstallationHash)))throw Error('Unsupported pool origin or company installation binding');
@@ -82,9 +111,9 @@ async function verifyManifestOnProvider(selection,provider){
  if(values.slice(0,6).some((v,i)=>!same(v,expected[i]))||values[6]!==true)throw Error('Manifest is not an authenticated installed pool of the trusted registry');
  if(env.TAUX_PRELEV_BPS!==undefined&&await vault.commissionRate()!==BigInt(env.TAUX_PRELEV_BPS))throw Error('Manifest fee policy mismatch');
  if(m.origin==='company'){
-  const governorAddress=await registry.owner();
-  const governor=new ethers.Contract(governorAddress,['function companyInstalled(address) view returns(bool)','function companyInstallationHash(address) view returns(bytes32)'],provider);
-  if(!await governor.companyInstalled(c.vault.address)||!same(await governor.companyInstallationHash(c.vault.address),m.companyInstallationHash))throw Error('Manifest differs from the company integration receipt');
+  if(!same(m.instanceId,companyIdentity(m.chainId,c.vault.address).instanceId))throw Error('Invalid company instance ID');
+  const receipt=await companyReceipt(provider,selection.anchor,m.chainId,c.vault.address);
+  if(!same(receipt,m.companyInstallationHash))throw Error('Manifest differs from the company integration receipt');
   for(const component of Object.values(c).filter(Boolean)){
    const code=await provider.getCode(component.address);
    if(code==='0x'||!ethers.isHexString(component.codeHash,32)||!same(ethers.keccak256(code),component.codeHash))throw Error('Company pool component runtime differs from its public manifest');
@@ -118,4 +147,4 @@ async function assertManifestAuthenticity(rpcPool){
  if(!selected)return;
  await rpcPool.executeConsensusRead(provider=>verifyManifestOnProvider(selected,provider),value=>value,'public pool manifest');
 }
-module.exports={validateManifest,applyFromArgv,manifestAbi,assertManifestAuthenticity,verifyManifestOnProvider,AUTHORIZATION_ABI,PUBLIC_KEYS,COMPONENTS};
+module.exports={validateManifest,applyFromArgv,manifestAbi,assertManifestAuthenticity,verifyManifestOnProvider,companyIdentity,companyReceipt,AUTHORIZATION_ABI,PUBLIC_KEYS,COMPONENTS};

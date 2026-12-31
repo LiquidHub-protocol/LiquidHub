@@ -199,6 +199,9 @@ const COMMANDS = Object.freeze({...MULTICHAIN_COMMANDS,
   'application/open': ['membership', 'openAdmission'],
   'application/process': ['membership', 'processAdmissions'],
   'application/next': ['membership', 'nextAdmission'],
+  'proposal/deadline': ['governance', 'decisionDeadline'],
+  'gateway/retirement-progress': ['gateway', 'retirementProgress'],
+  'instance/deadline': ['catalogue', 'instanceDeadline'],
   'proposal/read': ['governance', 'proposal'],
   'proposal/create': ['governance', 'propose'],
   'proposal/pool-prerequisite': ['governance', 'proposeFactoryPrerequisite'],
@@ -229,6 +232,9 @@ const COMMANDS = Object.freeze({...MULTICHAIN_COMMANDS,
   'restart-tied': ['governance', 'restartTied'],
   'execute': ['governance', 'execute'],
   'exposure/read': ['exposure', 'snapshot'],
+  'quorum/read': ['exposure', 'sensitiveQuorumPolicy'],
+  'quorum/schedule': ['exposure', 'scheduleSensitiveQuorum'],
+  'quorum/cancel': ['exposure', 'cancelSensitiveQuorum'],
   'exposure/refresh': ['exposure', 'refresh'],
   'factory/start': ['factory', 'start'],
   'factory/advance': ['factory', 'advance'],
@@ -270,6 +276,14 @@ function loadManifest(filename) {
 function buildCommand(command, args, manifest, abis) {
   const spec = COMMANDS[command];
   if (!spec || !Array.isArray(args)) throw new Error('Unknown command or invalid JSON argument array');
+  if (command.startsWith('quorum/') && manifest.chainId !== 42161) throw new Error('Use the Arbitrum governance manifest for quorum actions');
+  if (command === 'quorum/schedule' && (args.length !== 1 || !/^\d{4}$/.test(String(args[0])) || Number(args[0]) < 3300 || Number(args[0]) > 5000)) {
+    throw new Error('Sensitive financial quorum must be 3300–5000 basis points');
+  }
+  if (command === 'quorum/cancel' && (args.length !== 1 || !/^[1-9]\d{0,19}$/.test(String(args[0])) ||
+    (typeof args[0] === 'number' && !Number.isSafeInteger(args[0])))) {
+    throw new Error('Use the pending change ID from quorum/read');
+  }
   const [target, method] = spec;
   const item = manifest.contracts?.[target];
   if (item?.name !== CONTRACT_NAMES[target] || !ethers.isAddress(item.address) || item.address === ethers.ZeroAddress) throw new Error(`Missing verified ${target} address`);

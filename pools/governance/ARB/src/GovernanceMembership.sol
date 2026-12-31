@@ -2,6 +2,7 @@
 pragma solidity 0.8.38;
 import {IGovernanceExposureJournal, IGovernanceLifecycleRegistry} from "./interfaces/IGovernanceIntegration.sol";
 import {GovernanceTimeHistory}from "./multichain/GovernanceTimeHistory.sol";
+import {GovernanceTypes as T} from "./GovernanceTypes.sol";
 import {ReentrancyGuard} from "openzeppelin-contracts/contracts/security/ReentrancyGuard.sol";
 
 interface IAttendanceGovernance {
@@ -108,6 +109,9 @@ contract GovernanceMembership is ReentrancyGuard {
     mapping(uint256 => Seat) public seats;
     mapping(address => uint256) public memberSeat;
     mapping(uint256 => uint64) public membershipEpoch;
+    uint64 public constant ACTIVITY_PERIOD = 90 days;
+    mapping(uint256 => uint64) public activityUntil;
+    event ActivityConfirmed(uint256 indexed seat, uint64 until);
     uint64 public financialSuspendedAt;
     uint64 public financialReopenedAt;
     uint64 public financialSuspendCounter;
@@ -320,18 +324,7 @@ contract GovernanceMembership is ReentrancyGuard {
 
     /// @notice Authoritative pool availability comes from registry timestamps,
     /// including a closure and reopening that occurred while every keeper slept.
-    function financialExempt(uint256 seat) public view returns (bool) {
-        if (seat == 1) return true;
-        uint256 count = _pauseCount();
-        if (count == 0) return false;
-        (uint64 from, uint64 until) = _pauseAt(count - 1);
-        if (seats[seat].admittedAt > from || (until != 0 && block.timestamp >= until)) return false;
-        Qualification storage q = qualifications[seats[seat].wallet];
-        uint64 expiry = timeHistory.financialExpiry(
-            seats[seat].wallet, q.insufficientSeen + WEEK - q.used, q.checkedAt, uint64(block.timestamp), financialClock[seats[seat].wallet]
-        );
-        return expiry == 0 || expiry > block.timestamp;
-    }
+    function financialExempt(uint256) external view returns (bool) { _historyRead(); }
 
     function syncFinancialAvailability() public returns (bool changed) {
         if (address(registry) == address(0)) return false;
@@ -373,14 +366,16 @@ contract GovernanceMembership is ReentrancyGuard {
         return _countEligible(type(uint256).max);
     }
 
-    /// The Safe only needs a threshold proof, even when thousands of seats are eligible.
+    /// The permanent seat counts once. Stop at the binding floor and never scan historical seats.
     function hasBindingElectorate() external view returns (bool) {
-        return _countEligible(100) == 100;
+        if (_liveSeats.length + 1 < T.MIN_BINDING_MEMBERS) return false;
+        return _countEligible(T.MIN_BINDING_MEMBERS) == T.MIN_BINDING_MEMBERS;
     }
 
     function _countEligible(uint256 limit) private view returns (uint256 count) {
-        for (uint256 id = 1; id <= seatCount; ++id) {
-            if (!isEligibleMember(seats[id].wallet)) continue;
+        count = 1;
+        for (uint256 i; i < _liveSeats.length; ++i) {
+            if (!isEligibleMember(seats[_liveSeats[i]].wallet)) continue;
             ++count;
             if (count == limit) break;
         }
@@ -390,7 +385,8 @@ contract GovernanceMembership is ReentrancyGuard {
         uint256 id = memberSeat[wallet];
         if (id == 1) return wallet == founder;
         Seat storage s = seats[id];
-        if (id == 0 || !s.active || s.wallet != wallet || IAttendanceGovernance(governance).missedVotesForSeat(id) >= 5)
+        if (id == 0 || !s.active || s.wallet != wallet || block.timestamp >= activityUntil[id]
+            || IAttendanceGovernance(governance).missedVotesForSeat(id) >= 5)
         {
             return false;
         }
@@ -444,7 +440,32 @@ contract GovernanceMembership is ReentrancyGuard {
     }
 
     function _excludeExpired(uint256 id) private {
-        _exclude(id, IAttendanceGovernance(governance).missedVotesForSeat(id) >= 5 ? 2 : 1);
+        _exclude(id, IAttendanceGovernance(governance).missedVotesForSeat(id) >= 5 ? 2
+            : block.timestamp >= activityUntil[id] ? 4 : 1);
+    }
+
+    /// Only a live mandate's own wallet can renew it. Observations, keepers,
+    /// financial recharges and wallet replacement never renew a seat.
+    function confirmActivity() external {
+        uint256 id = memberSeat[msg.sender];
+        if (id <= 1 || !isEligibleMember(msg.sender)) revert InvalidSeat();
+        _confirmActivity(id);
+    }
+
+    /// The governor has authenticated the current voter before recording a vote.
+    function recordVoteActivity(uint256 id) external onlyGovernance {
+        if (id <= 1 || !seats[id].active || block.timestamp >= activityUntil[id]) revert InvalidSeat();
+        _confirmActivity(id);
+    }
+
+    function _confirmActivity(uint256 id) private {
+        uint64 until = uint64(block.timestamp) + ACTIVITY_PERIOD;
+        if (until == activityUntil[id]) return;
+        activityUntil[id] = until;
+        // Renew before expiry only. This extends a continuous binding and
+        // cannot retroactively qualify a seat after a gap or change its epoch.
+        timeHistory.setSeatExpiry(id, until);
+        emit ActivityConfirmed(id, until);
     }
 
     /// @notice Immutable-revision electorate reads. Future observations cannot
@@ -626,6 +647,7 @@ contract GovernanceMembership is ReentrancyGuard {
         seatSuspendCounter[id] = financialSuspendCounter;
         timeHistory.openPeriod(wallet,epoch);
         timeHistory.bindSeat(id, wallet, _nextRevision(), epoch);
+        _confirmActivity(id);
         _writeBudget(wallet, epoch, true);
         emit SeatAdmitted(id, wallet, epoch);
     }
@@ -687,6 +709,7 @@ contract GovernanceMembership is ReentrancyGuard {
         next.milestoneAt = 0;
         timeHistory.openPeriod(newWallet,s.epoch);
         timeHistory.bindSeat(id, newWallet, _nextRevision(), s.epoch);
+        timeHistory.setSeatExpiry(id, activityUntil[id]);
         _writeBudget(newWallet, s.epoch, true);
         emit WalletRotated(id, old, newWallet);
     }
@@ -718,7 +741,8 @@ contract GovernanceMembership is ReentrancyGuard {
         if (id <= 1 || !s.active) revert InvalidSeat();
         _exitMissed[id] = IAttendanceGovernance(governance).missedVotesForSeat(id);
         _debtUntil[id] = uint64(block.timestamp) + 30 days;
-        uint64 expiry = (reason == 1 || reason == 2) ? _effectiveExpiry(s.wallet) : uint64(block.timestamp);
+        uint64 expiry = reason == 3 && block.timestamp < activityUntil[id]
+            ? uint64(block.timestamp) : _effectiveExpiry(s.wallet);
         s.active = false;
         uint256 index = _liveIndex[id];
         uint256 last = _liveSeats[_liveSeats.length - 1];
@@ -731,7 +755,7 @@ contract GovernanceMembership is ReentrancyGuard {
         s.exclusionReason = reason;
         _closePeriod(s.wallet);
         timeHistory.closePeriod(s.wallet,expiry);
-        if (reason <= 2) timeHistory.setSeatExpiry(id, expiry);
+        timeHistory.setSeatExpiry(id, expiry);
         Qualification storage q = qualifications[s.wallet];
         q.stage = 0;
         q.milestoneAt = 0;
@@ -744,18 +768,8 @@ contract GovernanceMembership is ReentrancyGuard {
         timeHistory.closeBinding(memberSeat[wallet], _nextRevision());
     }
 
-    function _effectiveExpiry(address wallet) private view returns (uint64 expiry) {
-        uint256 id = memberSeat[wallet];
-        if (id <= 1) return 0;
-        Seat storage s = seats[id];
-        if (!s.active) return s.excludedAt;
-        if (IAttendanceGovernance(governance).missedVotesForSeat(id) >= 5) {
-            expiry = IAttendanceGovernance(governance).fifthMissedAt(id);
-        }
-        Qualification storage q = qualifications[wallet];
-        uint64 financialAt =
-            timeHistory.financialExpiry(wallet, q.insufficientSeen + WEEK - q.used, q.checkedAt, uint64(block.timestamp), financialClock[wallet]);
-        if (financialAt != 0 && (expiry == 0 || financialAt < expiry)) expiry = financialAt;
+    function _effectiveExpiry(address wallet) private view returns (uint64) {
+        return timeHistory.effectiveExpiry(wallet);
     }
 
     function _regularControlDue(address wallet) private view returns (bool) {

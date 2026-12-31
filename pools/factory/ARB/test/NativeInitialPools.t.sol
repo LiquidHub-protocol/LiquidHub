@@ -507,7 +507,8 @@ contract NativeInitialPoolsBootstrapForkTest is NativeFactoryFixture, SharedMark
         _addExposedPeer(false);
         assertEq(registry.activePoolsOnChain(42161), 5);
         address vault = initial[0].vault;
-        uint256 id = _acceptFloorTestVote(voting, vault, bob);
+        _advanceToLiveFloorQuotes();
+        uint256 id = _acceptFloorTestVote(voting, vault, bob, keeper);
         _fresh();
         _assertFivePoolVoteAndSafePause(voting, vault, founder, id);
         vm.expectRevert(LiquidHubVaultRegistry.ActivePoolFloor.selector);

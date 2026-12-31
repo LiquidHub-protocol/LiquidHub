@@ -160,6 +160,34 @@ contract ObjectivePoolSafetyTest is Test {
     function testStrategyThreePositiveObservationsOver24Hours() public {
         _decision(true);bytes32 id=_mature(Safety.Kind.StrategyInvariant,24 hours);safety.assertEvidence(address(vault),2,id);
     }
+    function testRollingLocalRecurrenceNeedsPositiveRecoveryThenANewFault() public {
+        bytes32 subject = bytes32(uint256(uint160(address(vault))));
+        _decision(true);
+        bytes32 first = _mature(Safety.Kind.StrategyInvariant, 24 hours);
+        uint64 start = uint64(vm.getBlockTimestamp());
+        // An unavailable reader and a restarted observation window prove nothing.
+        engine.fail("previewDecision()",true);
+        vm.warp(start + 1);
+        _observe(Safety.Kind.StrategyInvariant);
+        engine.fail("previewDecision()",false);
+        vm.warp(start + 2 days);
+        bytes32 refresh = _mature(Safety.Kind.StrategyInvariant, 24 hours);
+        assertNotEq(first, refresh);
+        assertFalse(safety.verifiedRecurrence(subject, 2, first, refresh, start));
+        vm.warp(start + 4 days);
+        _decision(false);
+        _observe(Safety.Kind.StrategyInvariant);
+        vm.warp(start + 5 days);
+        _decision(true);
+        bytes32 next = _mature(Safety.Kind.StrategyInvariant, 24 hours);
+        safety.assertEvidence(address(vault), 2, next);
+        assertTrue(safety.verifiedRecurrence(subject, 2, first, next, start));
+        assertFalse(safety.verifiedRecurrence(subject, 2, first, next, start + 4 days));
+        assertFalse(safety.verifiedRecurrence(subject, 2, first, refresh, start));
+        assertFalse(safety.verifiedRecurrence(subject, 1, first, next, start));
+        assertFalse(safety.verifiedRecurrence(bytes32(uint256(1)), 2, first, next, start));
+    }
+
     function testReversibleClearanceRequiresPositiveHealthyRecovery() public {
         _decision(true);bytes32 id=_mature(Safety.Kind.StrategyInvariant,24 hours);
         vm.expectRevert();safety.assertCleared(address(vault),2,id);

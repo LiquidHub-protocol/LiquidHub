@@ -6,6 +6,131 @@ import {GovernanceTypes as T} from "../src/GovernanceTypes.sol";
 import {PoolCatalogue} from "../src/PoolCatalogue.sol";
 
 contract OpeningAndProtectionTest is CatalogueFixture {
+    function _expectProtectionBlocked() private {
+        vm.prank(alice);
+        vm.expectRevert(PoolCatalogue.InvalidState.selector);
+        _approveProtection(MODEL, bytes32(0));
+        assertEq(catalogue.protectionInfo(MODEL).openedAt, 0);
+        assertFalse(catalogue.protectedNow(MODEL));
+    }
+
+    function _safeQuarantineCycle() private {
+        vm.prank(founderVoter);
+        vm.expectRevert(PoolCatalogue.Unauthorized.selector);
+        catalogue.setModelQuarantine(MODEL, true, 1, bytes32("incident"));
+        vm.prank(founder);
+        catalogue.setModelQuarantine(MODEL, true, 1, bytes32("incident"));
+        assertTrue(catalogue.isQuarantined(MODEL));
+        vm.prank(founder);
+        catalogue.setModelQuarantine(MODEL, false, 1, bytes32("cleared"));
+        assertFalse(catalogue.isQuarantined(MODEL));
+    }
+
+    function testProtectionFloorRejects99AndThreeButSafeCanQuarantine() public {
+        _prepareModel(MODEL, T.Profile.EXPOSED);
+        for (uint256 i; i < 97; ++i) {
+            vm.prank(_fixtureWallet(i));
+            members.resign();
+            if (i == 0 || i == 96) {
+                assertEq(gov.activeMemberCount(), 99 - i);
+                _expectProtectionBlocked();
+                _safeQuarantineCycle();
+            }
+        }
+    }
+
+    function testProtectionFloorChecksEligibilityBeforePendingExclusion() public {
+        _prepareModel(MODEL, T.Profile.EXPOSED);
+        fixtureSource.withdraw(_fixtureWallet(96), 600e8);
+        _advance(7 days);
+        assertEq(gov.liveMandates(), 100);
+        assertEq(gov.activeMemberCount(), 99);
+        _expectProtectionBlocked();
+        _safeQuarantineCycle();
+    }
+
+    function testProtectionFloorRequires51Of100AndPreservesStartedHoldAfterDeparture() public {
+        _prepareModel(MODEL, T.Profile.EXPOSED);
+        _prepareDistinctModel(bytes32("OTHER"), T.Profile.EXPOSED);
+        assertEq(gov.activeMemberCount(), 100);
+        _primeProtection(MODEL);
+        assertEq(catalogue.protectionInfo(MODEL).approvals, 50);
+        assertFalse(catalogue.protectedNow(MODEL));
+        vm.prank(_fixtureWallet(60));
+        _approveProtection(MODEL, bytes32(0));
+        assertTrue(catalogue.protectedNow(MODEL));
+        uint64 end = catalogue.protectionInfo(MODEL).endedAt;
+        vm.prank(_fixtureWallet(96));
+        members.resign();
+        assertEq(gov.activeMemberCount(), 99);
+        _safeQuarantineCycle();
+        _advance(10 days - 1);
+        assertTrue(catalogue.protectedNow(MODEL));
+        assertEq(catalogue.protectionInfo(MODEL).endedAt, end);
+        _advance(1);
+        assertFalse(catalogue.protectedNow(MODEL));
+    }
+
+    function testProtectionFloorStopsPendingMajorityOnBothActivationPaths() public {
+        (bytes32 alternative,) = _pendingProtection();
+        vm.prank(_fixtureWallet(96));
+        members.resign();
+        assertEq(gov.activeMemberCount(), 99);
+        vm.expectRevert(PoolCatalogue.InvalidState.selector);
+        _processProtection(MODEL, 32, alternative);
+        vm.prank(bob);
+        vm.expectRevert(PoolCatalogue.InvalidState.selector);
+        _approveProtection(MODEL, alternative);
+        assertEq(catalogue.protectionInfo(MODEL).approvals, 51);
+        assertFalse(catalogue.protectedNow(MODEL));
+        _safeQuarantineCycle();
+    }
+
+    function testProtectionFloorRechecksExpiryEvenWith100LiveMandates() public {
+        _prepareModel(MODEL, T.Profile.EXPOSED);
+        _prepareDistinctModel(bytes32("OTHER"), T.Profile.EXPOSED);
+        fixtureSource.withdraw(_fixtureWallet(96), 600e8);
+        _advance(7 days - 30);
+        _primeProtection(MODEL);
+        assertEq(catalogue.protectionInfo(MODEL).electorate, 100);
+        _advance(30);
+        assertEq(gov.liveMandates(), 100);
+        assertEq(gov.activeMemberCount(), 99);
+        vm.prank(_fixtureWallet(60));
+        vm.expectRevert(PoolCatalogue.InvalidState.selector);
+        _approveProtection(MODEL, bytes32(0));
+        vm.expectRevert(PoolCatalogue.InvalidState.selector);
+        _processProtection(MODEL, 32, bytes32(0));
+        assertFalse(catalogue.protectedNow(MODEL));
+    }
+
+    function testProtectionFloorCannotUse99SeatSnapshotAfterRecoveryTo100() public {
+        _prepareModel(MODEL, T.Profile.EXPOSED);
+        _prepareDistinctModel(bytes32("OTHER"), T.Profile.EXPOSED);
+        _qualify(carol);
+        vm.prank(_fixtureWallet(96));
+        members.resign();
+        uint64 boundary = uint64(vm.getBlockTimestamp());
+        _advance(1);
+        vm.prank(address(gov));
+        uint256 seat = members.admit(carol);
+        vm.prank(address(members));
+        gov.onMembershipAdmitted(seat);
+        assertEq(gov.activeMemberCount(), 100);
+        // The latest confirmed cross-chain observation still predates the new seat.
+        vm.mockCall(address(journal), abi.encodeWithSignature("snapshotTime()"), abi.encode(boundary));
+        _primeProtection(MODEL);
+        assertEq(catalogue.protectionInfo(MODEL).electorate, 99);
+        assertFalse(catalogue.protectedNow(MODEL));
+        _processProtection(MODEL, 32, bytes32(0));
+        assertFalse(catalogue.protectedNow(MODEL));
+        vm.clearMockedCalls();
+        _advance(1 days);
+        _protect(MODEL);
+        assertEq(catalogue.protectionInfo(MODEL).electorate, 100);
+        assertTrue(catalogue.protectedNow(MODEL));
+    }
+
     function _startPreparation() private returns (uint256 id) {
         bytes memory payload = _fundedPayload(1);
         vm.prank(alice);

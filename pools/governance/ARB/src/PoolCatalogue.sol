@@ -21,6 +21,7 @@ interface IProtectionGovernance is ITechnicalGovernance {
 
 interface IMembershipSnapshot {
     function eligibleSeatAt(uint256 seat, uint64 atBlock) external view returns (bool);
+    function hasBindingElectorate() external view returns (bool);
 }
 
 interface IChainReceiverBinding {
@@ -41,7 +42,7 @@ contract PoolCatalogue {
     uint64 public constant START_BUDGET = 30 days;
     uint64 public constant INSTALL_BUDGET = 7 days;
     uint64 public constant PROTECTION_WINDOW = 1 days;
-    uint64 public constant PROTECTION_LENGTH = 10 days;
+    uint64 public constant PROTECTION_LENGTH = T.PROTECTION_LENGTH;
     address public immutable founder;
     address public immutable bootstrap;
     address public governance;
@@ -572,7 +573,7 @@ contract PoolCatalogue {
     }
 
     /// @notice Only constructor-proven source endpoints enforce their own
-    /// seven-day execution clock and global eta+47d limit. Legacy message
+    /// seven-day execution clock and global eta+57d limit. Legacy message
     /// adapters retain the original wall-clock receipt checks.
     function _assertHistoricalReceipt(T.InstanceAuthorization storage a,T.InstanceState expected)private view{
         if(a.request.chainId==block.chainid||(a.state!=expected&&a.state!=T.InstanceState.Expired)
@@ -594,9 +595,18 @@ contract PoolCatalogue {
         emit RiskReported(msg.sender, fingerprint, evidenceDigest);
     }
 
+    // Both paths can activate a hold. Check current eligibility even when
+    // a pending exclusion has not yet reduced the number of live mandates.
+    // Active holds and the Safe's independent quarantine never use this gate.
+    function _requireProtectionElectorate() private view {
+        if (!IMembershipSnapshot(IProtectionGovernance(governance).membership()).hasBindingElectorate())
+            revert InvalidState();
+    }
+
     /// @notice A member's direct approval cannot be submitted by a keeper or
     /// administrator. Founder has one seat; snapshot is fixed at first approval.
     function approveProtection(bytes32 modelId, bytes32 alternative, bytes32 subject, uint8 reason, bytes32 evidence) external {
+        _requireProtectionElectorate();
         GovernanceCatalogueSafetyLib.recordProtectionApproval(
             _models, protections, _protectionApprovedEpoch, _incidentApprovals, governance, installationSealed, modelId, PROTECTION_WINDOW, subject, reason, evidence, alternative
         );
@@ -610,6 +620,7 @@ contract PoolCatalogue {
             || block.timestamp >= uint256(p.openedAt) + PROTECTION_WINDOW) {
             revert InvalidState();
         }
+        _requireProtectionElectorate();
         IProtectionGovernance g = IProtectionGovernance(governance);
         ElectorateSnapshots snapshots = ElectorateSnapshots(g.electorateSnapshots());
         bool unfinished = snapshots.processProtectionPage(p.snapshotId, maximum);
@@ -700,26 +711,33 @@ contract PoolCatalogue {
                     && a.receiverAdmission == receiverAdmission[a.request.chainId]));
     }
 
-    function _overlap(uint64 start, uint64 end, Protection storage p) private view returns (uint64) {
-        if (p.startedAt == 0 || p.endedAt <= start || p.startedAt >= end) return 0;
-        uint64 lo = p.startedAt > start ? p.startedAt : start;
-        uint64 hi = p.endedAt < end ? p.endedAt : end;
-        return hi > lo ? hi - lo : 0;
+    /// Count each intersecting collective hold. No hold can revive an expired clock.
+    function _cutoff(bytes32 modelId, uint64 from, uint64 budget) private view returns (uint64) {
+        bytes32 fingerprint = _models[modelId].publication.technicalFingerprint;
+        if (protections[fingerprint].startedAt == 0) return from + budget;
+        return admissionRegistry.treasuryInstallationGuard().protectionDeadline(fingerprint, from, budget);
+    }
+
+    /// The start budget runs from the original execution time even if authorization is recorded later.
+    function startDeadline(bytes32 modelId, uint64 eta) public view returns (uint64) {
+        return _cutoff(modelId, eta, START_BUDGET);
+    }
+
+    function instanceDeadline(bytes32 id) external view returns (uint64) {
+        T.InstanceAuthorization storage a = _authorizations[id];
+        if (a.eta == 0) return 0;
+        return a.startedAt == 0 ? startDeadline(a.request.modelId, a.eta) : _installationDeadline(a);
+    }
+
+    function _installationDeadline(T.InstanceAuthorization storage a) private view returns (uint64) {
+        if (a.request.chainId != block.chainid && sourceProofReceipts[a.request.instanceId]) return a.eta + T.MAX_INSTALLATION_WINDOW;
+        return _cutoff(a.request.modelId, a.startedAt, INSTALL_BUDGET);
     }
 
     function _expired(T.InstanceAuthorization storage a) private view returns (bool) {
         if (a.eta == 0 || block.timestamp < a.eta) return false;
-        if(a.startedAt!=0&&a.request.chainId!=block.chainid&&sourceProofReceipts[a.request.instanceId])return block.timestamp>=uint256(a.eta)+47 days;
-        Protection storage p = protections[_models[a.request.modelId].publication.technicalFingerprint];
-        uint64 now_ = uint64(block.timestamp);
-        uint64 startEnd = a.startedAt == 0 ? now_ : a.startedAt;
-        // A suspension that begins after a pre-existing deadline cannot revive it.
-        if (p.startedAt > a.eta && p.startedAt >= uint256(a.eta) + START_BUDGET && a.startedAt == 0) return true;
-        if (uint256(startEnd - a.eta) - _overlap(a.eta, startEnd, p) >= START_BUDGET) return true;
-        if (a.startedAt != 0) {
-            if (p.startedAt > a.startedAt && p.startedAt >= uint256(a.startedAt) + INSTALL_BUDGET) return true;
-            return uint256(now_ - a.startedAt) - _overlap(a.startedAt, now_, p) >= INSTALL_BUDGET;
-        }
-        return false;
+        if (a.startedAt == 0) return block.timestamp >= startDeadline(a.request.modelId, a.eta);
+        // Dispatch or local reservation already checked the start clock atomically.
+        return block.timestamp >= _installationDeadline(a);
     }
 }

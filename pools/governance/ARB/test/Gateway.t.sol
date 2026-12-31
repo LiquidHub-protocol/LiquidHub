@@ -258,7 +258,7 @@ contract GatewayPortsTest is Test {
         receiver.companyStarted(id);
         receiver.setBindings(address(0xBAD), chain);
         vm.expectRevert();
-        gateway.requestRetirement(id, bytes32("closure"), 1, bytes32("incident"));
+        gateway.requestRetirement(id, bytes32("closure"), 1, bytes32("incident"), uint64(block.timestamp));
         assertEq(registry.remoteReservedClosures(), 0);
     }
 
@@ -380,7 +380,7 @@ contract GatewayPortsTest is Test {
         vm.expectRevert();
         catalogue.validateAction(G.Action.AdmitChainReceiver, abi.encode(REMOTE + 1, address(adapter), address(adapter).codehash));
         vm.expectRevert();
-        gateway.requestRetirement(bytes32("unknown"), bytes32("decision"), 1, keccak256("security evidence"));
+        gateway.requestRetirement(bytes32("unknown"), bytes32("decision"), 1, keccak256("security evidence"), uint64(block.timestamp));
     }
 
     function testSuspendedDependencyStopsRemoteDispatchAndCommandPublication() public {
@@ -534,7 +534,8 @@ contract GatewayPortsTest is Test {
         catalogue.admissionRegistry().configureNetworkAdmissions(IRemoteNetworkAdmissions(address(directory)));
         (bytes32 id,bytes32 digest)=_request(280);uint256 eta=vm.getBlockTimestamp();
         Gateway.Receipt memory r=_receipt(id,address(0x1280),0);r.createdAt=uint64(eta+6 days);
-        vm.warp(eta+48 days);assertTrue(catalogue.materializeExpiry(id));
+        vm.warp(eta+57 days-1);assertFalse(catalogue.materializeExpiry(id));
+        vm.warp(eta+57 days);assertTrue(catalogue.materializeExpiry(id));
         assertEq(uint8(catalogue.authorization(id).state),uint8(G.InstanceState.Expired));
         adapter.deliver(digest,r);r.status=1;adapter.deliver(digest,r);
         assertEq(uint8(catalogue.authorization(id).state),uint8(G.InstanceState.Activated));
@@ -543,8 +544,14 @@ contract GatewayPortsTest is Test {
     function testFinalizedReceiptStillCannotCreateOutsideTheAuthenticatedSourceWindow()public{
         catalogue.admissionRegistry().configureNetworkAdmissions(IRemoteNetworkAdmissions(address(new FinalizedAdapterDirectoryBoundary(REMOTE,address(adapter)))));
         (bytes32 id,bytes32 digest)=_request(281);Gateway.Receipt memory r=_receipt(id,address(0x1281),0);
-        uint256 eta=vm.getBlockTimestamp();vm.warp(eta+49 days);r.createdAt=uint64(eta+48 days);vm.expectRevert();adapter.deliver(digest,r);
+        uint256 eta=vm.getBlockTimestamp();
+        assertEq(gateway.getEnvelope(digest).expiresAt,eta+57 days-1);
+        assertEq(catalogue.instanceDeadline(id),eta+57 days);
+        vm.warp(eta+59 days);
+        r.createdAt=uint64(eta+57 days);vm.expectRevert();adapter.deliver(digest,r);
         r.createdAt=uint64(eta-1);vm.expectRevert();adapter.deliver(digest,r);
+        r.createdAt=uint64(eta+57 days-1);adapter.deliver(digest,r);
+        assertEq(gateway.createdAt(digest),r.createdAt);
     }
 
     function testFirstRemoteDispatchPreventsCancellationBeforeCreateAcknowledgement() public {
@@ -595,7 +602,7 @@ contract GatewayPortsTest is Test {
 
     function testInFlightRetirementReservationSurvivesTimeoutAndSafeRevision() public {
         (bytes32 first, bytes32 second) = _six();
-        bytes32 digest = gateway.requestRetirement(first, bytes32("close"), 1, keccak256("security evidence"));
+        bytes32 digest = gateway.requestRetirement(first, bytes32("close"), 1, keccak256("security evidence"), uint64(block.timestamp));
         gateway.relayEnvelope(digest);
         assertTrue(registry.remoteClosureCommitted(first));
         adapter.safety(second, 1, bytes32("danger"));
@@ -623,7 +630,7 @@ contract GatewayPortsTest is Test {
 
     function testUnrelayedRecoveredIncidentCanReleaseClosureSlotWithoutRemoteReceipt() public {
         (bytes32 first,) = _six();
-        bytes32 digest = gateway.requestRetirement(first, bytes32("close"), 2, bytes32("reversible fault"));
+        bytes32 digest = gateway.requestRetirement(first, bytes32("close"), 2, bytes32("reversible fault"), uint64(block.timestamp));
         assertEq(registry.remoteReservedClosures(), 1);
         vm.expectRevert();
         gateway.cancelUnrelayedRetirement(digest);
@@ -643,7 +650,7 @@ contract GatewayPortsTest is Test {
 
     function testDispatchedRecoveredIncidentKeepsFrozenCommandForProvenNonexecution() public {
         (bytes32 first,) = _six();
-        bytes32 digest = gateway.requestRetirement(first, bytes32("close"), 2, bytes32("reversible fault"));
+        bytes32 digest = gateway.requestRetirement(first, bytes32("close"), 2, bytes32("reversible fault"), uint64(block.timestamp));
         gateway.relayEnvelope(digest);
         adapter.setProofs(false);
         assertFalse(gateway.authorizationStillValid(digest));
@@ -661,7 +668,7 @@ contract GatewayPortsTest is Test {
 
     function testUnsentClosureCanReleaseAfterSafeAndDuplicateNotificationPreservesRevision() public {
         (bytes32 first, bytes32 second) = _six();
-        bytes32 digest=gateway.requestRetirement(first,bytes32("pending"),2,bytes32("strategy incident"));
+        bytes32 digest=gateway.requestRetirement(first,bytes32("pending"),2,bytes32("strategy incident"), uint64(block.timestamp));
         adapter.safety(second,1,bytes32("first safety receipt"));
         uint64 revision=registry.closureRevision();
         adapter.safety(second,2,bytes32("later notification"));
@@ -687,22 +694,22 @@ contract GatewayPortsTest is Test {
         assertEq(registry.activePoolsOnChain(other), 5);
         vm.prank(address(gateway)); vm.expectRevert(LiquidHubVaultRegistry.ActivePoolFloor.selector);
         registry.reserveRemoteClosure(target, bytes32("different chain"));
-        gateway.requestRetirement(first, bytes32("six to five"), 1, keccak256("security evidence"));
+        gateway.requestRetirement(first, bytes32("six to five"), 1, keccak256("security evidence"), uint64(block.timestamp));
         assertEq(registry.reservedRemoteOnChain(REMOTE), 1);
         assertEq(registry.reservedRemoteOnChain(other), 0);
     }
 
     function testFloorConservativeAcrossPendingRemoteClosures() public {
         (bytes32 first, bytes32 second) = _six();
-        gateway.requestRetirement(first, bytes32("one"), 1, keccak256("security evidence"));
+        gateway.requestRetirement(first, bytes32("one"), 1, keccak256("security evidence"), uint64(block.timestamp));
         vm.expectRevert();
-        gateway.requestRetirement(second, bytes32("two"), 1, keccak256("security evidence"));
+        gateway.requestRetirement(second, bytes32("two"), 1, keccak256("security evidence"), uint64(block.timestamp));
         assertEq(registry.reservedClosures(), 1);
     }
 
     function testLateActualRetirementAckReconcilesCountsWithoutNewPermit() public {
         (bytes32 first, bytes32 second) = _six();
-        bytes32 digest = gateway.requestRetirement(first, bytes32("close"), 1, keccak256("security evidence"));
+        bytes32 digest = gateway.requestRetirement(first, bytes32("close"), 1, keccak256("security evidence"), uint64(block.timestamp));
         gateway.relayEnvelope(digest);
         uint64 executedAt = uint64(vm.getBlockTimestamp());
         adapter.safety(second, 1, bytes32("danger"));
@@ -717,10 +724,53 @@ contract GatewayPortsTest is Test {
         adapter.deliver(digest, r);
     }
 
+    function testDecisionDeadlineRemoteOrderAndUnusedReservation() public {
+        (bytes32 first,) = _six();
+        uint64 eta = uint64(block.timestamp);
+        vm.warp(eta + 7 days);
+        vm.expectRevert(Gateway.InvalidEnvelope.selector);
+        gateway.requestRetirement(first, bytes32("late"), 1, bytes32("evidence"), eta);
+        assertEq(registry.reservedClosures(), 0);
+        bytes32 digest = gateway.requestRetirement(first, bytes32("queued"), 1, bytes32("evidence"), eta + 7 days);
+        assertEq(registry.reservedClosures(), 1);
+        vm.warp(eta + 37 days);
+        vm.expectRevert();
+        gateway.relayEnvelope(digest);
+        gateway.cancelUnrelayedRetirement(digest);
+        assertEq(registry.reservedClosures(), 0);
+    }
+
+    function testDecisionDeadlineRemoteDispatchNeverResetsTheClock() public {
+        (bytes32 first,) = _six();
+        uint64 eta = uint64(block.timestamp);
+        vm.warp(eta + 7 days - 1);
+        bytes32 decision = bytes32("late relay");
+        bytes32 digest = gateway.requestRetirement(first, decision, 1, bytes32("evidence"), eta);
+        assertEq(gateway.getEnvelope(digest).expiresAt, eta + 30 days - 1);
+        (bytes32 key, uint64 cutoff, bool sent, uint8 stage) = gateway.retirementProgress(decision);
+        assertEq(key, digest);
+        assertEq(cutoff, eta + 30 days);
+        assertFalse(sent);
+        assertEq(stage, 0);
+        gateway.relayEnvelope(digest);
+        vm.warp(eta + 30 days);
+        assertFalse(gateway.authorizationStillValid(digest));
+        assertEq(gateway.retirementAttendance(decision, 0), 2);
+        vm.expectRevert();
+        gateway.cancelUnrelayedRetirement(digest);
+        Gateway.Receipt memory receipt = Gateway.Receipt(3, address(0), 0, 0, eta + 30 days, 1);
+        vm.expectRevert();
+        adapter.deliver(digest, receipt);
+        receipt.createdAt -= 1;
+        adapter.deliver(digest, receipt);
+        assertEq(gateway.retirementAttendance(decision, 0), 2);
+        assertEq(registry.reservedClosures(), 0);
+    }
+
     function testRetirementAttendanceRequiresAuthenticatedEffectAndRespectsDeadline() public {
         (bytes32 first,) = _six();
         bytes32 decision = bytes32("attendance");
-        bytes32 digest = gateway.requestRetirement(first, decision, 1, bytes32("evidence"));
+        bytes32 digest = gateway.requestRetirement(first, decision, 1, bytes32("evidence"), uint64(block.timestamp));
         uint64 deadline = uint64(block.timestamp + 7 days);
         assertEq(gateway.retirementAttendance(decision, deadline), 0);
         gateway.relayEnvelope(digest);
@@ -740,7 +790,7 @@ contract GatewayPortsTest is Test {
         (bytes32 first,) = _six();
         vm.prank(address(0x123));
         vm.expectRevert();
-        gateway.requestRetirement(first, bytes32("no"), 1, keccak256("security evidence"));
+        gateway.requestRetirement(first, bytes32("no"), 1, keccak256("security evidence"), uint64(block.timestamp));
         (bool ok,) =
             address(gateway).call(abi.encodeWithSignature("execute(address,bytes)", address(registry), bytes("")));
         assertFalse(ok);
@@ -829,7 +879,7 @@ contract GatewayPortsTest is Test {
 
     function testRecoveryRebindsPendingRetirementAndPreventsOldReceipts() public {
         (bytes32 poolId,) = _six();
-        bytes32 digest = gateway.requestRetirement(poolId, bytes32("cutover"), 1, bytes32("incident"));
+        bytes32 digest = gateway.requestRetirement(poolId, bytes32("cutover"), 1, bytes32("incident"), uint64(block.timestamp));
         gateway.relayEnvelope(digest);
         ReceivedAdapterFixture next = new ReceivedAdapterFixture(address(gateway), REMOTE);
         catalogue.publishChainReceiver(REMOTE, address(next), address(next).codehash);
@@ -948,7 +998,7 @@ contract GatewayPortsTest is Test {
         ReceivedAdapterFixture next = new ReceivedAdapterFixture(address(gateway), REMOTE);
         catalogue.publishChainReceiver(REMOTE, address(next), address(next).codehash);
         _action(G.Action.AdmitChainReceiver, abi.encode(REMOTE, address(next), address(next).codehash));
-        bytes32 digest = gateway.requestRetirement(first, bytes32("after rotation"), 1, bytes32("incident"));
+        bytes32 digest = gateway.requestRetirement(first, bytes32("after rotation"), 1, bytes32("incident"), uint64(block.timestamp));
         assertEq(gateway.receiverAtRequest(digest), address(adapter));
         gateway.relayEnvelope(digest);
         assertEq(next.dispatches(), 0);
@@ -962,7 +1012,7 @@ contract GatewayPortsTest is Test {
 
     function testFinalAckAfterTransportReplacementRequiresOriginalReceivedProof() public {
         (bytes32 first,) = _six();
-        bytes32 digest = gateway.requestRetirement(first, bytes32("oldtransport"), 1, keccak256("security evidence"));
+        bytes32 digest = gateway.requestRetirement(first, bytes32("oldtransport"), 1, keccak256("security evidence"), uint64(block.timestamp));
         gateway.relayEnvelope(digest);
         vm.expectRevert();
         catalogue.retireChainReceiver(REMOTE);

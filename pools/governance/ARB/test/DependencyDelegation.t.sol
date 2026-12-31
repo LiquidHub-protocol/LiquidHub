@@ -243,6 +243,21 @@ contract DependencyDelegationTest is CatalogueFixture {
         assertEq(catalogue.dependencyVotingEpoch(),2);
     }
 
+    function testDecisionDeadlineDependenciesExpireAfterFourteenDays() public {
+        _switch(true);
+        (,bytes memory payload) = _dossier();
+        uint256 id = _technical(APPROVE, payload);
+        _yes(id);
+        _finalize(id);
+        uint64 cutoff = gov.proposal(id).eta + 14 days;
+        assertEq(gov.decisionDeadline(id), cutoff);
+        vm.warp(cutoff);
+        vm.expectRevert();
+        gov.execute(id);
+        gov.invalidateProposal(id);
+        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Expired));
+    }
+
     function testCollectiveBallotRecordsExactReusableAddressesAndLeavesPoolUnauthorized() public {
         _switch(true);
         (bytes32 hash,bytes memory payload)=_dossier();

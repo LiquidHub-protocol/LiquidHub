@@ -31,7 +31,6 @@ interface IChainGatewayRegistry {
 
 interface IChainGateway {
     function requestInstallation(bytes32 instanceId) external;
-    function requestRetirement(bytes32 canonicalId, bytes32 decisionId) external;
 }
 
 interface ICatalogueGovernanceViews {
@@ -49,12 +48,13 @@ interface IDevelopmentFundingToken {
     function usdc() external view returns (address);
 }
 
-/// @notice Seat and matured-capital double majority, constitution fixed in code. The company
-/// keeps one permanent Safe seat; no veto, economic setters or arbitrary call.
+/// @notice Binding collective decisions require a double majority of seats and matured capital.
+/// The founding company holds one permanent seat. Its voting wallet must be distinct from the
+/// company Safe. The seat grants no veto, authority to set economic terms or arbitrary call rights.
 contract TechnicalGovernance is ReentrancyGuard {
     error ValidationUnavailable();
     uint256 public constant MIN_MEMBERS = 3;
-    uint256 public constant MIN_BINDING_MEMBERS = 100;
+    uint256 public constant MIN_BINDING_MEMBERS = T.MIN_BINDING_MEMBERS;
     uint256 public constant MAX_ATTENDANCE_PAGE = 32;
     uint64 public constant TECHNICAL_DURATION = 7 days;
     uint64 public constant EXECUTION_DELAY = 48 hours;
@@ -116,7 +116,8 @@ contract TechnicalGovernance is ReentrancyGuard {
         Withdrawn,
         Invalidated,
         Cancelled,
-        ExecutionUnavailable
+        ExecutionUnavailable,
+        Expired
     }
 
     struct Proposal {
@@ -449,11 +450,11 @@ contract TechnicalGovernance is ReentrancyGuard {
     }
 
     function support(uint256 id) external {
-        GovernanceBallotLib.support(_ballots, _dependencies(), _policy, id, _voter());
+        GovernanceBallotLib.support(_ballots, id, _voter());
     }
 
     function withdrawProposal(uint256 id) external {
-        GovernanceBallotLib.withdrawProposal(_ballots, _dependencies(), _policy, id, _voter());
+        GovernanceBallotLib.withdrawProposal(_ballots, id, _voter());
     }
 
     function openNextTechnical() external returns (uint256) {
@@ -465,7 +466,9 @@ contract TechnicalGovernance is ReentrancyGuard {
     }
 
     function castVote(uint256 id, uint8 choice) external {
-        GovernanceBallotLib.castVote(_ballots, _dependencies(), id, choice, _voter());
+        uint256 seat = _voter();
+        GovernanceBallotLib.castVote(_ballots, _dependencies(), id, choice, seat);
+        if (seat > 1) membership.recordVoteActivity(seat);
     }
 
     function finalize(uint256 id) external nonReentrant {
@@ -473,7 +476,7 @@ contract TechnicalGovernance is ReentrancyGuard {
     }
 
     function restartTied(uint256 id) external returns (uint256) {
-        return GovernanceBallotLib.restartTied(_ballots, _dependencies(), _policy, id);
+        return GovernanceBallotLib.restartTied(_ballots, id);
     }
 
     function execute(uint256 id) external nonReentrant {
@@ -534,7 +537,9 @@ contract TechnicalGovernance is ReentrancyGuard {
     }
 
     function castChallengeVote(uint256 id, bool cancel) external {
-        GovernanceBallotLib.castChallengeVote(_ballots, _dependencies(), _policy, id, cancel, _voter());
+        uint256 seat = _voter();
+        GovernanceBallotLib.castChallengeVote(_ballots, _dependencies(), _policy, id, cancel, seat);
+        if (seat > 1) membership.recordVoteActivity(seat);
     }
 
     function resolveChallenge(uint256 id) external nonReentrant {
@@ -542,11 +547,6 @@ contract TechnicalGovernance is ReentrancyGuard {
     }
 
     function assertDecisionValid(uint256 id) external view {
-        Proposal storage p = _ballots._proposals[id];
-        if (p.action != T.Action.AuthorizeInstance) {
-            GovernanceBallotLib.assertDecisionValid(_ballots, _dependencies(), _policy, id);
-            return;
-        }
         // Reuse the exact opening gate after a ballot starts. A subsequently
         // suspended dependency must invalidate the proposal publicly instead
         // of leaving an adopted but unexecutable authorization in the queue.
@@ -652,10 +652,13 @@ contract TechnicalGovernance is ReentrancyGuard {
             membership.membershipEpoch(seat), walletRotationNonce[seat]));
     }
 
+    /// With no active proposal, report the seat's ordinary clock. Only a
+    /// current founder factory ballot or a verified linked step waives it.
+    /// Discussion, eligibility and voting slots still apply.
     function nextTechnicalOpening(uint256 seat) external view returns (uint64) {
-        if (seat == 1 && founderFactoryPhaseActive()) return 0;
-        uint64 last = _ballots.lastAuthorOpening[seat];
-        return last == 0 ? 0 : last + GovernanceBallotLib.AUTHOR_INTERVAL;
+        uint256 id = _ballots.activeTechnicalProposal[seat];
+        if (_ballots._proposals[id].founderFactory && _ballots.founderBallotEpoch[id] == _ballots.founderEpoch) return 0;
+        return GovernanceBallotLib.authorDeadline(_ballots, seat);
     }
 
     function createProtectionSnapshot() external returns (uint256 id) {
@@ -695,8 +698,19 @@ contract TechnicalGovernance is ReentrancyGuard {
         );
     }
 
+    /// Exclusive deadline for reopening, finalization or execution. Zero means no binding deadline.
+    function decisionDeadline(uint256 id) external view returns (uint64) {
+        uint64 reopen = _ballots.poolReopenUntil[id];
+        if (reopen != 0 || _ballots._proposals[id].result == Result.Tie) return reopen;
+        return GovernanceExecutionLib.decisionDeadline(
+            _ballots._proposals[id], _policy, GovernanceBallotLib.deadline(_ballots, electorateSnapshots, id)
+        );
+    }
+
     function proposal(uint256 id) external view returns (Proposal memory) {
-        return _ballots._proposals[id];
+        Proposal memory p = _ballots._proposals[id];
+        p.end = GovernanceBallotLib.deadline(_ballots, electorateSnapshots, id);
+        return p;
     }
 
     function readyCount() external view returns (uint256) {

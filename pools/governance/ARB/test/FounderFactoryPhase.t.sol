@@ -18,18 +18,21 @@ contract FounderFactoryPhaseTest is CatalogueFixture {
     }
 
     function _mockPrerequisite(bytes32 candidate) internal {
-        bytes memory payload = abi.encode(candidate);
-        vm.mockCall(address(catalogue), abi.encodeWithSelector(catalogue.validateAction.selector,
-            T.Action.AdmitAssetConfiguration, payload), abi.encode());
-        GovernanceAdmissionRegistry admissions = catalogue.admissionRegistry();
         uint256 nonce=uint256(candidate)>=1000?uint256(candidate)-1000:uint256(candidate);
+        _mockStep(T.Action.AdmitAssetConfiguration, abi.encode(candidate), _request(nonce));
+    }
+
+    function _mockStep(T.Action action, bytes memory payload, T.InstanceRequest memory request) private {
+        vm.mockCall(address(catalogue), abi.encodeWithSelector(catalogue.validateAction.selector,
+            action, payload), abi.encode());
+        GovernanceAdmissionRegistry admissions = catalogue.admissionRegistry();
         vm.mockCall(address(admissions.treasuryInstallationGuard()),abi.encodeWithSelector(
             admissions.treasuryInstallationGuard().assertPoolPrerequisite.selector,address(catalogue),
-            T.Action.AdmitAssetConfiguration,payload,_request(nonce)),abi.encode());
+            action,payload,request),abi.encode());
         vm.mockCall(address(admissions), abi.encodeWithSelector(admissions.candidateChain.selector,
-            T.Action.AdmitAssetConfiguration, payload), abi.encode(block.chainid));
+            action, payload), abi.encode(request.chainId));
         vm.mockCall(address(catalogue), abi.encodeWithSelector(catalogue.applyGovernanceAction.selector,
-            T.Action.AdmitAssetConfiguration), abi.encode());
+            action), abi.encode());
     }
 
     function _propose(uint256 nonce) internal returns (uint256 id) {
@@ -58,6 +61,208 @@ contract FounderFactoryPhaseTest is CatalogueFixture {
         assertEq(gov.openNextTechnical(), id);
         for (uint256 i; gov.proposal(id).start == 0 && i < 4; ++i) gov.processElectorate(id, 32);
         assertGt(gov.proposal(id).start, 0);
+    }
+
+    // Isolate the seat clock from external proof construction. The two market
+    // fork scenarios exercise the catalogue, evidence and installation together.
+    function _step(T.Action action, uint256 candidate, T.InstanceRequest memory request, bytes4 fault)
+        private returns (uint256)
+    {
+        bytes memory payload = abi.encode(candidate);
+        _mockStep(action, payload, request);
+        if (fault != bytes4(0)) vm.expectRevert(fault);
+        vm.prank(alice);
+        return gov.proposeFactoryPrerequisite(action, payload, bytes32("same public label"), request);
+    }
+
+    function _adoptStep(uint256 id) private {
+        _advance(48 hours - 1);
+        assertEq(gov.openNextTechnical(), 0);
+        _advance(1);
+        assertEq(_openReady(), id);
+        assertFalse(gov.proposal(id).founderFactory);
+        assertEq(gov.proposal(id).recusedSeat, gov.memberSeat(alice));
+        assertEq(gov.proposal(id).end, gov.proposal(id).start + 7 days);
+        _yes(id);
+        _finalize(id);
+        assertEq(gov.proposal(id).eta, gov.proposal(id).end + 48 hours);
+        _advance(48 hours);
+    }
+
+    function testDossierOnlyExecutedDistinctStepsCanFollowBeforeThirtyDays() public {
+        _grow(97);
+        T.InstanceRequest memory request = _request(901);
+        uint256 seat = gov.memberSeat(alice);
+        uint256 first = _step(T.Action.AdmitNetworkPolicy, 1, request, 0);
+        _adoptStep(first);
+        uint256 ordinary = gov.proposal(first).start + 30 days;
+        assertEq(gov.nextTechnicalOpening(seat), ordinary);
+        _step(T.Action.AdmitChainReceiver, 2, request, GovernanceBallotLib.InvalidTiming.selector);
+        gov.execute(first);
+        _step(T.Action.AdmitNetworkPolicy, 3, request, GovernanceBallotLib.InvalidTiming.selector);
+        uint256 draft = _step(T.Action.AdmitChainReceiver, 4, request, 0);
+        assertEq(gov.nextTechnicalOpening(seat), 0);
+        _step(T.Action.AdmitAssetConfiguration, 5, request, GovernanceBallotLib.InvalidProposal.selector);
+        vm.prank(alice);
+        gov.withdrawProposal(draft);
+        assertEq(gov.nextTechnicalOpening(seat), ordinary);
+        uint256 second = _step(T.Action.AdmitChainReceiver, 6, request, 0);
+        _adoptStep(second);
+        assertEq(gov.proposal(second).start, gov.proposal(first).start + 11 days);
+        gov.execute(second);
+        _step(T.Action.AdmitNetworkPolicy, 7, request, GovernanceBallotLib.InvalidTiming.selector);
+        uint256 third = _step(T.Action.AdmitAssetConfiguration, 8, request, 0);
+        _adoptStep(third);
+        gov.execute(third);
+        assertEq(gov.nextTechnicalOpening(seat), gov.proposal(third).start + 30 days);
+    }
+
+    function testDossierSameLabelCannotShortenAnotherRequestOrOrdinaryVote() public {
+        _grow(97);
+        T.InstanceRequest memory request = _request(902);
+        uint256 first = _step(T.Action.AdmitNetworkPolicy, 1, request, 0);
+        _adoptStep(first);
+        gov.execute(first);
+        request.rpcReportDigest = keccak256("changed report");
+        _step(T.Action.AdmitAssetConfiguration, 2, request, GovernanceBallotLib.InvalidProposal.selector);
+        request = _request(903);
+        _step(T.Action.AdmitAssetConfiguration, 3, request, GovernanceBallotLib.InvalidTiming.selector);
+        request.configurationHash = keccak256("another configuration");
+        _step(T.Action.AdmitAssetConfiguration, 4, request, GovernanceBallotLib.InvalidTiming.selector);
+        vm.prank(alice);
+        uint256 other = gov.propose(T.Action.Orientation, abi.encode(bytes32("direction")), bytes32("same public label"));
+        vm.prank(bob);
+        gov.support(other);
+        vm.warp(gov.proposal(first).start + 30 days - 1);
+        assertEq(_openReady(), 0);
+        _advance(1);
+        assertEq(_openReady(), other);
+    }
+
+    function testDossierInterveningApprovalPreservesExactRequestAndTwoSupports() public {
+        _grow(97);
+        _prepareModel(MODEL, T.Profile.EXPOSED);
+        vm.prank(founder);
+        catalogue.setDependencyVoting(true);
+        T.InstanceRequest memory request = _request("intervening", MODEL, 500);
+        bytes32 hash = catalogue.publishConfiguration(_unitConfiguration(request.instanceId, MODEL, 500));
+        uint256 first = _step(T.Action.AdmitNetworkPolicy, 1, request, 0);
+        _adoptStep(first);
+        gov.execute(first);
+        bytes memory payload = abi.encode(MODEL, hash, catalogue.dependencyVotingEpoch(),
+            addressReview.dossierDependencyDigest(MODEL, hash));
+        vm.prank(alice);
+        uint256 addresses = gov.propose(T.Action.ApproveDossierDependencies, payload, bytes32("address evidence"));
+        assertEq(gov.proposal(addresses).supportCount, 0);
+        vm.prank(bob);
+        gov.support(addresses);
+        assertFalse(gov.proposal(addresses).queued);
+        vm.prank(founderVoter);
+        gov.support(addresses);
+        assertEq(_openReady(), addresses);
+        assertEq(gov.proposal(addresses).start, gov.proposal(first).eta);
+        _yes(addresses);
+        _finalize(addresses);
+        _advance(48 hours);
+        gov.execute(addresses);
+        bytes32 instance = request.instanceId;
+        request.instanceId = bytes32("another");
+        _step(T.Action.AdmitAssetConfiguration, 2, request, GovernanceBallotLib.InvalidTiming.selector);
+        request.instanceId = instance;
+        uint256 last = _step(T.Action.AdmitAssetConfiguration, 3, request, 0);
+        _adoptStep(last);
+        gov.execute(last);
+    }
+
+    function testDossierRejectedStepDoesNotUnlockTheNextDecision() public {
+        _grow(97);
+        T.InstanceRequest memory request = _request(904);
+        uint256 first = _step(T.Action.AdmitNetworkPolicy, 1, request, 0);
+        _advance(48 hours);
+        assertEq(_openReady(), first);
+        vm.prank(bob);
+        gov.castVote(first, 2);
+        _finalize(first);
+        assertEq(uint8(gov.proposal(first).result), uint8(TechnicalGovernance.Result.Rejected));
+        _step(T.Action.AdmitChainReceiver, 2, request, GovernanceBallotLib.InvalidTiming.selector);
+    }
+
+    function _founderOrientation(bytes32 slug) private returns (uint256 id) {
+        vm.prank(founderVoter);
+        id = gov.propose(T.Action.Orientation, abi.encode(slug), slug);
+        vm.prank(alice);
+        gov.support(id);
+    }
+
+    function _startFounderClock() private returns (uint256 deadline) {
+        uint256 first = _founderOrientation("first");
+        assertEq(_openReady(), first);
+        deadline = gov.proposal(first).start + 30 days;
+        assertEq(gov.nextTechnicalOpening(1), deadline);
+        _yes(first);
+        _finalize(first);
+        assertEq(gov.nextTechnicalOpening(1), deadline);
+    }
+
+    function testFounderClockOnlyWaivedForTheActualFactoryProposal() public {
+        uint256 deadline = _startFounderClock();
+        uint256 draft = _propose(9);
+        assertTrue(gov.proposal(draft).founderFactory);
+        assertEq(gov.nextTechnicalOpening(1), 0);
+        _advance(48 hours - 1);
+        assertEq(gov.openNextTechnical(), 0);
+        vm.prank(founderVoter);
+        gov.withdrawProposal(draft);
+        assertEq(gov.nextTechnicalOpening(1), deadline);
+        uint256 second = _founderOrientation("second");
+        assertEq(gov.nextTechnicalOpening(1), deadline);
+        vm.warp(deadline - 1);
+        assertEq(gov.openNextTechnical(), 0);
+        assertEq(gov.proposal(second).start, 0);
+        _advance(1);
+        assertEq(_openReady(), second);
+        assertEq(gov.proposal(second).start, deadline);
+    }
+
+    function testFounderClockUsesLiveMandatesAndRejectsPriorEpoch() public {
+        uint256 deadline = _startFounderClock();
+        _grow(96);
+        uint256 stale = _propose(91);
+        assertEq(gov.nextTechnicalOpening(1), 0);
+        _growFrom(96, 1);
+        assertFalse(gov.founderFactoryPhaseActive());
+        assertEq(gov.nextTechnicalOpening(1), deadline);
+        vm.prank(_fixtureWallet(96));
+        members.resign();
+        assertEq(members.seatCount(), 100);
+        assertEq(gov.liveMandates(), 99);
+        assertTrue(gov.founderFactoryPhaseActive());
+        assertEq(gov.nextTechnicalOpening(1), deadline);
+        gov.openNextTechnical();
+        assertEq(uint8(gov.proposal(stale).result), uint8(TechnicalGovernance.Result.Cancelled));
+        uint256 current = _propose(92);
+        assertEq(gov.nextTechnicalOpening(1), 0);
+        _open(current);
+        assertLt(gov.proposal(current).start, deadline);
+        assertTrue(gov.proposal(current).founderFactory);
+    }
+
+    function testDecisionDeadlineFounderPrerequisiteRequiresFreshVote() public {
+        uint256 id = _propose(567);
+        _open(id);
+        vm.prank(founderVoter);
+        gov.castVote(id, 1);
+        vm.warp(gov.proposal(id).end);
+        gov.finalize(id);
+        uint64 cutoff = gov.proposal(id).eta + 30 days;
+        assertEq(gov.decisionDeadline(id), cutoff);
+        vm.warp(cutoff);
+        vm.expectRevert();
+        gov.execute(id);
+        gov.invalidateProposal(id);
+        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Expired));
+        assertEq(gov.founderFactoryIntentByInstance(bytes32(uint256(567))), bytes32(0));
+        assertGt(_propose(567), id);
     }
 
     function testFounderFactoryAtThreeSeatsHasOneVoteAndNoExternalAttendanceDebt() public {
