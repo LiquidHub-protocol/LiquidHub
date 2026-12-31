@@ -419,6 +419,10 @@ contract NativeStableFactoryForkTest is NativeStableFactoryFixture {
         vm.warp(vm.getBlockTimestamp() + 901);
         vm.roll(vm.getBlockNumber() + 1);
         _investStable(bob, 0, 50e6);
+        vm.warp(vm.getBlockTimestamp() + 901);
+        vm.roll(vm.getBlockNumber() + 1);
+        _freshStableFeeds();
+        _investStable(address(0xDE903), 50e6, 0);
         vm.warp(vm.getBlockTimestamp() + 7 days + 1);
         vm.roll(vm.getBlockNumber() + 1);
         _freshStableFeeds();
@@ -433,6 +437,8 @@ contract NativeStableFactoryForkTest is NativeStableFactoryFixture {
         voting.vote(id, DepositorVoting.Choice.For);
         vm.prank(bob);
         voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(address(0xDE903));
+        voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(voting.getProposal(id).endsAt);
         vm.roll(vm.getBlockNumber() + 1);
         voting.finalize(id);

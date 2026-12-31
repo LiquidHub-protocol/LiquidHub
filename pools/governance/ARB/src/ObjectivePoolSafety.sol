@@ -5,6 +5,7 @@ import {ReentrancyGuard} from "openzeppelin-contracts/contracts/security/Reentra
 import {Math} from "openzeppelin-contracts/contracts/utils/math/Math.sol";
 import {LPPrincipalWitness} from "./LPPrincipalWitness.sol";
 import {IObjectivePoolSafety} from "./interfaces/IObjectivePoolSafety.sol";
+import {IProtectionRecurrence} from "./ModelProtectionHistory.sol";
 
 /// @notice Public observation of fixed positive fault predicates. No arbitrary
 /// call, failure attestation, owner, economic setter or emergency authority.
@@ -36,6 +37,8 @@ contract ObjectivePoolSafety is ReentrancyGuard {
     mapping(bytes32 => Incident) public incidents;
     mapping(address => bool) public principalRatified;
     bytes32[] public incidentIds;
+    // Keyed by the actual fault, not the revision or the keeper's observation id.
+    mapping(bytes32 => uint64) private _recoveredAt;
     error Unauthorized();
     error InvalidEvidence();
     error InsufficientObservationGas();
@@ -152,8 +155,10 @@ contract ObjectivePoolSafety is ReentrancyGuard {
         bytes32 key=keccak256(abi.encode(vault,kind,actor,spender));
         uint256 revision=_revision(s,kind);
         if(!_fault(vault,s,kind,actor,spender)){
-            if(observations[key].first!=0 && _healthy(vault,s) && _positiveRecovery(vault,s,kind,actor,spender))
+            if(observations[key].first!=0 && _healthy(vault,s) && _positiveRecovery(vault,s,kind,actor,spender)) {
+                _recoveredAt[key] = uint64(block.timestamp);
                 delete observations[key];
+            }
             return bytes32(0);
         }
         uint64 window=kind==Kind.CommissionInvariant?COMMISSION_WINDOW:kind==Kind.StrategyInvariant?STRATEGY_WINDOW:0;
@@ -170,6 +175,25 @@ contract ObjectivePoolSafety is ReentrancyGuard {
             incidents[id]=Incident(vault,kind,actor,spender,o.first,revision,category(kind));incidentIds.push(id);
             emit IncidentVerified(id,vault,category(kind),kind);
         }
+    }
+
+    /// @dev The caller also checks present evidence with assertEvidence.
+    /// A timeout, a revision change or an unavailable reader is not recovery.
+    function verifiedRecurrence(bytes32 subject, uint8 reason, bytes32 previous, bytes32 current, uint64 afterTime)
+        external view returns (bool)
+    {
+        if (previous == current || uint256(subject) > type(uint160).max || subject == 0) return false;
+        address vault = address(uint160(uint256(subject)));
+        address module = _poolModule(vault);
+        if (module != address(0)) {
+            return IProtectionRecurrence(module).verifiedRecurrence(subject, reason, previous, current, afterTime);
+        }
+        Incident storage prior = incidents[previous];
+        Incident storage next = incidents[current];
+        if (prior.vault != vault || next.vault != vault || prior.category != reason || next.category != reason
+            || prior.kind == Kind.PrincipalDrain) return false;
+        uint64 recovery = _recoveredAt[keccak256(abi.encode(vault, prior.kind, prior.actor, prior.spender))];
+        return recovery > afterTime && next.first > recovery && next.first <= block.timestamp;
     }
 
     function reportPrincipalDrain(address vault,LPPrincipalWitness.Proof calldata proof) external nonReentrant returns(bytes32 id){

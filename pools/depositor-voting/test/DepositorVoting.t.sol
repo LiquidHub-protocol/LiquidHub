@@ -168,6 +168,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
         voting.vote(id, DepositorVoting.Choice.For);
         vm.prank(bob);
         voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(carol);
+        voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(p.endsAt);
         voting.finalize(id);
     }
@@ -267,6 +269,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
 
     function testSevenDaysExactAndDueQueueCatchupMandatory() public {
         vault.setShares(alice, 1);
+        vault.setShares(bob, 1);
+        vault.setShares(carol, 1);
         vm.warp(vm.getBlockTimestamp() + 7 days - 1);
         assertEq(voting.processMaturities(address(vault), 1), 0);
         vm.prank(alice);
@@ -276,18 +280,20 @@ contract DepositorVotingTest is DepositorVotingFixture {
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(DepositorVoting.MaturitiesPending.selector, 0));
         voting.propose(address(vault), 0, 350, bytes32(0));
-        voting.processMaturities(address(vault), 1);
+        voting.processMaturities(address(vault), 3);
         uint256 id = _propose();
-        assertEq(voting.getProposal(id).electorate, 1);
+        assertEq(voting.getProposal(id).electorate, 3);
     }
 
     function testWithdrawalAndRedepositInvalidateOldQueueGeneration() public {
         vault.setShares(alice, 1);
+        vault.setShares(bob, 1);
+        vault.setShares(carol, 1);
         vm.warp(vm.getBlockTimestamp() + 6 days);
         vault.setShares(alice, 0);
         vault.setShares(alice, 1);
         vm.warp(vm.getBlockTimestamp() + 1 days);
-        assertEq(voting.processMaturities(address(vault), 10), 1);
+        assertEq(voting.processMaturities(address(vault), 10), 3);
         vm.prank(alice);
         vm.expectRevert(DepositorVoting.NotEligible.selector);
         voting.propose(address(vault), 0, 350, bytes32(0));
@@ -298,6 +304,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
 
     function testPositiveBalanceChangesDoNotResetMaturity() public {
         vault.setShares(alice, 1);
+        vault.setShares(bob, 1);
+        vault.setShares(carol, 1);
         vm.warp(vm.getBlockTimestamp() + 6 days);
         vault.setShares(alice, 1e30);
         vm.warp(vm.getBlockTimestamp() + 1 days);
@@ -393,13 +401,19 @@ contract DepositorVotingTest is DepositorVotingFixture {
     }
 
     function testTieRequiresSevenDayReproposalDelay() public {
+        vault.setShares(address(4000), 1);
         _three();
+        voting.processMaturities(address(vault), 1);
         uint256 id = _propose();
         DepositorVoting.Proposal memory p = voting.getProposal(id);
         vm.warp(p.startsAt);
         vm.prank(alice);
         voting.vote(id, DepositorVoting.Choice.For);
         vm.prank(bob);
+        voting.vote(id, DepositorVoting.Choice.Against);
+        vm.prank(carol);
+        voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(address(4000));
         voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(p.endsAt);
         assertEq(uint8(voting.finalize(id)), uint8(DepositorVoting.Outcome.Tie));
@@ -419,6 +433,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
         voting.vote(id, DepositorVoting.Choice.Against);
         vm.prank(bob);
         voting.vote(id, DepositorVoting.Choice.Against);
+        vm.prank(carol);
+        voting.vote(id, DepositorVoting.Choice.For);
         vm.warp(p.endsAt);
         voting.finalize(id);
         vm.prank(alice);
@@ -444,6 +460,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
         voting.vote(active, DepositorVoting.Choice.Against);
         vm.prank(bob);
         voting.vote(active, DepositorVoting.Choice.Against);
+        vm.prank(carol);
+        voting.vote(active, DepositorVoting.Choice.For);
         vm.warp(p.endsAt);
         voting.release(address(vault));
         assertEq(voting.pendingProposal(address(vault)), alternative);
@@ -537,6 +555,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
         voting.vote(id, DepositorVoting.Choice.For);
         vm.prank(bob);
         voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(carol);
+        voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(p.executableAt + 1 days);
         voting.execute(id);
         assertEq(voting.getProposal(id).expiresAt, p.expiresAt);
@@ -586,18 +606,14 @@ contract DepositorVotingTest is DepositorVotingFixture {
         assertEq(uint8(voting.getProposal(id).outcome), uint8(DepositorVoting.Outcome.Invalidated));
     }
 
-    function testSingleEligibleWalletCanVoteAndExecute() public {
+    function testSingleEligibleWalletCannotOpenVote() public {
         vault.setShares(alice, 1);
         vm.warp(vm.getBlockTimestamp() + 7 days);
         voting.processMaturities(address(vault), 1);
-        uint256 id = _propose();
-        DepositorVoting.Proposal memory p = voting.getProposal(id);
-        vm.warp(p.startsAt);
         vm.prank(alice);
-        voting.vote(id, DepositorVoting.Choice.For);
-        vm.warp(p.executableAt);
-        voting.execute(id);
-        assertEq(engine.values(0), 350);
+        vm.expectRevert(DepositorVoting.NotEligible.selector);
+        voting.propose(address(vault), 0, 350, bytes32(0));
+        assertEq(voting.pendingProposal(address(vault)), 0);
     }
 
     function testDnHfExecutionInvalidatesEngineAndIsAtomic() public {
@@ -607,14 +623,20 @@ contract DepositorVotingTest is DepositorVotingFixture {
         registry.admit(address(dnVault), address(dnEngine), address(hedge), model);
         voting.registerPool(address(dnVault), address(dnEngine), address(hedge), model);
         dnVault.setShares(alice, 1);
+        dnVault.setShares(bob, 1);
+        dnVault.setShares(carol, 1);
         vm.warp(vm.getBlockTimestamp() + 7 days);
-        voting.processMaturities(address(dnVault), 1);
+        voting.processMaturities(address(dnVault), 3);
         vm.prank(alice);
         uint256 id = voting.propose(address(dnVault), 4, 3000, bytes32(0));
         DepositorVoting.Proposal memory p = voting.getProposal(id);
         vm.warp(p.startsAt);
         vm.prank(alice);
         voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(bob);
+        voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(carol);
+        voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(p.executableAt);
         dnEngine.setFailInvalidation(true);
         vm.expectRevert(bytes("invalidate"));
@@ -658,6 +680,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
         voting.vote(id, DepositorVoting.Choice.For);
         vm.prank(bob);
         voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(carol);
+        voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(p.endsAt);
         voting.finalize(id);
         vm.warp(applyAt - 1);
@@ -696,8 +720,10 @@ contract DepositorVotingTest is DepositorVotingFixture {
         registry.admit(address(other), address(target), address(0), model);
         voting.registerPool(address(other), address(target), address(0), model);
         other.setShares(alice, 1);
+        other.setShares(bob, 1);
+        other.setShares(carol, 1);
         vm.warp(block.timestamp + 7 days);
-        voting.processMaturities(address(other), 1);
+        voting.processMaturities(address(other), 3);
         vm.prank(alice);
         voting.propose(address(other), 0, 350, bytes32(0));
         assertEq(voting.lastParameterExecution(address(other), 0), 0);
@@ -723,6 +749,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
         voting.vote(id, DepositorVoting.Choice.Against);
         vm.prank(bob);
         voting.vote(id, DepositorVoting.Choice.Against);
+        vm.prank(carol);
+        voting.vote(id, DepositorVoting.Choice.For);
         vm.warp(p.endsAt);
         voting.finalize(id);
         assertEq(voting.lastParameterExecution(address(vault), 0), appliedAt);
@@ -742,6 +770,8 @@ contract DepositorVotingTest is DepositorVotingFixture {
         voting.vote(id, DepositorVoting.Choice.For);
         vm.prank(bob);
         voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(carol);
+        voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(p.expiresAt);
         vm.prank(alice);
         voting.propose(address(vault), 0, 450, bytes32(0));
@@ -751,15 +781,9 @@ contract DepositorVotingTest is DepositorVotingFixture {
 
     function testFuzzQuorum(uint64 n) public view {
         uint256 q = voting.quorum(n);
-        if (n == 0) {
-            assertEq(q, 0);
-            return;
-        }
-        assertGe(q, 1);
-        assertLe(q, n);
-        if (n >= 2) assertGe(q, 2);
+        assertGe(q, 3);
         assertGe(q * 100, uint256(n) * 30);
-        if (q > 2) assertLt((q - 1) * 100, uint256(n) * 30);
+        if (q > 3) assertLt((q - 1) * 100, uint256(n) * 30);
     }
 
     function testFuzzAFullWithdrawalAlwaysRestartsAge(uint32 elapsed) public {
@@ -806,8 +830,9 @@ contract DepositorHfQueueTest is DepositorVotingFixture {
         voting.registerPool(address(dnVault), address(dnEngine), address(hedge), model);
         dnVault.setShares(alice, 1);
         dnVault.setShares(bob, 1);
+        dnVault.setShares(carol, 1);
         vm.warp(vm.getBlockTimestamp() + 7 days);
-        voting.processMaturities(address(dnVault), 2);
+        voting.processMaturities(address(dnVault), 3);
         vm.prank(alice);
         hf = voting.propose(address(dnVault), 4, 3000, bytes32(0));
         vm.prank(bob);
@@ -821,6 +846,8 @@ contract DepositorHfQueueTest is DepositorVotingFixture {
         vm.prank(alice);
         voting.vote(id, DepositorVoting.Choice.For);
         vm.prank(bob);
+        voting.vote(id, DepositorVoting.Choice.For);
+        vm.prank(carol);
         voting.vote(id, DepositorVoting.Choice.For);
         vm.warp(p.endsAt);
         assertEq(uint8(voting.finalize(id)), uint8(DepositorVoting.Outcome.Accepted));
@@ -919,5 +946,89 @@ contract DepositorHfQueueTest is DepositorVotingFixture {
         assertFalse(voting.release(address(dnVault)));
         assertEq(voting.pendingProposal(address(dnVault)), hf);
         assertEq(uint8(voting.getProposal(hf).outcome), uint8(DepositorVoting.Outcome.Accepted));
+    }
+}
+
+contract DepositorHfParticipationTest is DepositorVotingFixture {
+    VotingTargetMock private hedge;
+
+    function _dn(uint256 count) internal {
+        vault = new VotingVaultMock(voting);
+        hedge = new VotingTargetMock(address(voting), address(vault), address(0), true);
+        engine = new VotingTargetMock(address(voting), address(vault), address(hedge), true);
+        registry.admit(address(vault), address(engine), address(hedge), model);
+        voting.registerPool(address(vault), address(engine), address(hedge), model);
+        for (uint256 i; i < count; ++i) vault.setShares(address(uint160(1000+i)), 1);
+        vm.warp(vm.getBlockTimestamp() + 7 days);
+        voting.processMaturities(address(vault), count);
+    }
+
+    function _cast(uint256 id, uint256 i, DepositorVoting.Choice choice) internal {
+        vm.prank(address(uint160(1000+i)));
+        voting.vote(id, choice);
+    }
+
+    function testTwoMatureWalletsCannotOpenAnySetting() public {
+        _dn(2);
+        assertEq(voting.quorum(2), 3);
+        vm.startPrank(address(1000));
+        for (uint8 parameter; parameter < 5; ++parameter) {
+            (,uint32 minimum,,,,) = voting.parameterBounds(address(vault), parameter);
+            vm.expectRevert(DepositorVoting.NotEligible.selector);
+            voting.propose(address(vault), parameter, minimum, bytes32(0));
+            assertEq(voting.queuedSetting(address(vault), parameter), 0);
+        }
+        vm.stopPrank();
+    }
+
+    function testEverySettingNeedsThreeExpressedVotesAndNeverReducesThirtyPercent() public {
+        _dn(3);
+        for (uint8 parameter; parameter < 5; ++parameter) {
+            (,uint32 minimum,,,,) = voting.parameterBounds(address(vault), parameter);
+            vm.prank(address(1000));
+            uint256 id = voting.propose(address(vault), parameter, minimum, bytes32(0));
+            DepositorVoting.Proposal memory p = voting.getProposal(id);
+            vm.warp(p.startsAt);
+            _cast(id,0,DepositorVoting.Choice.For);
+            _cast(id,1,DepositorVoting.Choice.For);
+            _cast(id,2,DepositorVoting.Choice.Abstain);
+            vm.warp(p.endsAt);
+            assertEq(uint8(voting.finalize(id)),uint8(DepositorVoting.Outcome.NoQuorum));
+        }
+        assertEq(hedge.values(4),5000);
+        assertEq(voting.quorum(10),3);
+        assertEq(voting.quorum(11),4);
+        assertEq(voting.quorum(20),6);
+    }
+
+    function testQueuedOrdinarySettingLosingThirdWalletIsReleased() public {
+        _dn(3);
+        vm.prank(address(1000));
+        uint256 id = voting.propose(address(vault), 0, 350, bytes32(0));
+        vm.prank(address(1001));
+        uint256 waiting = voting.propose(address(vault), 2, 2500, bytes32(0));
+        vault.setShares(address(1002), 0);
+        vm.warp(voting.getProposal(id).endsAt);
+        voting.finalize(id);
+        assertTrue(voting.release(address(vault)));
+        assertFalse(voting.release(address(vault)));
+        assertEq(uint8(voting.getProposal(waiting).outcome),uint8(DepositorVoting.Outcome.Invalidated));
+        assertEq(voting.queuedAuthor(address(vault), address(1001)),0);
+        assertEq(voting.queuedSetting(address(vault),2),0);
+        assertEq(voting.pendingProposal(address(vault)),0);
+    }
+
+    function testQueuedHfLosingThirdWalletDoesNotBlockOtherSettings() public {
+        _dn(3);
+        vm.prank(address(1000));
+        uint256 id = voting.propose(address(vault), 0, 350, bytes32(0));
+        vm.prank(address(1001));
+        uint256 hf = voting.propose(address(vault), 4, 3000, bytes32(0));
+        vault.setShares(address(1002), 0);
+        vm.warp(voting.getProposal(id).endsAt);
+        voting.release(address(vault));
+        assertEq(uint8(voting.getProposal(hf).outcome),uint8(DepositorVoting.Outcome.Invalidated));
+        assertEq(voting.pendingProposal(address(vault)),0);
+        assertEq(voting.queuedSetting(address(vault),4),0);
     }
 }

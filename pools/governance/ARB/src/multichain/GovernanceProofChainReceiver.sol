@@ -25,6 +25,7 @@ contract GovernanceProofChainReceiver {
     mapping(bytes32=>Incident)public incidents;
     mapping(bytes32=>Clearance)public incidentClearances;
     mapping(bytes32=>bytes32)public latestObjectiveIncident;
+    mapping(bytes32=>uint64)private _firstObservedAt;
     error Unauthorized();error InvalidProof();
     event DispatchAnnounced(bytes32 indexed digest,uint256 indexed target,address indexed executor);
     event IncidentProved(bytes32 indexed pool,uint8 indexed reason,bytes32 evidence,uint64 observedAt);
@@ -75,6 +76,7 @@ contract GovernanceProofChainReceiver {
         bytes32 key=keccak256(abi.encode(pool,reason,evidence));Incident storage old=incidents[key];
         if(!permanent&&observedAt<=_activeClearanceAt(key))revert InvalidProof();
         if(observedAt<=old.observedAt)return false;old.blockHash=p.state.blockHash;old.observedAt=observedAt;old.permanent=permanent;
+        if(_firstObservedAt[key]==0)_firstObservedAt[key]=observedAt;
         latestObjectiveIncident[keccak256(abi.encode(pool,reason))]=evidence;
         emit IncidentProved(pool,reason,evidence,observedAt);return true;
     }
@@ -96,7 +98,10 @@ contract GovernanceProofChainReceiver {
         return root==0?0:c.clearedAt;
     }
     function verifyObjectiveIncident(bytes32 pool,uint8 reason,bytes32 evidence)external view returns(bool){
-        bytes32 key=keccak256(abi.encode(pool,reason,evidence));Incident storage i=incidents[key];
+        return _verifiedIncident(keccak256(abi.encode(pool,reason,evidence)));
+    }
+    function _verifiedIncident(bytes32 key)private view returns(bool){
+        Incident storage i=incidents[key];
         if(i.observedAt==0||(!i.permanent&&i.observedAt<=_activeClearanceAt(key))
             ||(!i.permanent&&block.timestamp-i.observedAt>REVERSIBLE_INCIDENT_TTL))return false;
         (bytes32 root,)=verifier.roots().finalizedStateRoot(remoteChainId,remoteNetwork,i.blockHash);
@@ -106,11 +111,25 @@ contract GovernanceProofChainReceiver {
         return root!=0;
     }
     function verifyObjectiveClearance(bytes32 pool,uint8 reason,bytes32 evidence) external view returns(bool){
-        bytes32 key=keccak256(abi.encode(pool,reason,evidence));
+        return _verifiedClearance(keccak256(abi.encode(pool,reason,evidence)));
+    }
+    function _verifiedClearance(bytes32 key)private view returns(bool){
         Incident storage i=incidents[key];
         Clearance storage c=incidentClearances[key];
         return !i.permanent && c.clearedAt!=0 && c.clearedAt>=i.observedAt && _activeClearanceAt(key)!=0
             && IIrrevocableReceiptRoots(address(verifier.roots())).irrevocableReceiptRoot(remoteChainId,remoteNetwork,c.blockHash);
+    }
+    /// @notice The old fault must have an irrevocable source clearance. A renewed
+    /// proof of an incident already observed before recovery cannot start a new episode.
+    function verifiedRecurrence(bytes32 pool, uint8 reason, bytes32 previous, bytes32 current, uint64 afterTime)
+        external view returns (bool)
+    {
+        if (previous == current || previous == 0 || current == 0 || pool == 0) return false;
+        bytes32 oldKey = keccak256(abi.encode(pool, reason, previous));
+        bytes32 newKey = keccak256(abi.encode(pool, reason, current));
+        uint64 recovery = incidentClearances[oldKey].clearedAt;
+        return recovery > afterTime && _firstObservedAt[newKey] > recovery
+            && _verifiedClearance(oldKey) && _verifiedIncident(newKey);
     }
     function currentObjectiveIncident(bytes32 pool,uint8 reason)external view returns(bytes32){
         return latestObjectiveIncident[keccak256(abi.encode(pool,reason))];

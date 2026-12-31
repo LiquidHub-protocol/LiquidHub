@@ -4,8 +4,10 @@ import {TechnicalGovernance} from "./TechnicalGovernance.sol";
 import {GovernanceExecutionLib} from "./GovernanceExecutionLib.sol";
 import {GovernanceTypes as T} from "./GovernanceTypes.sol";
 import {GovernanceCapitalSnapshots} from "./GovernanceCapitalSnapshots.sol";
+import {ElectorateSnapshots} from "./ElectorateSnapshots.sol";
 
 interface IProposalValidity {
+    function decisionDeadline(uint256 id) external view returns (uint64);
     function assertDecisionValid(uint256 id) external view;
     function assertDecisionValidForOpening(uint256 id) external view;
 }
@@ -23,8 +25,6 @@ library GovernanceBallotLib {
     uint256 private constant MIN_MEMBERS = 3;
     uint256 private constant MIN_BINDING_MEMBERS = 100;
     uint64 private constant TECHNICAL_DURATION = 7 days;
-    uint64 private constant EXECUTION_DELAY = 48 hours;
-    uint64 private constant ATTENDANCE_EXECUTION_WINDOW = 47 days;
     uint256 private constant MAX_TECHNICAL_BALLOTS = 4;
     uint256 private constant MAX_NON_POOL_BALLOTS = 3;
     uint64 internal constant AUTHOR_INTERVAL = 30 days;
@@ -37,6 +37,21 @@ library GovernanceBallotLib {
     error QuorumUnavailable();
     error ValidationUnavailable();
     uint256 internal constant VALIDITY_GAS = 8_000_000;
+
+    // Recorded per proposal, consumed only at an actual opening. A cancelled
+    // draft must never alter the author's ordinary clock or the prior path.
+    struct DossierPath {
+        bytes32 configuration;
+        bytes32 request;
+        uint32 steps;
+        bool expedited;
+    }
+
+    struct AuthorClock {
+        uint256 lastBallot;
+        uint64 nextOpening;
+        mapping(uint256 => DossierPath) path;
+    }
 
     struct State {
         uint64 finalizedTechnicalCount;
@@ -61,7 +76,7 @@ library GovernanceBallotLib {
         mapping(uint256 => uint256) readyPrev;
         uint256[4] _liveTechnical;
         mapping(uint256 => uint256) activeTechnicalProposal;
-        mapping(uint256 => uint64) lastAuthorOpening;
+        mapping(uint256 => AuthorClock) authors;
         mapping(uint256 => TechnicalGovernance.Proposal) _proposals;
         mapping(bytes32 => TechnicalGovernance.Root) roots;
         mapping(bytes32 => bytes32) currentRoot;
@@ -73,6 +88,8 @@ library GovernanceBallotLib {
         mapping(uint256 => T.InstanceRequest) poolRequests;
         uint256 founderEpoch;
         mapping(uint256 => uint256) founderBallotEpoch;
+        // The original tie and its unopened successor share one immutable cutoff.
+        mapping(uint256 => uint64) poolReopenUntil;
     }
     event ProposalCreated(uint256 indexed proposalId, T.Action action, bytes32 indexed root, bytes32 dossierHash);
     event ProposalSupported(uint256 indexed proposalId, uint256 indexed seat, uint8 count);
@@ -107,7 +124,10 @@ library GovernanceBallotLib {
         id = _propose(b, d, policy, action, payload, dossierHash, seat, founderFactory);
         if (action == T.Action.AuthorizeInstance) {
             T.InstanceRequest memory request = abi.decode(payload, (T.InstanceRequest));
-            _recordPoolIntent(b, id, request.instanceId, keccak256(abi.encode(request)));
+            _recordPoolIntent(b, id, request.instanceId, keccak256(abi.encode(request)), request.modelId, request.configurationHash);
+        } else if (action == T.Action.ApproveDossierDependencies) {
+            (bytes32 model, bytes32 configuration) = abi.decode(payload, (bytes32, bytes32));
+            _linkStep(b, id, model, configuration, 0);
         }
     }
 
@@ -125,14 +145,47 @@ library GovernanceBallotLib {
         bytes32 intent = GovernanceExecutionLib.validatePoolPrerequisite(d,action,payload,request);
         id = _propose(b, d, policy, action, payload, dossierHash, seat, initial);
         b.poolRequests[id] = request;
-        _recordPoolIntent(b, id, request.instanceId, intent);
+        _recordPoolIntent(b, id, request.instanceId, intent, request.modelId, request.configurationHash);
     }
 
-    function _recordPoolIntent(State storage b, uint256 id, bytes32 instance, bytes32 intent) private {
+    function _recordPoolIntent(State storage b, uint256 id, bytes32 instance, bytes32 intent, bytes32 model, bytes32 configuration) private {
         _checkCommittedIntent(b, instance, intent);
         b._proposals[id].founderFactoryIntent = intent;
         b._proposals[id].founderFactoryInstance = instance;
+        if (!b._proposals[id].founderFactory) {
+            _linkStep(b, id, model, configuration, intent);
+            if (block.timestamp + POOL_DISCUSSION_MAX <= authorDeadline(b, b._proposals[id].proposerSeat)) {
+                revert InvalidTiming();
+            }
+        }
         emit FounderFactoryIntentBound(instance, intent, id);
+    }
+
+    // The address ballot binds the model and the complete published configuration.
+    // Once a full request is available it must stay identical across every step,
+    // including when an address ballot sits between two prerequisites.
+    function _linkStep(State storage b, uint256 id, bytes32 model, bytes32 configuration, bytes32 request) private {
+        TechnicalGovernance.Proposal storage p = b._proposals[id];
+        AuthorClock storage clock = b.authors[p.proposerSeat];
+        uint256 last = clock.lastBallot;
+        DossierPath storage prior = clock.path[last];
+        bytes32 key = keccak256(abi.encode(model, configuration));
+        DossierPath storage next = clock.path[id];
+        next.configuration = key;
+        next.request = request;
+        next.steps = uint32(1) << uint8(p.action);
+        if (prior.steps == 0 || prior.configuration != key || (prior.steps & next.steps) != 0
+            || b._proposals[last].result != TechnicalGovernance.Result.Executed
+            || b._proposals[last].action == T.Action.AuthorizeInstance
+            || (prior.request != 0 && request != 0 && prior.request != request)) return;
+        next.expedited = true;
+        next.steps |= prior.steps;
+        if (request == 0) next.request = prior.request;
+    }
+
+    function authorDeadline(State storage b, uint256 seat) internal view returns (uint64) {
+        AuthorClock storage clock = b.authors[seat];
+        return clock.path[b.activeTechnicalProposal[seat]].expedited ? 0 : clock.nextOpening;
     }
 
     function _checkCommittedIntent(State storage b, bytes32 instance, bytes32 intent) private view {
@@ -170,17 +223,13 @@ library GovernanceBallotLib {
             // The exact pool is already checked by the catalogue. Its author
             // may open a ballot without finding a second sponsor, after the
             // public discussion window. Other actions retain two supporters.
-            if (!founderFactory && b.lastAuthorOpening[seat] != 0
-                && block.timestamp + POOL_DISCUSSION_MAX <= uint256(b.lastAuthorOpening[seat]) + AUTHOR_INTERVAL) {
-                revert InvalidTiming();
-            }
             if (!founderFactory) {
                 b.supportOfSeat[id][seat] = true;
                 b._proposals[id].supportCount = 1;
                 emit ProposalSupported(id, seat, 1);
             }
-            _queueTechnical(b, d, policy, id);
-        } else if (seat != b._proposals[id].recusedSeat) _support(b, d, policy, id, seat);
+            _queueTechnical(b, id);
+        } else if (seat != b._proposals[id].recusedSeat) _support(b, id, seat);
     }
 
     function _factoryAction(T.Action action) private pure returns (bool) {
@@ -203,18 +252,14 @@ library GovernanceBallotLib {
 
     function support(
         State storage b,
-        GovernanceExecutionLib.Dependencies memory d,
-        GovernanceExecutionLib.PolicyState storage policy,
         uint256 id,
         uint256 seat
     ) external {
-        _support(b, d, policy, id, seat);
+        _support(b, id, seat);
     }
 
     function withdrawProposal(
         State storage b,
-        GovernanceExecutionLib.Dependencies memory /* d */,
-        GovernanceExecutionLib.PolicyState storage /* policy */,
         uint256 id,
         uint256 seat
     ) external {
@@ -232,8 +277,6 @@ library GovernanceBallotLib {
 
     function _support(
         State storage b,
-        GovernanceExecutionLib.Dependencies memory d,
-        GovernanceExecutionLib.PolicyState storage policy,
         uint256 id,
         uint256 seat
     ) private {
@@ -246,14 +289,12 @@ library GovernanceBallotLib {
         }
         b.supportOfSeat[id][seat] = true;
         ++p.supportCount;
-        if (p.supportCount == 2) _queueTechnical(b, d, policy, id);
+        if (p.supportCount == 2) _queueTechnical(b, id);
         emit ProposalSupported(id, seat, p.supportCount);
     }
 
     function _queueTechnical(
         State storage b,
-        GovernanceExecutionLib.Dependencies memory /* d */,
-        GovernanceExecutionLib.PolicyState storage /* policy */,
         uint256 id
     ) private {
         if (b._proposals[id].queued) revert InvalidProposal();
@@ -290,63 +331,41 @@ library GovernanceBallotLib {
         }
         id = b.readyFirst;
         _removeReady(b, id);
-        b._proposals[id].queued = false;
-        if (b._proposals[id].result != TechnicalGovernance.Result.Pending) return 0;
-        if (b._proposals[id].founderFactory && !_founderMandateValid(b, id)) {
+        TechnicalGovernance.Proposal storage p = b._proposals[id];
+        p.queued = false;
+        if (p.result != TechnicalGovernance.Result.Pending) return 0;
+        if (p.start != 0) revert InvalidTiming();
+        if (p.founderFactory && !_founderMandateValid(b, id)) {
             _terminate(b, d, policy, id, TechnicalGovernance.Result.Cancelled, keccak256("FOUNDER_PHASE_ENDED"));
             return 0;
         }
-        if (_factoryAction(b._proposals[id].action)
-            && !b._proposals[id].continuation) {
-            TechnicalGovernance.Proposal storage pool = b._proposals[id];
-            if (!b.poolReadyForSlot[id] && block.timestamp >= uint256(pool.createdAt) + POOL_DISCUSSION_MAX) {
-                pool.result = TechnicalGovernance.Result.Cancelled;
-                if (b.activeTechnicalProposal[pool.proposerSeat] == id) delete b.activeTechnicalProposal[pool.proposerSeat];
-                _untrack(b, id);
-                emit ProposalCancelled(id, keccak256("POOL_DISCUSSION_EXPIRED"));
-                return 0;
-            }
-            if (block.timestamp < uint256(pool.createdAt) + POOL_DISCUSSION_MIN) {
-                _queueTechnical(b, d, policy, id);
-                return 0;
-            }
-        }
-        uint256 author = b._proposals[id].proposerSeat;
-        if (!b._proposals[id].founderFactory && author != 0 && b.lastAuthorOpening[author] != 0
-            && block.timestamp < uint256(b.lastAuthorOpening[author]) + AUTHOR_INTERVAL) {
-            // A cooling author must not block the rest of the public FIFO.
-            // Moving this entry does not open a ballot or earn a bounty.
-            _queueTechnical(b, d, policy, id);
+        bool discussion = _factoryAction(p.action) && !p.continuation;
+        if (discussion && !b.poolReadyForSlot[id] && block.timestamp >= uint256(p.createdAt) + POOL_DISCUSSION_MAX) {
+            _terminate(b, d, policy, id, TechnicalGovernance.Result.Cancelled, keccak256("POOL_DISCUSSION_EXPIRED"));
             return 0;
         }
-        if (!_open(b, d, policy, id)) {
+        if ((discussion && block.timestamp < uint256(p.createdAt) + POOL_DISCUSSION_MIN)
+            || (!p.founderFactory && block.timestamp < authorDeadline(b, p.proposerSeat))
+            || !_validForOpening(id)) {
             // An unavailable or stale dossier cannot hold the public FIFO.
             // Preserve it for a later retry or objective invalidation, without a bounty.
-            _queueTechnical(b, d, policy, id);
+            _queueTechnical(b, id);
+            return 0;
+        }
+        _processElectorate(b, d, policy, id, 64);
+        if (b.proposalSnapshots[id] == 0 && p.result == TechnicalGovernance.Result.Pending) {
+            _queueTechnical(b, id);
             return 0;
         }
     }
 
-    function _open(
-        State storage b,
-        GovernanceExecutionLib.Dependencies memory d,
-        GovernanceExecutionLib.PolicyState storage policy,
-        uint256 id
-    ) private returns (bool) {
-        TechnicalGovernance.Proposal storage p = b._proposals[id];
-        if (p.start != 0) revert InvalidTiming();
-        if (p.founderFactory && !_founderMandateValid(b, id)) revert InvalidProposal();
+    function _validForOpening(uint256 id) private view returns (bool) {
         // A failed read is never proof that a proposal should be cancelled.
         // Bound its gas and reserve enough to move the head behind ready peers.
         if (gasleft() < VALIDITY_GAS + VALIDITY_GAS / 63 + 400_000) revert ValidationUnavailable();
         try IProposalValidity(address(this)).assertDecisionValidForOpening{gas: VALIDITY_GAS}(id) {}
         catch { return false; }
-        if (p.proposerSeat != 0 && !p.founderFactory) {
-            uint64 previous = b.lastAuthorOpening[p.proposerSeat];
-            if (previous != 0 && block.timestamp < uint256(previous) + AUTHOR_INTERVAL) revert InvalidTiming();
-        }
-        _processElectorate(b, d, policy, id, 64);
-        return b.proposalSnapshots[id] != 0 || p.result != TechnicalGovernance.Result.Pending;
+        return true;
     }
 
     function processElectorate(
@@ -356,7 +375,7 @@ library GovernanceBallotLib {
         uint256 id,
         uint256 maximum
     ) external {
-        // Only _open may initialize preparation after the queue's opening
+        // Only openNextTechnical may initialize preparation after the queue's opening
         // checks. Public callers may resume or refresh that existing work.
         if (b.proposalSnapshots[id] == 0) revert InvalidProposal();
         _processElectorate(b, d, policy, id, maximum);
@@ -384,7 +403,7 @@ library GovernanceBallotLib {
             _terminate(b, d, policy, id, TechnicalGovernance.Result.Cancelled, keccak256("POOL_DISCUSSION_EXPIRED"));
             return;
         }
-        (uint256 snapshotId, uint256 n, uint256 total, bool ready) = d.snapshots.prepareBallot(
+        (uint256 snapshotId, uint256 n,, bool ready) = d.snapshots.prepareBallot(
             id, b.proposalSnapshots[id], maximum, p.action != T.Action.Orientation && !p.founderFactory,
             p.founderFactory, p.recusedSeat
         );
@@ -393,9 +412,7 @@ library GovernanceBallotLib {
         // Once preparation has begun this dossier is outside the FIFO. An
         // unavailable second read must not roll back another proposal's turn.
         // Reserve enough gas for the final validity check and opening.
-        if (gasleft() < VALIDITY_GAS + VALIDITY_GAS / 63 + 400_000) revert ValidationUnavailable();
-        try IProposalValidity(address(this)).assertDecisionValidForOpening{gas: VALIDITY_GAS}(id) {}
-        catch { return; }
+        if (!_validForOpening(id)) return;
         // Ordinary ballots keep their existing three slots. Only a pool
         // authorization may use the fourth, so advisory votes cannot prevent
         // a ready pool from opening throughout its review window.
@@ -406,7 +423,7 @@ library GovernanceBallotLib {
             uint256 i = poolBallot ? (j + MAX_NON_POOL_BALLOTS) % MAX_TECHNICAL_BALLOTS : j;
             TechnicalGovernance.Proposal storage live = b._proposals[b._liveTechnical[i]];
             if (b._liveTechnical[i] == 0 || live.result != TechnicalGovernance.Result.Pending
-                || (live.start != 0 && block.timestamp >= live.end)) { slot = i; break; }
+                || (live.start != 0 && block.timestamp >= deadline(b, d.snapshots, b._liveTechnical[i]))) { slot = i; break; }
         }
         if (slot == limit && !poolBallot) return;
         if (!d.snapshots.markOpened(snapshotId, slot == limit ? 0 : id, p.action == T.Action.AuthorizeInstance)) {
@@ -415,8 +432,14 @@ library GovernanceBallotLib {
         }
         if (poolBallot && !p.continuation) b.poolReadyForSlot[id] = true;
         if (slot == limit) return;
-        _cacheElectorate(b, id, n, total);
-        if (p.proposerSeat != 0 && !p.founderFactory) b.lastAuthorOpening[p.proposerSeat] = uint64(block.timestamp);
+        _cacheElectorate(p, n);
+        if (p.continuation) delete b.poolReopenUntil[id];
+        if (p.proposerSeat != 0 && !p.founderFactory) {
+            AuthorClock storage clock = b.authors[p.proposerSeat];
+            clock.lastBallot = id;
+            clock.nextOpening = uint64(block.timestamp) + AUTHOR_INTERVAL;
+            clock.path[id].expedited = false;
+        }
         TechnicalGovernance.Root storage root = b.roots[p.root];
         if (root.order == 0) root.order = ++b.technicalOpenedCount;
         p.order = root.order;
@@ -428,21 +451,27 @@ library GovernanceBallotLib {
         emit BallotOpened(id, p.start, p.end, p.electorate, p.quorum);
     }
 
-    function _cacheElectorate(State storage b, uint256 id, uint256 n, uint256 /* total */) private {
-        TechnicalGovernance.Proposal storage p = b._proposals[id];
-        // Counting is public on ElectorateSnapshots too. Always initialize from
-        // its completed result, but never rewrite an established ballot quorum.
-        if (p.quorum == 0) {
-            if (p.founderFactory) {
-                p.electorate = 1;
-                p.quorum = 1;
-                return;
-            }
-            uint256 referenceN = n;
-            p.electorate = referenceN;
-            uint256 quorum = (referenceN * (uint8(p.action) >= uint8(T.Action.RecoverWallet) ? 60 : 40) + 99) / 100;
-            p.quorum = quorum < 2 ? 2 : quorum;
+    // Called exactly once, when a completed snapshot gets a voting slot.
+    function _cacheElectorate(TechnicalGovernance.Proposal storage p, uint256 n) private {
+        if (p.founderFactory) {
+            p.electorate = 1;
+            p.quorum = 1;
+            return;
         }
+        p.electorate = n;
+        uint256 quorum = (n * (uint8(p.action) >= uint8(T.Action.RecoverWallet) ? 60 : 40) + 99) / 100;
+        p.quorum = quorum < 2 ? 2 : quorum;
+    }
+
+    // At day seven the original tallies determine the deadline, even without
+    // a keeper. Freeze it before counting the first late vote or closing.
+    function deadline(State storage b, ElectorateSnapshots snapshots, uint256 id) internal view returns (uint64) {
+        TechnicalGovernance.Proposal storage p = b._proposals[id];
+        uint64 end = p.end;
+        if (end == 0 || block.timestamp < end || end != p.start + TECHNICAL_DURATION
+            || p.result != TechnicalGovernance.Result.Pending || p.founderFactory) return end;
+        return snapshots.nearQuorum(b.proposalSnapshots[id], p.action, p.yes + p.no, p.quorum)
+            ? end + 72 hours : end;
     }
 
     function castVote(
@@ -453,6 +482,7 @@ library GovernanceBallotLib {
         uint256 seat
     ) external {
         TechnicalGovernance.Proposal storage p = b._proposals[id];
+        if (block.timestamp >= p.end) p.end = deadline(b, d.snapshots, id);
         if (
             choice < 1 || choice > 3 || p.start == 0 || block.timestamp < p.start || block.timestamp >= p.end
                 || p.result != TechnicalGovernance.Result.Pending || seat == p.recusedSeat
@@ -460,20 +490,22 @@ library GovernanceBallotLib {
                 || (p.founderFactory && (seat != 1 || !_founderMandateValid(b, id)))
         ) revert NotEligible();
         b.voteOfSeat[id][seat] = choice;
-        if (p.action != T.Action.Orientation && !p.founderFactory)
-            d.snapshots.castCapitalVote(b.proposalSnapshots[id], seat, choice, false);
-        // Orientation and Development do not change protocol configuration.
-        // Even a funded project can pay its own sponsor, so neither action
-        // creates exclusion debt or individual attendance records.
-        if (p.action != T.Action.Orientation && p.action != T.Action.Development && !p.founderFactory) {
-            if (p.order > b.closedTechnicalCount) {
-                d.snapshots.recordParticipation(seat, d.membership.membershipEpoch(seat), p.order);
-            }
-        }
         if (choice == 1) ++p.yes;
         else if (choice == 2) ++p.no;
         else ++p.abstain;
+        if (p.action != T.Action.Orientation && !p.founderFactory) {
+            bool first = d.snapshots.recordBindingVote(b.proposalSnapshots[id], seat, choice,
+                p.action, p.order > b.closedTechnicalCount ? p.order : 0, p.yes + p.no, p.quorum);
+            if (first && p.end == p.start + TECHNICAL_DURATION && block.timestamp + 1 days > p.end) {
+                p.end = uint64(block.timestamp) + 1 days;
+            }
+        }
         emit VoteCast(id, seat, msg.sender, choice);
+    }
+
+    function _expired(uint256 id) private view returns (bool) {
+        uint64 until = IProposalValidity(address(this)).decisionDeadline(id);
+        return until != 0 && block.timestamp >= until;
     }
 
     function finalize(
@@ -483,12 +515,17 @@ library GovernanceBallotLib {
         uint256 id
     ) external {
         TechnicalGovernance.Proposal storage p = b._proposals[id];
+        p.end = deadline(b, d.snapshots, id);
         if (p.start == 0 || block.timestamp < p.end || p.result != TechnicalGovernance.Result.Pending) {
             revert InvalidTiming();
         }
-        (bool complete, uint256 n, uint256 total,) = d.snapshots.status(b.proposalSnapshots[id]);
+        // The completed electorate and quorum were frozen when voting opened.
+        (bool complete,, uint256 total,) = d.snapshots.status(b.proposalSnapshots[id]);
         if (!complete) revert InvalidTiming();
-        _cacheElectorate(b, id, n, total);
+        if (_expired(id)) {
+            _terminate(b, d, policy, id, TechnicalGovernance.Result.Expired, 0);
+            return;
+        }
         if (policy.reviews[p.root].result == 1) revert InvalidTiming();
         bool invalid = p.order != 0 && total < (p.founderFactory ? 1
             : (p.action == T.Action.Orientation ? MIN_MEMBERS : MIN_BINDING_MEMBERS));
@@ -498,6 +535,10 @@ library GovernanceBallotLib {
         if (!d.snapshots.canFinalizeOrder(first, p.order)) revert InvalidTiming();
         b._attendanceInvalid[id] = invalid || p.founderFactory;
         bool rewardable = GovernanceExecutionLib.finalizeResult(p, d, invalid, b.proposalSnapshots[id], id);
+        if (p.result == TechnicalGovernance.Result.Tie && p.action == T.Action.AuthorizeInstance) {
+            // One fresh ballot at most. A second tie releases the market immediately.
+            b.poolReopenUntil[id] = p.continuation ? p.finalizedAt : p.start + AUTHOR_INTERVAL + POOL_DISCUSSION_MAX;
+        }
         if (p.order != 0) b.finalizedOrder[p.order] = true;
         _advanceFinalized(b);
         if (p.result != TechnicalGovernance.Result.Tie && b.activeTechnicalProposal[p.proposerSeat] == id) {
@@ -505,14 +546,16 @@ library GovernanceBallotLib {
         }
         _settleAttendance(b, d, policy, id, 32);
         _maybeUntrack(b, id);
-        emit BallotFinalized(id, p.result, p.eta, p.yes, p.no, p.abstain);
+        _emitResult(id, p);
         if (p.order != 0 && !invalid && rewardable) _reward(b, d, policy, 1, keccak256(abi.encode("finalize", p.root)));
+    }
+
+    function _emitResult(uint256 id, TechnicalGovernance.Proposal storage p) private {
+        emit BallotFinalized(id, p.result, p.eta, p.yes, p.no, p.abstain);
     }
 
     function restartTied(
         State storage b,
-        GovernanceExecutionLib.Dependencies memory d,
-        GovernanceExecutionLib.PolicyState storage policy,
         uint256 id
     ) external returns (uint256 next) {
         TechnicalGovernance.Proposal storage p = b._proposals[id];
@@ -527,10 +570,14 @@ library GovernanceBallotLib {
         b._proposals[next].founderFactoryInstance = p.founderFactoryInstance;
         if(T.poolPrerequisite(p.action)) b.poolRequests[next]=b.poolRequests[id];
         b.proposalAuthor[next] = b.proposalAuthor[id];
-        if (p.proposerSeat != 0) b.activeTechnicalProposal[p.proposerSeat] = next;
+        b.activeTechnicalProposal[p.proposerSeat] = next;
+        // The tied step must still wait. Carry the original dossier through the replay.
+        AuthorClock storage clock = b.authors[p.proposerSeat];
+        clock.path[next] = clock.path[id];
         b._proposals[next].continuation = true;
+        b.poolReopenUntil[next] = b.poolReopenUntil[id];
         b._proposals[next].supportCount = p.founderFactory ? 0 : (_factoryAction(p.action) ? 1 : 2);
-        _queueTechnical(b, d, policy, next);
+        _queueTechnical(b, next);
         _maybeUntrack(b, id);
     }
 
@@ -549,18 +596,9 @@ library GovernanceBallotLib {
         assertDecisionValid(b, d, policy, id);
         // Only execution commits a shared instance. Publishing a draft cannot reserve another member's ID.
         if (T.poolPrerequisite(p.action)) b.founderIntentByInstance[p.founderFactoryInstance] = p.founderFactoryIntent;
-        // The waiver has the same effect whether execution or settlement is mined first.
-        if (block.timestamp >= uint256(p.eta) + ATTENDANCE_EXECUTION_WINDOW) b._attendanceInvalid[id] = true;
         p.result = TechnicalGovernance.Result.Executed;
         bytes32 decision = keccak256(abi.encode(address(this), id, p.root));
-        if (p.action == T.Action.SetPoolCapacity) {
-            (uint256 chain, bytes32 pool, uint8 tier) = abi.decode(p.payload,(uint256,bytes32,uint8));
-            if (chain == block.chainid) {
-                address vault = address(uint160(uint256(pool)));
-                GovernanceExecutionLib.applyCapacityChange(d.registry, vault, tier, p.order);
-            }
-        }
-        GovernanceExecutionLib.executeAction(d, p.action, p.payload, decision, p.eta, b.rotationConsent);
+        GovernanceExecutionLib.executeAction(d, p.action, p.payload, decision, p.eta, p.order);
         if (p.action == T.Action.Development) GovernanceExecutionLib.settleProject(policy, p.payload);
         _settleAttendance(b, d, policy, id, 32);
         _maybeUntrack(b, id);
@@ -576,7 +614,7 @@ library GovernanceBallotLib {
         bytes32 reason,
         uint256 seat
     ) external {
-        if (b._proposals[id].founderFactory) revert InvalidProposal();
+        if (b._proposals[id].founderFactory || _expired(id)) revert InvalidProposal();
         GovernanceExecutionLib.supportChallenge(
             policy, b._proposals[id], id, d.snapshots, b.proposalSnapshots[id], seat, reason
         );
@@ -608,8 +646,6 @@ library GovernanceBallotLib {
         _releaseReview(d, p);
         if (cancelled) {
             _terminate(b, d, policy, id, TechnicalGovernance.Result.Cancelled, policy.reviews[p.root].reason);
-        } else if (p.result == TechnicalGovernance.Result.Adopted && p.action != T.Action.SetPoolCapacity) {
-            p.eta = uint64(block.timestamp) + EXECUTION_DELAY;
         }
         _reward(b, d, policy, 1, keccak256(abi.encode("challenge-finalize", p.root)));
     }
@@ -622,7 +658,7 @@ library GovernanceBallotLib {
     ) public view {
         TechnicalGovernance.Proposal storage p = b._proposals[id];
         if (p.dossierHash == 0) revert InvalidProposal();
-        if (p.action == T.Action.SetPoolCapacity && p.eta != 0 && block.timestamp >= T.capacityDeadline(p.eta)) {
+        if (_expired(id)) {
             revert InvalidProposal();
         }
         if (p.founderFactory && !_founderMandateValid(b, id)) revert InvalidProposal();
@@ -646,6 +682,10 @@ library GovernanceBallotLib {
                 || (p.result != TechnicalGovernance.Result.Pending && p.result != TechnicalGovernance.Result.Adopted
                     && !(p.result == TechnicalGovernance.Result.Tie && b.roots[p.root].currentBallot == id))
         ) revert InvalidProposal();
+        if (_expired(id)) {
+            _terminate(b, d, policy, id, TechnicalGovernance.Result.Expired, 0);
+            return;
+        }
         // Caller-selected gas cannot manufacture a failed validation. Unknown
         // errors, Panic, empty/OOG responses and near-exhausted validation are
         // unavailable evidence, never an objective cancellation or bounty.
@@ -681,6 +721,7 @@ library GovernanceBallotLib {
             result = TechnicalGovernance.Result.ExecutionUnavailable;
         }
         if (policy.reviews[p.root].result == 1) _releaseReview(d, p);
+        p.end = deadline(b, d.snapshots, id);
         p.result = result;
         if (p.queued) _removeReady(b, id);
         p.queued = false;
@@ -689,14 +730,15 @@ library GovernanceBallotLib {
         if (policy.reviews[p.root].result == 1) policy.reviews[p.root].result = 4;
         if (b.activeTechnicalProposal[p.proposerSeat] == id) delete b.activeTechnicalProposal[p.proposerSeat];
         if (p.action == T.Action.RetirePool) {
-            (address vault,,) = abi.decode(p.payload, (address, uint8, bytes32));
+            address vault = abi.decode(p.payload, (address));
             try IReviewClosure(address(d.registry))
                 .releaseClosure(vault, keccak256(abi.encode(address(this), id, p.root))) {}
                 catch {}
         }
         _settleAttendance(b, d, policy, id, 32);
         _maybeUntrack(b, id);
-        if (result == TechnicalGovernance.Result.Cancelled) emit ProposalCancelled(id, reason);
+        if (result == TechnicalGovernance.Result.Expired) _emitResult(id, p);
+        else if (result == TechnicalGovernance.Result.Cancelled) emit ProposalCancelled(id, reason);
         else emit ProposalInvalidated(id, reason);
     }
 
@@ -739,7 +781,7 @@ library GovernanceBallotLib {
         // its validated effect executes atomically. A later cancellation or
         // objective invalidation must not leave exclusions behind.
         uint8 status = b._attendanceInvalid[id] ? 2
-            : d.snapshots.ballotAttendanceStatus(id, b._proposals[b.orderProposal[p.order + 1]].end);
+            : d.snapshots.ballotAttendanceStatus(id, deadline(b, d.snapshots, b.orderProposal[p.order + 1]));
         if (status == 0) return;
         if (status == 2) b._attendanceInvalid[id] = true;
         GovernanceExecutionLib.closeAttendanceRecords(b, d.snapshots, id, maximum, status == 2);

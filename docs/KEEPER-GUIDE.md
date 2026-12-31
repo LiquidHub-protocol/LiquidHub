@@ -162,7 +162,7 @@ Arbitrum has two governance reward categories across all its pools. Membership c
 | Eligible work | Initial reward | Category limit per UTC day | Reward bounds | Daily-limit bounds (50% of the global limit) |
 |---|---:|---:|---:|---:|
 | Check an active external member’s eligibility through `observe` or `observeBatch` | 0.04 | 1 | 0.01–0.10 | 0.50–5 |
-| Apply an external member’s exclusion during a governance observation for exhausted financial tolerance or five missed votes | 0.05 | 1 shared | 0.02–0.20 | 0.50–5 |
+| Apply an external member’s exclusion during a governance observation for exhausted financial tolerance or five counted absences (each new ballot must close at least 30 days after the previous absence was recorded on-chain) | 0.05 | 1 shared | 0.02–0.20 | 0.50–5 |
 | Finalize an eligible opened technical ballot after voting ends (`finalize`) | 0.05 | 1 shared | 0.02–0.20 | 0.50–5 |
 | Execute an adopted decision after its delay and validity checks (`execute`) | 0.05 | 1 shared | 0.02–0.20 | 0.50–5 |
 | Resolve a collective challenge after its review ballot closes (`resolveChallenge`) | 0.05 | 1 shared | 0.02–0.20 | 0.50–5 |

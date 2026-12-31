@@ -67,7 +67,7 @@ contract RetirementGovernorFixture {
         d.safety = safety;
         bytes32 decision = keccak256(abi.encode(address(this), proposalId, proposal.root));
         GovernanceExecutionLib.executeAction(
-            d, proposal.action, proposal.payload, decision, proposal.eta, rotationConsent
+            d, proposal.action, proposal.payload, decision, proposal.eta, proposal.order
         );
     }
 

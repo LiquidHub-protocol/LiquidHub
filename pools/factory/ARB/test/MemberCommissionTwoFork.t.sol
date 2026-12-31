@@ -43,7 +43,7 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
     uint16 private constant RATE = 1750;
     // Actual Base header timestamps are eleven days and twenty seconds apart.
     // Historical headers, including Base’s transition to shorter block intervals.
-    uint256 private constant BASE_ADDRESS_REVIEW_BLOCK = 50_535_622;
+    uint256 private constant BASE_ADDRESS_REVIEW_BLOCK = 52_350_022;
     uint256 private constant NATIVE_AFTER_BASE_BLOCK = 522_481_448;
     uint256 private constant BASE_AFTER_NATIVE_BLOCK = 51_226_822;
     uint256 private constant BASE_OPENING_BLOCK = 53_214_022;
@@ -314,14 +314,16 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
         );
         review.assertApproved(d.request.instanceId, d.request.modelId, d.request.configurationHash);
         assertFalse(admissions.admittedDependencies(keccak256(d.descriptor)));
-        // The first ballot opens after its 48-hour discussion. Leave the
-        // author's full 30-day interval between openings.
-        vm.warp(start + 32 days);
-        vm.roll(vm.getBlockNumber() + 1);
-        _executeMemberBallot(_proposal(G.Action.AdmitAssetConfiguration, abi.encode(candidate), alice, d.request), alice);
+        // Same author and configuration. Each pool step still needs its own discussion.
+        assertEq(vm.getBlockTimestamp(), start + 9 days);
+        uint256 assetVote = _proposal(G.Action.AdmitAssetConfiguration, abi.encode(candidate), alice, d.request);
+        assertEq(gov.proposal(assetVote).start, start + 11 days);
+        _executeMemberBallot(assetVote, alice);
         assertTrue(admissions.admittedDependencies(keccak256(d.descriptor)));
         assertEq(catalogue.instanceCount(), 0);
-        _finishBaseInstallationAndRejectDuplicate(d, start + 62 days);
+        assertEq(vm.getBlockTimestamp(), start + 20 days);
+        _finishBaseInstallationAndRejectDuplicate(d, start + 20 days);
+        assertEq(gov.nextTechnicalOpening(gov.memberSeat(alice)), start + 22 days + 30 days);
     }
 
     function _finishBaseInstallationAndRejectDuplicate(Base.Dossier memory d, uint256 earliestOpening) private {
@@ -444,9 +446,20 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
         bytes32 baseKey = catalogue.externalAddressReview().identityOf(d.request);
         assertNotEq(nativeKey, baseKey);
         _voteBaseDependenciesAfterNative(d);
+
+        // Alice is recused on her own dossiers. The next Base header is past
+        // her activity deadline, so she must confirm personally before the jump.
+        uint256 authorSeat = gov.memberSeat(alice);
+        uint64 previousExpiry = members.activityUntil(authorSeat);
+        assertTrue(members.isEligibleMember(alice));
+        vm.prank(alice);
+        members.confirmActivity();
+        assertEq(uint256(members.activityUntil(authorSeat)), vm.getBlockTimestamp() + members.ACTIVITY_PERIOD());
+
         _finishBaseInstallationAndRejectDuplicate(d, vm.getBlockTimestamp());
 
         assertEq(vm.activeFork(), homeFork);
+        assertGt(vm.getBlockTimestamp(), uint256(previousExpiry));
         assertEq(address(gov), originalGovernor);
         // Replay the second native application after the Base pool and its duplicate.
         // This later Arbitrum header supplies current oracle rounds and market observations.
@@ -490,7 +503,9 @@ contract MemberCommissionTwoForkTest is SecondDexFixture {
         uint256 next = gov.nextTechnicalOpening(gov.memberSeat(alice));
         if (vm.getBlockTimestamp() < next) vm.warp(next);
         vm.roll(vm.getBlockNumber() + 1);
-        _executeMemberBallot(_proposal(G.Action.AdmitAssetConfiguration, abi.encode(candidate), alice, d.request), alice);
+        uint256 assetVote = _proposal(G.Action.AdmitAssetConfiguration, abi.encode(candidate), alice, d.request);
+        assertGe(gov.proposal(assetVote).start, next, "a different pool retains the seat interval");
+        _executeMemberBallot(assetVote, alice);
         assertTrue(admissions.admittedDependencies(keccak256(d.descriptor)));
     }
 

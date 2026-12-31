@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.38;
+import {ModelProtectionHistory} from "./ModelProtectionHistory.sol";
 import {GovernanceTypes as T} from "./GovernanceTypes.sol";
 
 import {TechnicalGovernance} from "./TechnicalGovernance.sol";
@@ -285,7 +286,7 @@ contract RemoteTreasuryInstallationGuard {
 }
 
 /// @notice Arbitrum also validates proposal dossiers before authorizing an installation.
-contract GovernanceTreasuryInstallationGuard is RemoteTreasuryInstallationGuard {
+contract GovernanceTreasuryInstallationGuard is RemoteTreasuryInstallationGuard, ModelProtectionHistory {
     struct AssetDossier {uint256 chain; bytes descriptor; bytes32 evidence;}
 
     /// @notice The same immutable pool/resource link is checked for both electorates.
@@ -297,6 +298,43 @@ contract GovernanceTreasuryInstallationGuard is RemoteTreasuryInstallationGuard 
 
     function reservedInstance(TechnicalGovernance governor, bytes32 key) public view returns (bytes32) {
         return governor.electorateSnapshots().capitalSnapshots().reservedInstance(key);
+    }
+
+    /// Both manual installation and the electorate consult the same reservation.
+    function liveReservation(TechnicalGovernance governor, uint256 ballot, bytes32 instance)
+        external view returns (bytes32)
+    {
+        IReviewCatalogue book = IReviewCatalogue(address(governor.catalogue()));
+        TechnicalGovernance.Proposal memory p = governor.proposal(ballot);
+        TechnicalGovernance.Result result = p.result;
+        if (result == TechnicalGovernance.Result.Pending || result == TechnicalGovernance.Result.Tie ||
+            result == TechnicalGovernance.Result.Adopted) {
+            // No keeper transaction is needed to free an expired identity.
+            uint64 until = governor.decisionDeadline(ballot);
+            if (until != 0 && block.timestamp >= until) return 0;
+            if (result == TechnicalGovernance.Result.Tie) {
+                uint256 active = governor.activeTechnicalProposal(p.proposerSeat);
+                if (active != ballot) {
+                    if (active == 0) return 0;
+                    TechnicalGovernance.Proposal memory next = governor.proposal(active);
+                    if (!next.continuation || next.action != p.action || next.start != 0 ||
+                        next.result != TechnicalGovernance.Result.Pending || keccak256(next.payload) != keccak256(p.payload)) return 0;
+                }
+            }
+            return instance;
+        }
+        if (result != TechnicalGovernance.Result.Executed) return 0;
+        T.InstanceAuthorization memory a = book.authorization(instance);
+        if (a.state == T.InstanceState.Available || a.state == T.InstanceState.Installing) return instance;
+        if (a.state == T.InstanceState.Activated) {
+            if (!book.finalizedInstallation(instance)) return instance;
+            if (a.request.chainId != block.chainid) {
+                bytes32 remote = keccak256(abi.encode(a.request.chainId, a.vault, instance));
+                (,,,,,uint8 lifecycle,) = IIdentityDirectory(address(governor.registry())).remotePools(remote);
+                if (lifecycle != 2) return instance;
+            }
+        }
+        return 0;
     }
 
     function assertManualPool(TechnicalGovernance governor, address founder, address vault, address engine, address hedge,

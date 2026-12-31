@@ -95,6 +95,7 @@ contract RemoteInstallationValidation {
         assertStored(cfg,state,proof,N.installationKey(digest),keccak256(abi.encode(command)),e.notBefore);
         G.InstanceAuthorization memory a=command.authorization;G.ModelPublication memory p=command.model;
         if(e.kind!=Gateway.Kind.Installation||a.state!=G.InstanceState.Available||a.startedAt==0
+            ||e.notBefore!=a.eta||uint256(e.expiresAt)+1!=uint256(a.eta)+G.MAX_INSTALLATION_WINDOW
             ||a.request.chainId!=block.chainid||a.request.instanceId!=e.instanceId||a.request.modelId!=e.modelId
             ||a.decisionId!=e.decisionId||a.request.configurationHash!=e.configurationHash
             ||keccak256(command.configuration)!=e.configurationHash||command.configuration.length>16384

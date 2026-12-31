@@ -28,6 +28,18 @@ contract BaseDepositorRefreshForkTest is RemotePoolCoordinatorBaseFixture {
 
     function _voteAndDeposit(F.Suite memory suite, uint8 parameter) private {
         _investAmount(suite, 100e6);
+        {
+            address original = user;
+            for (uint160 i; i < 2; ++i) {
+                user = address(0xDE902 + i);
+                vm.warp(vm.getBlockTimestamp() + 901);
+                vm.roll(vm.getBlockNumber() + 1);
+                _advanceFeedTime(ETH_FEED);
+                _advanceFeedTime(USDC_FEED);
+                _investAmount(suite, 100e6);
+            }
+            user = original;
+        }
         Vault vault = Vault(payable(suite.vault));
         (uint256 beforeShares,,,,,,,,) = vault.userInfo(user);
         assertGt(beforeShares, 0);
@@ -42,6 +54,18 @@ contract BaseDepositorRefreshForkTest is RemotePoolCoordinatorBaseFixture {
         vm.warp(p.startsAt);
         vm.prank(user);
         voting.vote(id, DepositorVoting.Choice.For);
+        assertEq(p.electorate, 3);
+        assertEq(voting.quorum(p.electorate), 3);
+        vm.prank(address(0xDE902));
+        voting.vote(id, DepositorVoting.Choice.For);
+        uint256 beforeThird = vm.snapshotState();
+        vm.prank(address(0xDE903));
+        voting.vote(id, DepositorVoting.Choice.Abstain);
+        vm.warp(p.endsAt);
+        assertEq(uint8(voting.finalize(id)), uint8(DepositorVoting.Outcome.NoQuorum));
+        assertTrue(vm.revertToStateAndDelete(beforeThird));
+        vm.prank(address(0xDE903));
+        voting.vote(id, DepositorVoting.Choice.Against);
         vm.warp(p.executableAt);
         vm.roll(vm.getBlockNumber() + 1);
         // Keep the fork's actual prices while simulating the passage of the voting period.

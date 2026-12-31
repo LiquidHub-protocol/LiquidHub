@@ -5,7 +5,7 @@ import {ElectorateSnapshots} from "./ElectorateSnapshots.sol";
 import {ExternalDependencyLib as D} from "./ExternalDependencyLib.sol";
 import {PoolAuthorTerms} from "./PoolAuthorTerms.sol";
 import {GovernanceMembership} from "./GovernanceMembership.sol";
-import {IInstallationReceipt} from "./ElectorateSnapshots.sol";
+import {IInstallationReceipt, ICapacityGovernance, ICapacityRegistry, ICapacityVault, ICapacityController, ICapacityProofGateway} from "./ElectorateSnapshots.sol";
 import {IPoolCatalogue} from "./interfaces/IGovernanceIntegration.sol";
 import {IReviewCatalogue, IIdentityDirectory} from "./PoolExternalAddressReview.sol";
 import {TechnicalGovernance} from "./TechnicalGovernance.sol";
@@ -20,6 +20,7 @@ interface IReviewPoolChain {
 }
 
 interface IHistoricalGovernanceCapital {
+    function sensitiveQuorumBps() external view returns (uint16);
     function votingRevision() external view returns (uint64);
     function votingCapitalAt(address wallet, uint64 revision, uint64 timestamp)
         external view returns (uint256 weight, bool valid);
@@ -32,9 +33,46 @@ interface IReservationReview {
     function dependencies(bytes32 modelId, bytes32 configurationHash) external view returns (D.Dependency[] memory, bool[] memory);
     function approvedDependencies(bytes32 key) external view returns (bool);
 }
-interface IReservationCatalogue { function externalAddressReview() external view returns(IReservationReview); }
+interface IMarketReservationGuard {
+    function liveReservation(TechnicalGovernance governor, uint256 ballot, bytes32 instance) external view returns (bytes32);
+}
+interface IMarketAdmissions {
+    function treasuryInstallationGuard() external view returns (IMarketReservationGuard);
+}
+interface IReservationCatalogue {
+    function externalAddressReview() external view returns (IReservationReview);
+    function admissionRegistry() external view returns (IMarketAdmissions);
+}
 
 contract GovernanceCapitalSnapshots {
+    error InvalidDecision();
+    error CapacityEvidenceUnavailable();
+    function validateCapacity(bytes calldata payload, uint64 order) external view {
+        if (payload.length != 96) revert InvalidDecision();
+        (uint256 chain, bytes32 pool, uint8 tier) = abi.decode(payload, (uint256, bytes32, uint8));
+        if (tier > 2 || pool == 0 || chain == 0) revert InvalidDecision();
+        ICapacityRegistry registry = ICapacityRegistry(ICapacityGovernance(governance).registry());
+        uint8 mask;
+        uint64 lastOrder;
+        if (chain == block.chainid) {
+            address vault = address(uint160(uint256(pool)));
+            if (uint256(pool) > type(uint160).max || !registry.isCanonicalActive(vault)) revert InvalidDecision();
+            ICapacityController controller = ICapacityController(ICapacityVault(vault).pauseController());
+            mask = controller.capacityChangeMask();
+            lastOrder = controller.lastCapacityOrder();
+        } else {
+            if (registry.remotePoolChain(pool) != chain || !registry.isRemoteCanonicalActive(pool)) revert InvalidDecision();
+            uint64 revision;
+            (revision, lastOrder, mask) = ICapacityProofGateway(ICapacityGovernance(governance).chainGateway()).capacityJournal().remoteCapacity(pool);
+            if (revision == 0) revert CapacityEvidenceUnavailable();
+        }
+        if (order != 0 && order <= lastOrder) revert InvalidDecision();
+        uint8 bit = uint8(1 << tier);
+        if (!T.validCapacityMask(mask)) revert CapacityEvidenceUnavailable();
+        if (mask & bit == 0) revert InvalidDecision();
+        if ((mask >> 3) & bit != 0) revert CapacityEvidenceUnavailable();
+    }
+
     address public immutable electorate;
     address private immutable governance;
     struct BallotScope {
@@ -46,16 +84,32 @@ contract GovernanceCapitalSnapshots {
     uint64 private constant ORDER_PAGE = 32;
     mapping(uint64 => uint64) private checkedBefore;
 
-    /// @notice Finalization may overtake a reviewed head only when all earlier
-    /// unfinished effects are independent. Attendance always closes in opening order.
+    /// @notice Reviewed effects keep their dependency checks. A prolonged
+    /// consultation cannot hold up an independent binding result. Attendance
+    /// always closes in opening order, even after out-of-order finalization.
     function canFinalizeOrder(uint64 first, uint64 order) external view returns (bool) {
         if (order == 0) return true;
         if (openAdoptedReviews != 0 && _earlierReviewedEffect(order)) return false;
         if (order <= first) return true;
-        if (!_headHeld(first)) return false;
+        if (!_headHeld(first)) return _onlyExtendedConsultations(first, order);
         uint64 cursor = checkedBefore[order] > first ? checkedBefore[order] : first;
         if (order - cursor > ORDER_PAGE) return false;
         return _checkPredecessors(order, cursor, order) == order;
+    }
+
+    function _onlyExtendedConsultations(uint64 first, uint64 order) private view returns (bool) {
+        if (order - first > ORDER_PAGE) return false;
+        TechnicalGovernance ballots = TechnicalGovernance(governance);
+        BallotScope memory current = _orderedScope(order);
+        if (current.action == T.Action.Orientation) return false;
+        for (uint64 i = first; i < order; ++i) {
+            (uint256 id,, uint256 chain) = ballots.ballotOrderContext(i);
+            TechnicalGovernance.Proposal memory p = ballots.proposal(id);
+            if (p.result != TechnicalGovernance.Result.Pending) continue;
+            if (p.action != T.Action.Orientation || p.start == 0 || p.end <= p.start + 7 days
+                || _conflicts(current, _scope(p, chain))) return false;
+        }
+        return true;
     }
 
     /// @dev 0 waits, 1 counts attendance, 2 closes the order without charging anyone.
@@ -64,7 +118,7 @@ contract GovernanceCapitalSnapshots {
         TechnicalGovernance.Proposal memory p = ballots.proposal(id);
         if (p.founderFactory || p.action == T.Action.Orientation || p.action == T.Action.Development
             || p.action == T.Action.CancelInstance) return 2;
-        if (p.result == TechnicalGovernance.Result.Adopted && block.timestamp < uint256(p.eta) + 47 days) return 0;
+        if (p.result == TechnicalGovernance.Result.Adopted && block.timestamp < ballots.decisionDeadline(id)) return 0;
         if (p.result != TechnicalGovernance.Result.Executed) return 2;
         if (p.action == T.Action.AuthorizeInstance) {
             return _installationAttendance(ballots.catalogue(), abi.decode(p.payload,(bytes32)), p.eta, nextEnd);
@@ -79,11 +133,11 @@ contract GovernanceCapitalSnapshots {
 
     /// @dev 0 waits for the installation receipt, 1 counts attendance, 2 waives it.
     function _installationAttendance(IPoolCatalogue catalogue, bytes32 instanceId, uint64 eta, uint64 nextEnd)
-        public view returns (uint8)
+        private view returns (uint8)
     {
-        // Maximum start, installation and quarantine windows. A later ballot
+        // Maximum start, installation and collective protection windows. A later ballot
         // can always settle when its own voting period ends.
-        uint256 deadline = uint256(eta) + 47 days;
+        uint256 deadline = uint256(eta) + T.MAX_INSTALLATION_WINDOW;
         if (nextEnd != 0 && nextEnd < deadline) deadline = nextEnd;
         uint64 receipt = IInstallationReceipt(address(catalogue)).installationFinalizedAt(instanceId);
         if (receipt != 0) return receipt < deadline ? 1 : 2;
@@ -337,6 +391,7 @@ contract GovernanceCapitalSnapshots {
 
 
     IHistoricalGovernanceCapital public immutable journal;
+    uint256 private constant MAX_MEMBER_WEIGHT_USD_E8 = 5_000e8;
     struct Snapshot {
         uint64 revision;
         uint64 timestamp;
@@ -350,6 +405,7 @@ contract GovernanceCapitalSnapshots {
         bool complete;
     }
     mapping(uint256 => Snapshot) private _snapshots;
+    mapping(uint256 => uint16) private _sensitiveBps;
     mapping(uint256 => mapping(uint256 => uint256)) public weight;
     mapping(uint256 => mapping(uint256 => bool)) private _recorded;
     mapping(uint256 => mapping(uint256 => bool)) private _voted;
@@ -358,6 +414,8 @@ contract GovernanceCapitalSnapshots {
     constructor(address journal_, address governor_) { governance = governor_; electorate = msg.sender; journal = IHistoricalGovernanceCapital(journal_); }
     function create(uint256 id, uint64 timestamp) external onlyElectorate {
         Snapshot storage s = _snapshots[id];
+        // Freeze before the first page, including for any later challenge.
+        _sensitiveBps[id] = journal.sensitiveQuorumBps();
         s.revision = journal.votingRevision();
         s.timestamp = timestamp;
         s.valid = true;
@@ -369,6 +427,9 @@ contract GovernanceCapitalSnapshots {
         if (seat == 1) return; // The permanent founder seat has no financial vote.
         (uint256 amount, bool valid) = journal.votingCapitalAt(wallet, s.revision, s.timestamp);
         if (!valid) s.valid = false;
+        // Cap the aggregate across pools and chains once per seat. The journal
+        // retains the actual position for eligibility and capital maturation.
+        if (amount > MAX_MEMBER_WEIGHT_USD_E8) amount = MAX_MEMBER_WEIGHT_USD_E8;
         weight[id][seat] = amount;
         s.total += amount;
     }
@@ -396,15 +457,34 @@ contract GovernanceCapitalSnapshots {
         Snapshot storage s = _snapshots[id]; uint256 q = quorum(id, sensitive);
         return s.complete && s.valid && q != 0 && s.yes + s.no >= q;
     }
+
+    /// Called only after recording a non-abstention on a sensitive ballot.
+    /// Removing that one vote must leave at least one of the two targets unmet.
+    function firstFullQuorum(uint256 id, uint256 seat, uint256 expressed, uint256 required)
+        external view returns (bool)
+    {
+        Snapshot storage s = _snapshots[id];
+        uint256 q = quorum(id, true);
+        uint256 represented = s.yes + s.no;
+        return s.complete && s.valid && q != 0 && expressed >= required && represented >= q
+            && (expressed == required || represented - weight[id][seat] < q);
+    }
     function snapshot(uint256 id) external view returns (Snapshot memory) { return _snapshots[id]; }
     function quorum(uint256 id, bool sensitive) public view returns (uint256) {
         uint256 n = _snapshots[id].total;
-        return n / 100 * (sensitive ? 40 : 25) + (n % 100 * (sensitive ? 40 : 25) + 99) / 100;
+        uint256 bps = sensitive ? _sensitiveBps[id] : 2500;
+        // The remainder is below 10,000 and the rate fits in uint16.
+        uint256 fraction;
+        unchecked { fraction = (n % 10_000 * bps + 9999) / 10_000; }
+        return n / 10_000 * bps + fraction;
     }
 
     mapping(uint256 => mapping(uint64 => uint256)) public firstObligationByEpoch;
     mapping(uint256 => mapping(uint64 => mapping(uint64 => bool))) private _participated;
     mapping(uint256 => mapping(uint64 => uint64[])) private _missedOrders;
+    // Same seat and attendance group across wallet changes and short readmissions.
+    // The clock starts only when the last attendance page makes the count effective.
+    uint64 private constant ABSENCE_INTERVAL = 30 days;
     // Admissions inside the thirty-day carry window share an ordered list. Carried already
     // includes its closed prefix at admission. Later closures add only the remaining suffix.
     struct AttendanceDebt {
@@ -471,20 +551,44 @@ contract GovernanceCapitalSnapshots {
             if (!_participated[seat][epoch][order]) {
                 uint64 group = membership.attendanceGroupAtClose(seat, epoch, closingRevision, lastVotingSecond, lo);
                 if (group == 0) continue;
-                _missedOrders[seat][group].push(order);
+                uint64[] storage orders = _missedOrders[seat][group];
+                if (orders.length != 0) {
+                    // Attendance is settled in order. Never charge an old ballot
+                    // merely because its execution or processing was delayed.
+                    uint64 last = technicalClosedAt[orders[orders.length - 1]];
+                    if (last == 0 || ballotEnd < last + ABSENCE_INTERVAL) continue;
+                }
+                orders.push(order);
                 if (++charged == maximum) return (seat, seat == seats);
             }
         }
         return (end, end == seats);
     }
 
+    /// @notice Effective count and earliest qualifying ballot deadline for a seat mandate.
+    /// A partially processed order must not change either the warning or its dates.
+    function attendanceStatus(uint256 seat, uint64 epoch)
+        external view returns (uint256 missed, uint64 lastCountedAt, uint64 nextEligibleClose)
+    {
+        uint64[] storage orders = _missedOrders[seat][_debtAtAdmission[seat][epoch].group];
+        uint256 count;
+        (missed, count) = _attendance(seat, epoch, TechnicalGovernance(governance).closedTechnicalCount());
+        if (count != 0) lastCountedAt = technicalClosedAt[orders[count - 1]];
+        if (lastCountedAt != 0 && missed < 5) nextEligibleClose = lastCountedAt + ABSENCE_INTERVAL;
+    }
+
     function missedVotes(uint256 seat, uint64 epoch, uint64 closedOrder) public view returns (uint256) {
-        if (seat <= 1 || epoch == 0) return 0;
+        (uint256 missed,) = _attendance(seat, epoch, closedOrder);
+        return missed;
+    }
+
+    function _attendance(uint256 seat, uint64 epoch, uint64 closedOrder) private view returns (uint256, uint256) {
+        if (seat <= 1 || epoch == 0) return (0, 0);
         uint256 nextFirst = firstObligationByEpoch[seat][epoch + 1];
         if (nextFirst != 0 && closedOrder >= nextFirst) closedOrder = uint64(nextFirst - 1);
         AttendanceDebt memory debt = _debtAtAdmission[seat][epoch];
         uint256 count = _countLE(_missedOrders[seat][debt.group], closedOrder);
-        return debt.carried + (count > debt.baseline ? count - debt.baseline : 0);
+        return (debt.carried + (count > debt.baseline ? count - debt.baseline : 0), count);
     }
 
     function fifthMissedAt(uint256 seat, uint64 epoch, uint64 closedOrder) external view returns (uint64) {
@@ -515,22 +619,8 @@ contract GovernanceCapitalSnapshots {
         TechnicalGovernance governor = TechnicalGovernance(governance);
         Reservation memory previous = reservations[key];
         if (previous.ballot == 0) return 0;
-        IReviewCatalogue book = IReviewCatalogue(address(governor.catalogue()));
-        TechnicalGovernance.Result result = governor.proposal(previous.ballot).result;
-        if (result == TechnicalGovernance.Result.Pending || result == TechnicalGovernance.Result.Tie ||
-            result == TechnicalGovernance.Result.Adopted) return previous.instance;
-        if (result != TechnicalGovernance.Result.Executed) return 0;
-        T.InstanceAuthorization memory a = book.authorization(previous.instance);
-        if (a.state == T.InstanceState.Available || a.state == T.InstanceState.Installing) return previous.instance;
-        if (a.state == T.InstanceState.Activated) {
-            if (!book.finalizedInstallation(previous.instance)) return previous.instance;
-            if (a.request.chainId != block.chainid) {
-                bytes32 remote = keccak256(abi.encode(a.request.chainId, a.vault, previous.instance));
-                (,,,,,uint8 lifecycle,) = IIdentityDirectory(address(governor.registry())).remotePools(remote);
-                if (lifecycle != 2) return previous.instance;
-            }
-        }
-        return 0;
+        return IReservationCatalogue(address(governor.catalogue())).admissionRegistry()
+            .treasuryInstallationGuard().liveReservation(governor, previous.ballot, previous.instance);
     }
 
     /// Each governor owns its namespace. Only its electorate may reserve at opening.

@@ -13,6 +13,12 @@ Normal guards, stale prices, depegs, low market HF, insufficient gas, an empty N
 
 The Safe's existing bounded emergency powers remain independent. A voted closure must leave five other started pools accepting deposits on the affected blockchain. The destination registry excludes outstanding closure reservations and pools under a timed or indefinite deposit block. The Safe can still close a pool in an emergency below that floor. After a Safe closure, governance can ratify a proven LP principal drain once per pool without decreasing the active count again. User claims, exits and maintenance survive; terminal delisting still requires no outstanding shares, deposits, LP NFT or DN debt.
 
+## Separate incidents for collective model protection
+
+A model can be suspended for ten days at most twice in any rolling 90 days across all its aliases. [Each suspension](../../../docs/GOVERNANCE-PUBLIC-GUIDE.md#who-can-start-collective-model-protection) needs a distinct incident, a fresh 24-hour majority and an installed alternative. Holds cannot overlap. Evidence consumed for a start stays spent even after the 90-day window.
+
+For a repeat in the same category, the verifier checks the **same affected pool** and requires `previous start < verified recovery < first observation of the new fault`. Refreshing a proof, a configuration change, an expired observation or a missing RPC response cannot prove recovery. On another chain the authenticated receiver must establish the clearance and the later incident. An irrevocable source clearance is required on the finalized storage-proof path. A historical LP principal drain cannot establish a recovery. A different category still requires fresh evidence of its own.
+
 ## Public observation
 
 The shared governance runner discovers Registry pools and checks fixed positive predicates at its normal cadence. It sends an observation only when due. It never votes. Observations earn no new bounty and cannot drain a daily bounty budget.

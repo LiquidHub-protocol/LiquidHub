@@ -87,7 +87,8 @@ contract GovernanceSecurityBoundariesTest is GovernanceFixture {
         uint256 id = _retirementBallot(5023);
         _yes(id);
         _finalize(id);
-        uint256 cutoff = uint256(gov.proposal(id).eta) + 47 days;
+        uint256 cutoff = uint256(gov.proposal(id).eta) + 7 days;
+        assertEq(gov.decisionDeadline(id), cutoff);
         vm.warp(cutoff - 1);
         assertFalse(gov.settleAttendance(id,32));
         vm.warp(cutoff);
@@ -102,10 +103,97 @@ contract GovernanceSecurityBoundariesTest is GovernanceFixture {
         uint256 id = _retirementBallot(5024);
         _yes(id);
         _finalize(id);
-        vm.warp(uint256(gov.proposal(id).eta) + 47 days);
+        address vault = abi.decode(gov.proposal(id).payload, (address));
+        assertNotEq(registry.reservationOfVault(vault), bytes32(0));
+        vm.warp(uint256(gov.proposal(id).eta) + 7 days);
+        vm.expectRevert();
         gov.execute(id);
+        vm.prank(address(0xBEEF));
+        gov.invalidateProposal(id);
+        assertEq(uint8(gov.proposal(id).result),uint8(TechnicalGovernance.Result.Expired));
+        assertEq(registry.reservationOfVault(vault), bytes32(0));
+        assertTrue(registry.isCanonicalActive(vault));
         assertEq(gov.closedTechnicalCount(),1);
         assertEq(gov.missedVotesForSeat(2),0);
+    }
+
+    function testDecisionDeadlineLateFinalizationClosesWithoutDebt() public {
+        uint256 id = _retirementBallot(5070);
+        _yes(id);
+        _fixtureVotes(id);
+        uint256 cutoff = uint256(gov.proposal(id).end) + 14 days;
+        assertEq(gov.decisionDeadline(id), cutoff);
+        vm.warp(cutoff);
+        gov.finalize(id);
+        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Expired));
+        assertEq(gov.finalizedTechnicalCount(), 1);
+        assertEq(gov.closedTechnicalCount(), 1);
+        assertEq(gov.missedVotesForSeat(1), 0);
+        assertEq(gov.proposal(id).eta, 0);
+        vm.expectRevert();
+        gov.execute(id);
+    }
+
+    function testDecisionDeadlineReviewOnlyFreezesOverlappingTime() public {
+        uint256 id = _retirementBallot(5072);
+        _yes(id);
+        _fixtureVotes(id);
+        uint64 end = gov.proposal(id).end;
+        vm.warp(end - 1 days);
+        _challenge(id, bytes32("overlap"));
+        assertEq(gov.decisionDeadline(id), end + 16 days);
+        vm.warp(end + 16 days);
+        gov.invalidateProposal(id);
+        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Expired));
+        assertEq(gov.closedTechnicalCount(), 1);
+    }
+
+    function testDecisionDeadlineAdvisoryDirectionHasNoBindingExpiry() public {
+        uint256 id = _orientation(5073);
+        _yes(id);
+        assertEq(gov.decisionDeadline(id), 0);
+        _finalize(id);
+        assertEq(gov.decisionDeadline(id), 0);
+        _advance(32 days);
+        gov.execute(id);
+    }
+
+    function testDecisionDeadlineLateReviewDoesNotRestartNotice() public {
+        uint256 id = _retirementBallot(5071);
+        _yes(id);
+        _finalize(id);
+        _challenge(id, bytes32("review"));
+        uint64 cutoff = gov.challenge(id).end + 48 hours + 7 days;
+        assertEq(gov.decisionDeadline(id), cutoff);
+        vm.warp(cutoff);
+        gov.resolveChallenge(id);
+        assertEq(gov.decisionDeadline(id), cutoff);
+        vm.expectRevert();
+        gov.execute(id);
+        gov.invalidateProposal(id);
+        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Expired));
+    }
+
+    function testDecisionDeadlineDevelopmentCappedByFunding() public {
+        BudgetDollarMock token = BudgetDollarMock(gov.developmentToken());
+        token.mint(alice, 1e6);
+        vm.startPrank(alice);
+        token.approve(address(gov), 1e6);
+        uint64 until = uint64(block.timestamp + 18 days);
+        bytes32 project = gov.fundDevelopment(bytes32("terms"), bob, 1e6, until, 1);
+        vm.stopPrank();
+        vm.prank(bob);
+        gov.acceptDevelopment(project);
+        uint256 id = _technical(T.Action.Development, abi.encode(project, bytes32("terms")));
+        _yes(id);
+        _finalize(id);
+        assertEq(gov.decisionDeadline(id), until);
+        vm.warp(until);
+        vm.expectRevert();
+        gov.execute(id);
+        gov.invalidateProposal(id);
+        gov.refundDevelopment(project);
+        assertEq(token.balanceOf(alice), 1e6);
     }
 
     function testRejectedChallengeResumesWithNewNoticeAndCannotRepeat() public {

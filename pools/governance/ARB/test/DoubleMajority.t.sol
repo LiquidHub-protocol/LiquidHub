@@ -52,14 +52,34 @@ contract DoubleMajorityTest is GovernanceFixture {
         assertGt(gov.proposal(id).start,0); assertEq(gov.proposal(id).electorate,100);
         assertEq(gov.proposal(id).end - gov.proposal(id).start,7 days);
     }
-    function testSeatMajorityWithoutCapitalMajorityIsRejected() public {
-        source.invest(alice,100_000e8); members.observe(alice);
-        _grow(97); // also gives Alice's increase its own J0/J7/J14 observations below
-        members.observe(alice); _advance(7 days); members.observe(alice); _advance(7 days); members.observe(alice);
+    function _developmentWithTwoLargeOpponents(uint256 supporters) private returns (uint256 id) {
+        source.invest(alice,100_000e8); source.invest(bob,100_000e8);
+        _grow(97);
+        for (uint256 i; i < 2; ++i) {
+            _advance(7 days); members.observe(alice); members.observe(bob);
+        }
         members.observe(bob); for(uint256 i;i<97;++i)members.observe(_candidate(i));
-        uint256 id=_prepared();
-        for(uint256 i;i<60;++i){vm.prank(_candidate(i));gov.castVote(id,1);}
+        id=_prepared();
+        for(uint256 i;i<38;++i){vm.prank(_candidate(i));gov.castVote(id,i<supporters ? 1 : 2);}
         vm.prank(alice);gov.castVote(id,2);
+        vm.prank(bob);gov.castVote(id,2);
+        assertEq(gov.proposal(id).quorum,40);
+        assertEq(gov.proposal(id).yes,supporters);
+        assertEq(gov.proposal(id).no,40-supporters);
+        assertEq(_capital(id).total,58_500e8);
+    }
+    function testTwoLargeOpponentsCannotOutweighThirtyEightSmallSupporters() public {
+        uint256 id=_developmentWithTwoLargeOpponents(38);
+        assertEq(_capital(id).yes,19_000e8);
+        assertEq(_capital(id).no,10_000e8);
+        _finalize(id);assertEq(uint8(gov.proposal(id).result),uint8(TechnicalGovernance.Result.Adopted));
+    }
+    function testSeatMajorityWithoutCapitalMajorityIsRejected() public {
+        // 28 seats support, but the two capped opponents and ten smaller
+        // opponents hold a majority of the expressed capital.
+        uint256 id=_developmentWithTwoLargeOpponents(28);
+        assertEq(_capital(id).yes,14_000e8);
+        assertEq(_capital(id).no,15_000e8);
         _finalize(id);assertEq(uint8(gov.proposal(id).result),uint8(TechnicalGovernance.Result.Rejected));
     }
     function testCapitalMajorityAloneCannotMeetSeatQuorumAndFounderHasZeroCapital() public {

@@ -14,6 +14,7 @@ import {IERC20} from "openzeppelin-contracts/contracts/token/ERC20/IERC20.sol";
 /// actual local voting contract, including its J19/J30 application calendar.
 abstract contract NativeDepositorAssertions is Test {
     address internal constant FIRST = address(0xDE901);
+    address internal constant THIRD = address(0xDE903);
     address internal constant SECOND = address(0xDE902);
 
     function _matrix(DepositorVoting votes,address vault,address engine,address hedge,address executor) internal {
@@ -61,7 +62,8 @@ abstract contract NativeDepositorAssertions is Test {
     {
         vm.prank(FIRST);id=votes.propose(vault,parameter,value,keccak256(abi.encode(parameter,value)));
         DepositorVoting.Proposal memory p=votes.getProposal(id);
-        assertEq(p.electorate,2);assertEq(votes.quorum(p.electorate),2);
+        assertEq(p.electorate,3);
+        assertEq(votes.quorum(p.electorate),3);
         vm.prank(FIRST);vm.expectRevert(DepositorVoting.NotVoting.selector);
         votes.vote(id,DepositorVoting.Choice.For);
         vm.warp(p.startsAt);vm.roll(vm.getBlockNumber()+1);
@@ -69,6 +71,12 @@ abstract contract NativeDepositorAssertions is Test {
         vm.prank(FIRST);vm.expectRevert(DepositorVoting.AlreadyVoted.selector);
         votes.vote(id,DepositorVoting.Choice.For);
         vm.prank(SECOND);votes.vote(id,DepositorVoting.Choice.For);
+        uint256 beforeThird = vm.snapshotState();
+        vm.prank(THIRD);votes.vote(id,DepositorVoting.Choice.Abstain);
+        vm.warp(p.endsAt);
+        assertEq(uint8(votes.finalize(id)),uint8(DepositorVoting.Outcome.NoQuorum));
+        assertTrue(vm.revertToStateAndDelete(beforeThird));
+        vm.prank(THIRD);votes.vote(id,DepositorVoting.Choice.Against);
         vm.warp(p.endsAt);vm.roll(vm.getBlockNumber()+1);votes.finalize(id);
         vm.prank(executor);vm.expectRevert(abi.encodeWithSelector(DepositorVoting.TooEarly.selector,p.executableAt));
         votes.execute(id);
@@ -86,6 +94,8 @@ abstract contract NativeDepositorAssertions is Test {
 abstract contract NativeVolatileDepositorMatrix is NativeFeeRebateBase,NativeDepositorAssertions {
     function _exercise() internal {
         _invest(FIRST);vm.warp(vm.getBlockTimestamp()+901);vm.roll(vm.getBlockNumber()+1);_invest(SECOND);
+        vm.warp(vm.getBlockTimestamp()+901);vm.roll(vm.getBlockNumber()+1);
+        _refreshVoteFeeds();_invest(THIRD);
         assertFalse(gov.isEligibleMember(FIRST));assertFalse(gov.isEligibleMember(SECOND));
         _matrix(voting,suite.vault,suite.engine,suite.hedge,keeper);
         _freshFeed(ETH_FEED);_freshFeed(USDC_FEED);
@@ -93,6 +103,7 @@ abstract contract NativeVolatileDepositorMatrix is NativeFeeRebateBase,NativeDep
         assertGt(IERC20(WETH).balanceOf(address(treasury))+IERC20(USDC).balanceOf(address(treasury)),0);
         vm.warp(vm.getBlockTimestamp()+4 hours+1);vm.roll(vm.getBlockNumber()+1);
         _freshFeed(ETH_FEED);_freshFeed(USDC_FEED);
+        vm.prank(THIRD);StandardVault(payable(suite.vault)).withdrawPercentage(100);
         vm.prank(FIRST);StandardVault(payable(suite.vault)).withdrawPercentage(100);
         vm.prank(SECOND);StandardVault(payable(suite.vault)).withdrawPercentage(100);
         assertEq(StandardRangeManager(suite.rangeManager).getOwnerPositions().length,0);
@@ -115,12 +126,20 @@ contract NativeStableDepositorMatrixForkTest is NativeStableFactoryFixture,Nativ
     function _refreshVoteFeeds() internal override { _freshStableFeeds(); }
     function setUp()public{_setUpNative(G.Profile.STABLE);_deploySuite();}
 
+    function _investThirdStable() private {
+        vm.warp(vm.getBlockTimestamp() + 901);
+        vm.roll(vm.getBlockNumber() + 1);
+        _freshStableFeeds();
+        _investStable(THIRD, 50e6, 0);
+    }
+
     function testStableQueueAndFinalWithdrawalThroughInstalledVault() public {
         address vault = suite.vault;
         _investStable(FIRST, 50e6, 0);
         vm.warp(vm.getBlockTimestamp() + 901);
         vm.roll(vm.getBlockNumber() + 1);
         _investStable(SECOND, 0, 50e6);
+        _investThirdStable();
         vm.warp(vm.getBlockTimestamp() + 7 days);
         voting.processMaturities(vault, 256);
 
@@ -133,12 +152,14 @@ contract NativeStableDepositorMatrixForkTest is NativeStableFactoryFixture,Nativ
         assertEq(voting.pendingProposal(vault), waiting);
 
         DepositorVoting.Proposal memory p = voting.getProposal(waiting);
-        assertEq(p.electorate, 2);
+        assertEq(p.electorate, 3);
         vm.warp(p.startsAt);
         vm.prank(FIRST);
         voting.vote(waiting, DepositorVoting.Choice.For);
         vm.prank(SECOND);
         voting.vote(waiting, DepositorVoting.Choice.For);
+        vm.prank(THIRD);
+        voting.vote(waiting, DepositorVoting.Choice.Against);
         vm.warp(p.endsAt);
         assertEq(uint8(voting.finalize(waiting)), uint8(DepositorVoting.Outcome.Accepted));
         vm.roll(vm.getBlockNumber() + 1);
@@ -146,6 +167,8 @@ contract NativeStableDepositorMatrixForkTest is NativeStableFactoryFixture,Nativ
         vm.prank(FIRST);
         StandardVault(payable(vault)).withdrawPercentage(100);
         assertEq(voting.pendingProposal(vault), waiting);
+        vm.prank(THIRD);
+        StandardVault(payable(vault)).withdrawPercentage(100);
         vm.prank(SECOND);
         StandardVault(payable(vault)).withdrawPercentage(100);
         assertEq(voting.pendingProposal(vault), 0);
@@ -166,11 +189,13 @@ contract NativeStableDepositorMatrixForkTest is NativeStableFactoryFixture,Nativ
     function testAllFourStableVotedSettingsKeepRealDepositsFeesAndWithdrawalsFunctional()public{
         _investStable(FIRST,50e6,0);vm.warp(vm.getBlockTimestamp()+901);vm.roll(vm.getBlockNumber()+1);
         _investStable(SECOND,0,50e6);assertFalse(gov.isEligibleMember(FIRST));assertFalse(gov.isEligibleMember(SECOND));
+        _investThirdStable();
         _matrix(voting,suite.vault,suite.engine,address(0),keeper);_freshStableFeeds();
         _investStable(FIRST,50e6,0);_tradeStable(true,1_000_000e6);
         vm.prank(keeper);StandardVault(payable(suite.vault)).syncFeesForDeposits();
         assertGt(IERC20(t0).balanceOf(address(treasury))+IERC20(t1).balanceOf(address(treasury)),0);
         vm.warp(vm.getBlockTimestamp()+4 hours+1);vm.roll(vm.getBlockNumber()+1);_freshStableFeeds();
+        vm.prank(THIRD);StandardVault(payable(suite.vault)).withdrawPercentage(100);
         vm.prank(FIRST);StandardVault(payable(suite.vault)).withdrawPercentage(100);
         vm.prank(SECOND);StandardVault(payable(suite.vault)).withdrawPercentage(100);
         assertEq(StandardRangeManager(suite.rangeManager).getOwnerPositions().length,0);

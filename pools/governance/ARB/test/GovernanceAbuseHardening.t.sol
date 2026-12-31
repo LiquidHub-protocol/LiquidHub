@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 import {GovernanceFixture} from "./Governance.t.sol";
+import {GovernanceBallotLib} from "../src/GovernanceBallotLib.sol";
 import {TechnicalGovernance} from "../src/TechnicalGovernance.sol";
 import {GovernanceMembership} from "../src/GovernanceMembership.sol";
 import {GovernanceExecutionLib} from "../src/GovernanceExecutionLib.sol";
@@ -110,6 +111,8 @@ contract GovernanceAbuseHardeningTest is GovernanceFixture {
 
     function testPersonalRecoveryKeepsMissedVotesEpochAndLiveToleranceDebt() public {
         for (uint256 i; i < 2; ++i) {
+            if (i != 0) _advance(23 days);
+            _confirmFixtureActivity();
             uint256 id = _retirementBallot(4000 + i);
             vm.prank(founderVoter); gov.castVote(id, 1);
             vm.prank(bob); gov.castVote(id, 1);
@@ -175,6 +178,7 @@ contract GovernanceAbuseHardeningTest is GovernanceFixture {
 
     function testOrientationsCannotCreateAnyMissedVoteDebt() public {
         for (uint256 i; i < 6; ++i) {
+            _confirmFixtureActivity();
             uint256 id = _orientation(2000 + i);
             vm.prank(founderVoter); gov.castVote(id, 1);
             vm.prank(bob); gov.castVote(id, 1);
@@ -186,6 +190,7 @@ contract GovernanceAbuseHardeningTest is GovernanceFixture {
 
     function testFiveExecutedSelfFundedZeroBudgetProjectsCannotExcludeMembers() public {
         for (uint256 i; i < 5; ++i) {
+            _confirmFixtureActivity();
             bytes32 terms = keccak256(abi.encode("self-funded work", i));
             vm.prank(alice);
             bytes32 project = gov.fundDevelopment(terms, alice, 0, uint64(block.timestamp + 365 days), 4);
@@ -283,6 +288,7 @@ contract GovernanceAbuseHardeningTest is GovernanceFixture {
 
     function testTechnicalNoQuorumCannotCreateMissedVoteDebt() public {
         for (uint256 i; i < 6; ++i) {
+            _confirmFixtureActivity();
             uint256 id = _attendanceBallot(3000 + i);
             vm.prank(bob); gov.castVote(id, 1);
             vm.warp(gov.proposal(id).end);gov.finalize(id);
@@ -389,10 +395,10 @@ contract GovernanceAbuseHardeningTest is GovernanceFixture {
         _finalize(id); _advance(48 hours);
         gov.settleAttendance(id, 32);
         assertEq(gov.closedTechnicalCount(), 1);
-        vm.expectRevert(GovernanceExecutionLib.InvalidDecision.selector); gov.execute(id);
+        vm.expectRevert(GovernanceBallotLib.InvalidProposal.selector); gov.execute(id);
         gov.invalidateProposal(id);
         assertEq(gov.missedVotesForSeat(gov.memberSeat(alice)), 0);
-        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Invalidated));
+        assertEq(uint8(gov.proposal(id).result), uint8(TechnicalGovernance.Result.Expired));
     }
 
     function _applicants(uint256 n) private returns (uint256[] memory ids) {

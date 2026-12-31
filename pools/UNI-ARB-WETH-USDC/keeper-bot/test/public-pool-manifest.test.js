@@ -77,9 +77,10 @@ test('routing metadata is authenticated but a Safe-adjustable cap snapshot canno
 
 function companyFixture(){
  const f=fixture();f.m.origin='company';f.m.companyInstallationHash=hash(500);
+ f.m.instanceId=ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['string','uint256','address'],['company-manual',42161,f.contracts.vault.address]));
  for(const c of Object.values(f.contracts).filter(Boolean))c.codeHash=ethers.keccak256('0x6000');
  f.provider.getCode=async()=> '0x6000';
- f.add(address(1),['function owner() view returns(address)','function isDepositorVotingPool(address,address,address,bytes32) view returns(bool)'],{owner:address(50),isDepositorVotingPool:true});
+ f.add(address(1),['function deploymentChainId() view returns(uint256)','function owner() view returns(address)','function isDepositorVotingPool(address,address,address,bytes32) view returns(bool)'],{deploymentChainId:42161n,owner:address(50),isDepositorVotingPool:true});
  f.add(address(50),['function companyInstalled(address) view returns(bool)','function companyInstallationHash(address) view returns(bytes32)'],{companyInstalled:true,companyInstallationHash:hash(500)});
  f.add(f.contracts.engine.address,['function profile() view returns(uint8)'],{profile:0});
  return f;
@@ -88,6 +89,45 @@ test('company descriptor uses the frozen Governor receipt without catalogue admi
  const f=companyFixture();assert.match(await verifyManifestOnProvider(f.selection(),f.provider),/^0x/);
  assert.throws(()=>validateManifest({...f.m,origin:'unknown'},{REGISTRY_ADDRESS:address(1)}),/origin/);
  assert.throws(()=>validateManifest({...f.m,companyInstallationHash:hash(0)},{REGISTRY_ADDRESS:address(1)}),/installation/);
+});
+function remoteCompany(chain=8453){
+ const f=companyFixture(),vault=f.contracts.vault.address;
+ const encode=(types,values)=>ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(types,values));
+ f.m.chainId=chain;
+ f.m.instanceId=encode(['string','uint256','address'],['company-manual',chain,vault]);
+ const canonical=encode(['uint256','address','bytes32'],[chain,vault,f.m.instanceId]);
+ f.values[address(1)].deploymentChainId=BigInt(chain);
+ const abi=['function sourceChainId() view returns(uint256)','function installationSealed() view returns(bool)',
+  'function registry() view returns(address)','function poolVault(bytes32) view returns(address)',
+  'function companyInstalled(address) view returns(bool)','function companyInstallationHash(bytes32) view returns(bytes32)'];
+ f.authority={sourceChainId:42161n,installationSealed:true,registry:address(1),poolVault:vault,companyInstalled:true,companyInstallationHash:hash(500)};
+ f.add(address(50),abi,f.authority);
+ const call=f.provider.call,i=new ethers.Interface(abi);
+ f.provider.call=async tx=>{
+  if(tx.to===address(50)){
+   const {name,args}=i.parseTransaction(tx);
+   if(name==='poolVault'||name==='companyInstallationHash')assert.equal(args[0],canonical);
+   if(name==='companyInstalled')assert.equal(args[0],vault);
+  }
+  return call(tx);
+ };
+ return f;
+}
+for(const chain of [8453,999])test('company receipt uses canonical ID on remote chain '+chain,async()=>{
+ const f=remoteCompany(chain);await verifyManifestOnProvider(f.selection(),f.provider);
+});
+for(const [field,value] of Object.entries({sourceChainId:8453n,installationSealed:false,registry:address(4),
+ poolVault:address(99),companyInstalled:false,companyInstallationHash:hash(0)})){
+ test('remote company receipt rejects wrong '+field,async()=>{
+  const f=remoteCompany();f.authority[field]=value;
+  await assert.rejects(verifyManifestOnProvider(f.selection(),f.provider),/company/i);
+ });
+}
+test('company receipt rejects a substituted instance or registry chain',async()=>{
+ const f=remoteCompany();f.m.instanceId=hash(40);
+ await assert.rejects(verifyManifestOnProvider(f.selection(),f.provider),/instance/);
+ const g=remoteCompany();g.values[address(1)].deploymentChainId=42161n;
+ await assert.rejects(verifyManifestOnProvider(g.selection(),g.provider),/chain/);
 });
 for(const change of [f=>{f.values[address(50)].companyInstalled=false;},f=>{f.values[address(50)].companyInstallationHash=hash(501);},f=>{f.values[f.contracts.engine.address].profile=2;},f=>{f.contracts.module.codeHash=hash(2);},f=>{f.values[address(1)].isDepositorVotingPool=false;}])test('company descriptor rejects missing receipt, substituted runtime, profile or Registry',async()=>{const f=companyFixture();change(f);await assert.rejects(verifyManifestOnProvider(f.selection(),f.provider));});
 

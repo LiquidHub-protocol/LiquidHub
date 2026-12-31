@@ -15,6 +15,7 @@ contract DepositorVoting is IDepositorSharesJournal {
     uint64 public constant REPROPOSAL_DELAY = 7 days;
     uint64 public constant PARAMETER_CHANGE_DELAY = 30 days;
     uint64 public constant PARAMETER_PROPOSAL_DELAY = PARAMETER_CHANGE_DELAY - OPEN_DELAY - VOTING_PERIOD - NOTICE;
+    uint64 private constant MIN_VOTERS = 3;
     uint256 public constant MAX_BATCH = 256;
 
     IDepositorPoolRegistry public immutable registry;
@@ -274,8 +275,9 @@ contract DepositorVoting is IDepositorSharesJournal {
             revert MaturitiesPending(pool.queueCursor);
         }
         Holding storage holding = holdings[vault][msg.sender];
-        if (!holding.mature || holding.balance == 0 || pool.matureWallets == 0) revert NotEligible();
+        if (!holding.mature || holding.balance == 0) revert NotEligible();
         if (parameter > 4 || (parameter == 4 && pool.hedge == address(0))) revert InvalidParameter();
+        if (pool.matureWallets < MIN_VOTERS) revert NotEligible();
         (, uint64 nextProposalAt,) = parameterCooldown(vault, parameter);
         if (block.timestamp < nextProposalAt) revert TooEarly(nextProposalAt);
 
@@ -399,9 +401,8 @@ contract DepositorVoting is IDepositorSharesJournal {
     }
 
     function quorum(uint256 electorate) public pure returns (uint256 required) {
-        if (electorate == 0) return 0;
         required = (electorate * 30 + 99) / 100;
-        if (electorate >= 2 && required < 2) required = 2;
+        if (required < MIN_VOTERS) required = MIN_VOTERS;
     }
 
     /// @notice Per-pool, per-setting cooldown. Zero dates mean no prior successful application.
@@ -431,7 +432,7 @@ contract DepositorVoting is IDepositorSharesJournal {
         uint256 before = pendingProposal[vault];
         Outcome previous = _proposals[before].outcome;
         _release(vault);
-        _advanceQueue(vault);
+        if (_advanceQueue(vault)) return true;
         return pendingProposal[vault] != before || _proposals[before].outcome != previous;
     }
 
@@ -455,11 +456,18 @@ contract DepositorVoting is IDepositorSharesJournal {
         ready = nextQueuedProposal(vault);
     }
 
-    function _advanceQueue(address vault) private {
+    function _advanceQueue(address vault) private returns (bool) {
         uint256 next = nextQueuedProposal(vault);
-        if (next == 0) return;
-        _unlinkQueued(_proposals[next]);
-        _open(next);
+        if (next == 0) return false;
+        // A queued request may have lost its electorate since submission.
+        // Discarding it also counts as progress for a keeper calling release().
+        if (pools[vault].matureWallets < MIN_VOTERS) {
+            _discardQueued(next);
+        } else {
+            _unlinkQueued(_proposals[next]);
+            _open(next);
+        }
+        return true;
     }
 
     function _unlinkQueued(Proposal storage p) private {

@@ -429,16 +429,68 @@ test('keeper opens ready depositor requests only and counts the exact model inci
   assert.deepEqual(maintenanceActions({timestamp:2,depositorPools:[pool]}),[]);
   const subject='0x'+'11'.repeat(32), evidence='0x'+'22'.repeat(32);
   const protection={modelId:'model',openedAt:1,subject,reason:2,evidence};
-  const electorate={complete:false,seats:30,cursor:0};
-  assert.deepEqual(maintenanceActions({timestamp:2,protections:[{id:'other-model',protection,electorate,financialValid:true}]}),[]);
+  const electorate={complete:false,seats:100,cursor:96};
+  const pending={id:'model',protection,electorate,financialValid:true,protectionFloorMet:true};
+  assert.deepEqual(maintenanceActions({timestamp:2,protections:[{...pending,id:'other-model'}]}),[]);
   for (const financialValid of [false, undefined]) {
-    assert.deepEqual(maintenanceActions({timestamp:2,protections:[{id:'model',protection,electorate,financialValid}]}),[]);
+    assert.deepEqual(maintenanceActions({timestamp:2,protections:[{...pending,financialValid}]}),[]);
+    assert.deepEqual(maintenanceActions({timestamp:2,protections:[{...pending,protectionFloorMet:financialValid}]}),[]);
   }
   assert.deepEqual(maintenanceActions({timestamp:2,depositorPools:[{...pool,nextQueued:7}],
-    protections:[{id:'model',protection,electorate,financialValid:true}]}),[
+    protections:[pending]}),[
     {command:'protection/process',args:['model',32,'0x'+'00'.repeat(32),subject,2,evidence]},
     {command:'depositor/release',args:['vault']}
   ]);
+});
+
+test('a later incident on the same model resumes processing only for the new support round',async()=>{
+  const {readSnapshot}=require('./engine');
+  let block=1000, now=1000, used=true, round=1;
+  const contracts={
+    governance:{closedTechnicalCount:async()=>0,readyCount:async()=>0,maintenanceProposalCount:async()=>0},
+    membership:{seatCount:async()=>0,applicationCount:async()=>0,admissionQueueLength:async()=>0,hasBindingElectorate:async()=>true},
+    catalogue:{instanceCount:async()=>0,modelCount:async()=>1,modelIds:async()=>'model',
+      protectionInfo:async(modelId,at)=>{
+        assert.equal(at.blockTag,block);
+        return {modelId,snapshotId:round,openedAt:round===1?950:now-50,approvals:51,used,
+          alternative:'alternative',subject:'pool'+round,reason:1,evidence:'evidence'+round};
+      }},
+    snapshots:{financialValid:async()=>true,snapshot:async id=>{
+      assert.equal(id,2);
+      return {complete:true,totalEligible:100,eligible:100};
+    }},
+  };
+  const actions=async()=>maintenanceActions(await readSnapshot(contracts,{getBlock:async()=>({number:block,timestamp:now})}));
+  assert.deepEqual(await actions(),[]);
+  now+=12*86400; ++block;
+  assert.deepEqual(await actions(),[]);
+  round=2;used=false;++block;
+  assert.deepEqual(await actions(),[{command:'protection/process',args:['model',32,'alternative','pool2',1,'evidence2']}]);
+  used=true;++block;
+  assert.deepEqual(await actions(),[]);
+});
+test('model protection needs both 100 current and 100 snapshot seats and a strict majority',async()=>{
+  const {readSnapshot}=require('./engine');
+  let live=true, total=100, approvals=51, reads=0;
+  const contracts={
+    governance:{closedTechnicalCount:async()=>0,readyCount:async()=>0,maintenanceProposalCount:async()=>0},
+    membership:{seatCount:async()=>0,applicationCount:async()=>0,admissionQueueLength:async()=>0,
+      hasBindingElectorate:async at=>{assert.equal(at.blockTag,123);++reads;return live;}},
+    catalogue:{instanceCount:async()=>0,modelCount:async()=>2,modelIds:async i=>'model'+i,
+      protectionInfo:async id=>({modelId:id,snapshotId:1,openedAt:1,approvals,reason:1})},
+    snapshots:{financialValid:async()=>true,snapshot:async()=>({complete:true,totalEligible:total,eligible:total})},
+  };
+  const check=async expected=>{
+    reads=0;
+    const snapshot=await readSnapshot(contracts,{getBlock:async()=>({number:123,timestamp:1000})});
+    assert.equal(reads,1);
+    assert.deepEqual(maintenanceActions(snapshot).map(a=>a.command),Array(expected).fill('protection/process'));
+  };
+  await check(2);
+  live=false;await check(0);
+  live=true;total=99;await check(0);
+  total=100;approvals=50;await check(0);
+  total=101;approvals=51;await check(2);
 });
 
 test('only expired native capital for eligible external seats is refreshed for a blocked binding ballot', async () => {
@@ -465,4 +517,66 @@ test('only expired native capital for eligible external seats is refreshed for a
   remote = true; quotes.length = 0;
   assert.deepEqual(maintenanceActions(await read()),[]);
   assert.equal(quotes.length,0);
+});
+
+test('finalization follows the effective contract deadline throughout the quorum extension',()=>{
+ const start=100,end=start+10*86400;
+ const proposals=[{id:7,proposal:{action:6,order:1,start,end,result:0}}];
+ const actions=timestamp=>maintenanceActions({timestamp,closedTechnicalCount:0,proposals});
+ assert.deepEqual(actions(start+7*86400),[]);
+ assert.deepEqual(actions(end-1),[]);
+ assert.deepEqual(actions(end),[{command:'finalize',args:['7']}]);
+});
+
+test('on-chain deadlines override an open review and execution, without inventing an expiry for advisory votes', () => {
+  const { deadlineAlerts } = require('./engine');
+  const timestamp = 2000000;
+  const row = (id,result,hours) => ({id,proposal:{action:6,start:1,end:10,result,eta:30},valid:true,
+    decisionDeadline:timestamp + hours*3600});
+  const snapshot = {timestamp,proposals:[row(1,1,72),row(2,0,24),row(3,1,73),
+    {...row(4,1,0),review:{result:1,end:timestamp-10}},row(5,0,-1),
+    {id:6,proposal:{action:0,result:1,start:1,eta:10},decisionDeadline:0,valid:true}]};
+  assert.deepEqual(deadlineAlerts(snapshot).map(a=>[a.id,a.stage,a.thresholdHours]),
+    [['1','execution',72],['2','finalization',24]]);
+  const actions=maintenanceActions(snapshot);
+  assert.deepEqual(actions.filter(a=>a.command==='proposal/invalidate').map(a=>a.args[0]),['4','5']);
+  assert.deepEqual(actions.filter(a=>a.command==='execute').map(a=>a.args[0]),['1','3','6']);
+  assert.equal(actions.some(a=>a.command==='challenge/resolve'),false);
+  assert.deepEqual(deadlineAlerts({timestamp,retirementWindows:[{digest:'abc',sent:true,deadline:timestamp+600}],
+    instances:[{id:'xyz',authorization:{state:2,startedAt:1},deadline:timestamp+500}]}).map(a=>a.stage),
+    ['installation','remote application']);
+});
+
+test('one shared reopening deadline covers the live pool tie and the unopened continuation only',()=>{
+  const {deadlineAlerts}=require('./engine');
+  const pending = {id:2n,proposal:{action:11,result:0,continuation:true,start:0,end:0,queued:true},decisionDeadline:1000,valid:true};
+  const tie = {id:1n,proposal:{action:11,result:3,start:1,end:30},currentBallot:1,decisionDeadline:1000,valid:true};
+  const old = {...tie,id:3n,currentBallot:0};
+  const snapshot = {timestamp:999,proposals:[tie,pending,old]};
+  assert.deepEqual(deadlineAlerts(snapshot).map(a=>[a.id,a.stage]),[['1','pool reopening'],['2','pool reopening']]);
+  assert.deepEqual(maintenanceActions(snapshot),[{command:'restart-tied',args:['1']}]);
+  snapshot.timestamp=1000;
+  assert.deepEqual(maintenanceActions(snapshot),['1','2'].map(id=>({command:'proposal/invalidate',args:[id]})));
+  assert.deepEqual(deadlineAlerts(snapshot),[]);
+});
+
+test('the keeper reads the on-chain cutoff at one block before any restart or opening',async()=>{
+  const {readSnapshot}=require('./engine');
+  const governance={closedTechnicalCount:async()=>1,readyCount:async()=>1,fundedProjectCount:async()=>0,
+    maintenanceProposalCount:async()=>2,maintenanceProposalId:async index=>BigInt(index+1),
+    proposal:async id=>({action:11,root:'test',result:id===1n?3:0,start:id===1n?10:0,
+      order:id===1n?1:0,queued:id===2n,continuation:id===2n,proposerSeat:2}),
+    challenge:async()=>({result:0}),nextTechnicalOpening:async()=>800,
+    roots:async()=>({currentBallot:1n,attendanceClosed:true}),
+    decisionDeadline:async (_id,at)=>{assert.equal(at.blockTag,123);return 1000n;},
+    assertDecisionValid:async()=>{throw new Error('expired work must not be revalidated');}};
+  const membership={seatCount:async()=>0,admissionQueueLength:async()=>0,applicationCount:async()=>0};
+  const catalogue={instanceCount:async()=>0,modelCount:async()=>0};
+  const snapshot=await readSnapshot({governance,membership,catalogue},{getBlock:async()=>({number:123,timestamp:1000})});
+  assert.equal(snapshot.technicalReady,false);
+  assert.deepEqual(maintenanceActions(snapshot).map(a=>a.command),['proposal/invalidate','proposal/invalidate']);
+  const instance={id:'pool',authorization:{state:2,eta:1},rawConfiguration:'0x1234',
+    deadline:1000,nextComponent:1,bundle:{components:[{}]}};
+  assert.deepEqual(maintenanceActions({timestamp:999,instances:[instance]}).map(a=>a.command),['factory/finish']);
+  assert.deepEqual(maintenanceActions({timestamp:1000,instances:[instance]}),[]);
 });
