@@ -144,3 +144,5 @@ abstract contract ModelProtectionHistory {
         }
     }
 }
+
+// Temporary CI probe for contract-source detection.
