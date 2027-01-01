@@ -169,3 +169,35 @@ jobs:
           }
           console.log(`${results.size} governance Solidity tests passed without skips`);
           JS
+
+      - name: Run participation, quorum extension and rolling protection suites
+        if: steps.solidity.outputs.run == 'true'
+        shell: bash
+        working-directory: pools/governance/ARB
+        run: |
+          report="$RUNNER_TEMP/governance-policy-tests.json"
+          if ! forge test --root "$PWD" --use "$RUNNER_TEMP/solc-0.8.38" --offline \
+              --match-path 'test/{ParticipationPolicy,QuorumExtension,RollingProtection}.t.sol' \
+              --json > "$report"; then
+            cat "$report"
+            exit 1
+          fi
+          node - "$report" <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const minimumTests = {
+            'test/ParticipationPolicy.t.sol:ParticipationPolicyTest': 14,
+            'test/QuorumExtension.t.sol:QuorumExtensionTest': 9,
+            'test/RollingProtection.t.sol:RollingProtectionTest': 3,
+          };
+          assert.deepEqual(Object.keys(report).sort(), Object.keys(minimumTests).sort());
+          for (const [suite, minimum] of Object.entries(minimumTests)) {
+            const results = Object.entries(report[suite].test_results);
+            assert.ok(results.length >= minimum, `${suite}: expected at least ${minimum} tests, got ${results.length}`);
+            for (const [test, result] of results) {
+              assert.equal(result.status, 'Success', `${suite}: ${test}`);
+            }
+            console.log(`${suite}: ${results.length} tests passed without skips`);
+          }
+          JS
