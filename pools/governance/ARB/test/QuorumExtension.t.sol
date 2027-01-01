@@ -170,5 +170,6 @@ contract QuorumExtensionTest is GovernanceFixture {
         _votes(id, 30, 60, 2);
         _at(gov.proposal(id).start + 7 days);
         _result(id, TechnicalGovernance.Result.Tie);
+        assertTrue(false, "Intentional failure for required-check CI probe");
     }
 }
